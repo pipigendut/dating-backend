@@ -9,6 +9,10 @@ import (
 )
 
 type ChatRepository interface {
+	// BlockStatus reports, for each conversation, whether its two sides are
+	// blocked and whether userID made the block.
+	BlockStatus(ctx context.Context, userID uuid.UUID, conversationIDs []uuid.UUID) (map[uuid.UUID]entities.ConversationBlock, error)
+
 	// Conversations
 	CreateConversation(ctx context.Context, conversation *entities.Conversation) error
 	GetNewMatches(ctx context.Context, userID uuid.UUID, limit int, cursor *time.Time) ([]entities.Conversation, error)

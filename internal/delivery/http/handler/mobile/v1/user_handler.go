@@ -15,12 +15,13 @@ import (
 	"github.com/pipigendut/dating-backend/internal/services"
 )
 
-func NewUserHandler(userService *services.UserService, storageService *services.MediaService, verifyService *services.VerificationService, entitySvc services.EntityService) *UserHandler {
+func NewUserHandler(userService *services.UserService, storageService *services.MediaService, verifyService *services.VerificationService, entitySvc services.EntityService, blocks blockChecker) *UserHandler {
 	return &UserHandler{
 		userService:    userService,
 		storageService: storageService,
 		verifyService:  verifyService,
 		entityService:  entitySvc,
+		blocks:         blocks,
 	}
 }
 
@@ -29,6 +30,7 @@ type UserHandler struct {
 	storageService *services.MediaService
 	verifyService  *services.VerificationService
 	entityService  services.EntityService
+	blocks         blockChecker
 }
 
 // GetProfile godoc
@@ -53,6 +55,18 @@ func (h *UserHandler) GetProfile(c *gin.Context) {
 		}
 		base.Error(c, http.StatusInternalServerError, "Internal server error", err.Error())
 		return
+	}
+	// Someone blocked (either way) looks like they do not exist.
+	if viewer := c.MustGet("userID").(uuid.UUID); viewer != user.ID {
+		hidden, err := h.blocks.HiddenFrom(c.Request.Context(), viewer, user.EntityID)
+		if err != nil {
+			base.Error(c, http.StatusInternalServerError, "Internal server error", nil)
+			return
+		}
+		if hidden {
+			base.Error(c, http.StatusNotFound, "User not found", nil)
+			return
+		}
 	}
 
 	base.OK(c, mapper.ToUserResponse(user, h.storageService))

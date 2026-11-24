@@ -17,16 +17,18 @@ type storageUsecase interface {
 	MediaURL(media *entities.Media) string
 }
 
-func NewEntityHandler(entitySvc services.EntityService, storageSvc storageUsecase) *EntityHandler {
+func NewEntityHandler(entitySvc services.EntityService, storageSvc storageUsecase, blocks blockChecker) *EntityHandler {
 	return &EntityHandler{
 		entityService:  entitySvc,
 		storageService: storageSvc,
+		blocks:         blocks,
 	}
 }
 
 type EntityHandler struct {
 	entityService  services.EntityService
 	storageService storageUsecase
+	blocks         blockChecker
 }
 
 // GetEntity godoc
@@ -57,6 +59,17 @@ func (h *EntityHandler) GetEntity(c *gin.Context) {
 			return
 		}
 		base.Error(c, http.StatusInternalServerError, "Internal server error", err.Error())
+		return
+	}
+
+	// Someone blocked (either way) looks like they do not exist.
+	hidden, err := h.blocks.HiddenFrom(c.Request.Context(), c.MustGet("userID").(uuid.UUID), ent.ID)
+	if err != nil {
+		base.Error(c, http.StatusInternalServerError, "Internal server error", nil)
+		return
+	}
+	if hidden {
+		base.Error(c, http.StatusNotFound, "Entity not found", nil)
 		return
 	}
 

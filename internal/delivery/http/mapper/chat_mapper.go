@@ -51,6 +51,8 @@ func ToConversationResponse(c *entities.Conversation, currentUserID uuid.UUID, u
 		UnreadCount: unreadCount,
 		IsTyping:    isTyping,
 		CreatedAt:   c.CreatedAt,
+		IsBlocked:   c.Block.Blocked,
+		BlockedByMe: c.Block.ByMe,
 	}
 
 	var swiperEntityID uuid.UUID

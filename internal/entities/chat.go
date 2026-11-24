@@ -24,6 +24,17 @@ type Conversation struct {
 
 	Participants []ConversationParticipant `gorm:"foreignKey:ConversationID" json:"participants,omitempty"`
 	Messages     []Message                 `gorm:"foreignKey:ConversationID" json:"messages,omitempty"`
+
+	// Not stored: filled in by the chat service for the requesting user.
+	Block ConversationBlock `gorm:"-" json:"-"`
+}
+
+// ConversationBlock is whether a conversation is locked by a block.
+type ConversationBlock struct {
+	// Blocked: the two sides blocked each other; no new messages.
+	Blocked bool
+	// ByMe: the requesting user made the block, so they can lift it.
+	ByMe bool
 }
 
 type ConversationParticipant struct {

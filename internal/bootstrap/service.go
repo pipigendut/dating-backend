@@ -33,6 +33,7 @@ type Services struct {
 	Media              *services.MediaService
 	Notification       services.NotificationService
 	Config             services.ConfigService
+	Block              *services.BlockService
 }
 
 // initServices initializes all service layer implementations
@@ -121,6 +122,7 @@ func initServices(infra *Infrastructure, repos *Repositories, asynqClient *asynq
 		Media:              mediaSvc,
 		Notification:       notifySvc,
 		Config:             configSvc,
+		Block:              services.NewBlockService(repos.Block, repos.Entity),
 	}
 }
 

@@ -31,6 +31,15 @@ var (
 	ErrFaceVerificationFailed = errors.New("face verification failed, please try again later")
 	ErrUserBanned             = errors.New("this account has been banned")
 
+	// Blocking
+	ErrEntityNotFound = errors.New("user or group not found")
+	// ErrCannotBlockSelf: blocking yourself or a group you are a member of.
+	ErrCannotBlockSelf = errors.New("you cannot block yourself or your own group")
+	ErrBlockNotFound   = errors.New("not blocked")
+	// ErrBlocked: the two sides blocked each other; the target is treated as
+	// not existing, or (in a chat) the conversation is locked.
+	ErrBlocked = errors.New("this conversation is no longer available")
+
 	// Media
 	ErrMediaNotFound        = errors.New("media not found")
 	ErrMediaForbidden       = errors.New("media does not belong to this user")

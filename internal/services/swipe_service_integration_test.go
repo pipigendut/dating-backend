@@ -23,6 +23,8 @@ type fakeConfig struct {
 	ints map[string]int
 }
 
+func (c fakeConfig) GetFloat(_ string, def float64) float64 { return def }
+
 func (c fakeConfig) GetInt(key string, def int) int {
 	if v, ok := c.ints[key]; ok {
 		return v

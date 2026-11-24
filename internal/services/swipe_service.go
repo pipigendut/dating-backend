@@ -175,6 +175,8 @@ func (s *swipeService) GetSwipeUserCandidates(ctx context.Context, userID uuid.U
 				WHERE (m.entity1_id = ? AND m.entity2_id = e.id)
 				   OR (m.entity1_id = e.id AND m.entity2_id = ?)
 			)
+			-- Blocked either way, including through a group member.
+			AND NOT entities_blocked(?, e.id)
 	`
 
 	args := []interface{}{
@@ -187,6 +189,7 @@ func (s *swipeService) GetSwipeUserCandidates(ctx context.Context, userID uuid.U
 		recycleMinutes,                           // recycle duration
 		filter.SwiperEntityID,                    // NOT EXISTS matches side 1
 		filter.SwiperEntityID,                    // NOT EXISTS matches side 2
+		filter.SwiperEntityID,                    // NOT entities_blocked
 	}
 
 	// Location filter
@@ -402,6 +405,8 @@ func (s *swipeService) GetSwipeGroupCandidates(ctx context.Context, userID uuid.
 				WHERE (m.entity1_id = ? AND m.entity2_id = e.id)
 				   OR (m.entity1_id = e.id AND m.entity2_id = ?)
 			)
+			-- Blocked either way, including through a group member.
+			AND NOT entities_blocked(?, e.id)
 	`
 
 	args := []interface{}{
@@ -413,6 +418,7 @@ func (s *swipeService) GetSwipeGroupCandidates(ctx context.Context, userID uuid.
 		recycleMinutes,
 		filter.SwiperEntityID,
 		filter.SwiperEntityID,
+		filter.SwiperEntityID, // NOT entities_blocked
 	}
 
 	// Exclude group members from user results and exclude own group from group results
@@ -595,6 +601,15 @@ func (s *swipeService) CreateSwipe(ctx context.Context, swiperUserID, swiperEnti
 		if count == 0 {
 			return nil, nil, ErrNotEntityOwner
 		}
+	}
+
+	// The two sides blocked each other: treat the target as gone.
+	var blocked bool
+	if err := s.db.WithContext(ctx).Raw("SELECT entities_blocked(?, ?)", swiperEntityID, swipedEntityID).Scan(&blocked).Error; err != nil {
+		return nil, nil, err
+	}
+	if blocked {
+		return nil, nil, ErrEntityNotFound
 	}
 
 	var match *entities.Match

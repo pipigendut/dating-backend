@@ -65,6 +65,20 @@ definitions:
       user:
         $ref: '#/definitions/dtov1.UserResponse'
     type: object
+  dtov1.BlockRequest:
+    properties:
+      entity_id:
+        type: string
+    required:
+    - entity_id
+    type: object
+  dtov1.BlockedResponse:
+    properties:
+      blocked_at:
+        type: string
+      entity:
+        $ref: '#/definitions/dtov1.EntityResponse'
+    type: object
   dtov1.CheckEmailRequest:
     properties:
       email:
@@ -103,12 +117,21 @@ definitions:
         items:
           type: string
         type: array
+      blocked_by_me:
+        description: 'BlockedByMe: the requesting user made the block and can lift
+          it.'
+        type: boolean
       created_at:
         type: string
       entity:
         $ref: '#/definitions/dtov1.EntityResponse'
       id:
         type: string
+      is_blocked:
+        description: |-
+          IsBlocked: a block between the two sides locked the chat; history is
+          readable, new messages are refused.
+        type: boolean
       is_typing:
         type: boolean
       last_message:
@@ -950,6 +973,83 @@ paths:
       summary: Register via Email
       tags:
       - auth
+  /blocks:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/dtov1.BlockedResponse'
+                  type: array
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Users and groups you blocked
+      tags:
+      - blocks
+    post:
+      consumes:
+      - application/json
+      description: Neither side sees the other any more in discovery, likes and profiles,
+        and a chat between them is locked (history stays readable).
+      parameters:
+      - description: Who to block
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dtov1.BlockRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+        "400":
+          description: Yourself or your own group
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+        "404":
+          description: No such user or group
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - BearerAuth: []
+      summary: Block a user or a group
+      tags:
+      - blocks
+  /blocks/{entity_id}:
+    delete:
+      parameters:
+      - description: Entity ID
+        in: path
+        name: entity_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+        "404":
+          description: Not blocked
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - BearerAuth: []
+      summary: Unblock a user or a group
+      tags:
+      - blocks
   /boosts/activate:
     post:
       parameters:

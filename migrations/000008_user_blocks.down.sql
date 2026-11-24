@@ -1,0 +1,3 @@
+DROP FUNCTION IF EXISTS entities_blocked(UUID, UUID);
+DROP FUNCTION IF EXISTS entity_user_ids(UUID);
+DROP TABLE IF EXISTS user_blocks;

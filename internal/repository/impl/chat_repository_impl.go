@@ -19,6 +19,33 @@ func NewChatRepository(db *gorm.DB) repository.ChatRepository {
 	return &chatRepository{db: db}
 }
 
+func (r *chatRepository) BlockStatus(ctx context.Context, userID uuid.UUID, conversationIDs []uuid.UUID) (map[uuid.UUID]entities.ConversationBlock, error) {
+	out := make(map[uuid.UUID]entities.ConversationBlock, len(conversationIDs))
+	if len(conversationIDs) == 0 {
+		return out, nil
+	}
+	var rows []struct {
+		ID      uuid.UUID
+		Blocked bool
+		ByMe    bool
+	}
+	err := r.db.WithContext(ctx).Raw(`
+		SELECT c.id,
+		       entities_blocked(m.entity1_id, m.entity2_id) AS blocked,
+		       EXISTS (SELECT 1 FROM user_blocks ub
+		               WHERE ub.blocker_user_id = ? AND ub.blocked_entity_id IN (m.entity1_id, m.entity2_id)) AS by_me
+		FROM conversations c
+		JOIN matches m ON m.id = c.entity_id
+		WHERE c.id IN ?`, userID, conversationIDs).Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		out[row.ID] = entities.ConversationBlock{Blocked: row.Blocked, ByMe: row.Blocked && row.ByMe}
+	}
+	return out, nil
+}
+
 func (r *chatRepository) CreateConversation(ctx context.Context, conversation *entities.Conversation) error {
 	return r.db.WithContext(ctx).Create(conversation).Error
 }

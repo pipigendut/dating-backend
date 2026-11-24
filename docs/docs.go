@@ -386,6 +386,133 @@ const docTemplate = `{
                 }
             }
         },
+        "/blocks": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "blocks"
+                ],
+                "summary": "Users and groups you blocked",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/dtov1.BlockedResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Neither side sees the other any more in discovery, likes and profiles, and a chat between them is locked (history stays readable).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "blocks"
+                ],
+                "summary": "Block a user or a group",
+                "parameters": [
+                    {
+                        "description": "Who to block",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dtov1.BlockRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Yourself or your own group",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "No such user or group",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/blocks/{entity_id}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "blocks"
+                ],
+                "summary": "Unblock a user or a group",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Entity ID",
+                        "name": "entity_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not blocked",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/boosts/activate": {
             "post": {
                 "security": [
@@ -2500,6 +2627,28 @@ const docTemplate = `{
                 }
             }
         },
+        "dtov1.BlockRequest": {
+            "type": "object",
+            "required": [
+                "entity_id"
+            ],
+            "properties": {
+                "entity_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "dtov1.BlockedResponse": {
+            "type": "object",
+            "properties": {
+                "blocked_at": {
+                    "type": "string"
+                },
+                "entity": {
+                    "$ref": "#/definitions/dtov1.EntityResponse"
+                }
+            }
+        },
         "dtov1.CheckEmailRequest": {
             "type": "object",
             "required": [
@@ -2558,6 +2707,10 @@ const docTemplate = `{
                         "type": "string"
                     }
                 },
+                "blocked_by_me": {
+                    "description": "BlockedByMe: the requesting user made the block and can lift it.",
+                    "type": "boolean"
+                },
                 "created_at": {
                     "type": "string"
                 },
@@ -2566,6 +2719,10 @@ const docTemplate = `{
                 },
                 "id": {
                     "type": "string"
+                },
+                "is_blocked": {
+                    "description": "IsBlocked: a block between the two sides locked the chat; history is\nreadable, new messages are refused.",
+                    "type": "boolean"
                 },
                 "is_typing": {
                     "type": "boolean"

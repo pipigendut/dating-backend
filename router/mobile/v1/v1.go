@@ -21,6 +21,7 @@ type Handlers struct {
 	Group        *handlerv1.GroupHandler
 	Device       *handlerv1.DeviceHandler
 	Media        *handlerv1.MediaHandler
+	Block        *handlerv1.BlockHandler
 }
 
 type RouterConfig struct {
@@ -46,4 +47,5 @@ func RegisterRoutes(r *gin.Engine, h *Handlers, cfg RouterConfig) {
 	registerGroupRoutes(v1, h, cfg)
 	registerDeviceRoutes(v1, h, cfg)
 	registerMediaRoutes(v1, h, cfg)
+	registerBlockRoutes(v1, h, cfg)
 }

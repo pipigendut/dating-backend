@@ -19,6 +19,11 @@ type ConversationResponse struct {
 	IsTyping       bool             `json:"is_typing"`
 	CreatedAt      time.Time        `json:"created_at"`
 	Entity         *EntityResponse  `json:"entity,omitempty"`
+	// IsBlocked: a block between the two sides locked the chat; history is
+	// readable, new messages are refused.
+	IsBlocked bool `json:"is_blocked"`
+	// BlockedByMe: the requesting user made the block and can lift it.
+	BlockedByMe bool `json:"blocked_by_me"`
 }
 
 type MessageResponse struct {

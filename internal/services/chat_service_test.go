@@ -23,6 +23,16 @@ type fakeChatRepo struct {
 	created     int
 	markedRead  int
 	lastMessage *entities.Message
+	blocked     bool
+}
+
+// blocked locks the conversation, as a block between its two sides would.
+func (r *fakeChatRepo) BlockStatus(_ context.Context, _ uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]entities.ConversationBlock, error) {
+	out := map[uuid.UUID]entities.ConversationBlock{}
+	for _, id := range ids {
+		out[id] = entities.ConversationBlock{Blocked: r.blocked}
+	}
+	return out, nil
 }
 
 func (r *fakeChatRepo) GetParticipantIDs(_ context.Context, conversationID uuid.UUID) ([]uuid.UUID, error) {
@@ -151,6 +161,18 @@ func TestSendMessage(t *testing.T) {
 		}
 		if f.repo.created != 1 {
 			t.Fatalf("messages created = %d, want 1", f.repo.created)
+		}
+	})
+
+	t.Run("a chat locked by a block refuses new messages", func(t *testing.T) {
+		f := newChatFixture()
+		f.repo.blocked = true
+		err := f.svc.SendMessage(ctx, f.member, f.convID, entities.MessageTypeText, "hello", nil, nil)
+		if !errors.Is(err, ErrBlocked) {
+			t.Fatalf("err = %v, want ErrBlocked", err)
+		}
+		if f.repo.created != 0 {
+			t.Fatalf("messages created = %d, want 0", f.repo.created)
 		}
 	})
 

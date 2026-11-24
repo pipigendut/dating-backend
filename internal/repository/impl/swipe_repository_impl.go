@@ -45,6 +45,7 @@ func (r *swipeRepository) GetLikesSent(ctx context.Context, entityIDs []uuid.UUI
 		Where("swiper_entity_id IN ? AND direction IN ?", entityIDs, []entities.SwipeDirection{entities.SwipeDirectionLike, entities.SwipeDirectionCrush}).
 		Where("updated_at > NOW() - CAST(? AS FLOAT) * INTERVAL '1 hour'", expiryHours).
 		Where("NOT EXISTS (SELECT 1 FROM matches m WHERE (m.entity1_id = swipes.swiper_entity_id AND m.entity2_id = swipes.swiped_entity_id) OR (m.entity1_id = swipes.swiped_entity_id AND m.entity2_id = swipes.swiper_entity_id))").
+		Where("NOT entities_blocked(swipes.swiper_entity_id, swipes.swiped_entity_id)").
 		Order("updated_at DESC").
 		Limit(limit).Offset(offset).
 		Find(&swipes).Error
@@ -57,6 +58,7 @@ func (r *swipeRepository) GetLikesYou(ctx context.Context, entityIDs []uuid.UUID
 		Where("swiped_entity_id IN ? AND direction IN ?", entityIDs, []entities.SwipeDirection{entities.SwipeDirectionLike, entities.SwipeDirectionCrush}).
 		Where("updated_at > NOW() - CAST(? AS FLOAT) * INTERVAL '1 hour'", expiryHours).
 		Where("NOT EXISTS (SELECT 1 FROM matches m WHERE (m.entity1_id = swipes.swiper_entity_id AND m.entity2_id = swipes.swiped_entity_id) OR (m.entity1_id = swipes.swiped_entity_id AND m.entity2_id = swipes.swiper_entity_id))").
+		Where("NOT entities_blocked(swipes.swiper_entity_id, swipes.swiped_entity_id)").
 		Order("updated_at DESC").
 		Limit(limit).Offset(offset).
 		Find(&swipes).Error
@@ -70,6 +72,7 @@ func (r *swipeRepository) CountLikesYou(ctx context.Context, entityIDs []uuid.UU
 		Where("swiped_entity_id IN ? AND direction IN ?", entityIDs, []entities.SwipeDirection{entities.SwipeDirectionLike, entities.SwipeDirectionCrush}).
 		Where("created_at > NOW() - CAST(? AS FLOAT) * INTERVAL '1 hour'", expiryHours).
 		Where("NOT EXISTS (SELECT 1 FROM matches m WHERE (m.entity1_id = swipes.swiper_entity_id AND m.entity2_id = swipes.swiped_entity_id) OR (m.entity1_id = swipes.swiped_entity_id AND m.entity2_id = swipes.swiper_entity_id))").
+		Where("NOT entities_blocked(swipes.swiper_entity_id, swipes.swiped_entity_id)").
 		Count(&count).Error
 	return count, err
 }

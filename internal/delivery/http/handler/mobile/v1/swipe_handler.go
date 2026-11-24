@@ -382,7 +382,7 @@ func swipeErrorStatus(err error) int {
 	switch {
 	case errors.Is(err, services.ErrNotEntityOwner):
 		return http.StatusForbidden
-	case errors.Is(err, services.ErrMatchNotFound):
+	case errors.Is(err, services.ErrMatchNotFound), errors.Is(err, services.ErrEntityNotFound):
 		return http.StatusNotFound
 	case errors.Is(err, services.ErrDailySwipeLimitReached):
 		return http.StatusTooManyRequests

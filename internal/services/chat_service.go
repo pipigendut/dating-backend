@@ -109,6 +109,9 @@ func (s *chatService) SendMessage(ctx context.Context, senderID, conversationID 
 	if err != nil {
 		return err
 	}
+	if err := s.requireNotBlocked(ctx, senderID, conversationID); err != nil {
+		return err
+	}
 
 	media, err := s.messageAttachment(ctx, senderID, messageType, content, mediaID)
 	if err != nil {
@@ -303,7 +306,40 @@ func (s *chatService) SendReadReceipt(ctx context.Context, userID, conversationI
 }
 
 func (s *chatService) GetConversations(ctx context.Context, userID uuid.UUID, limit int, cursor *time.Time) ([]entities.Conversation, error) {
-	return s.repo.GetUserConversations(ctx, userID, limit, cursor)
+	convs, err := s.repo.GetUserConversations(ctx, userID, limit, cursor)
+	if err != nil {
+		return nil, err
+	}
+	return convs, s.attachBlocks(ctx, userID, convs)
+}
+
+// attachBlocks marks the conversations that a block has locked. They stay
+// listed so the history can still be read.
+func (s *chatService) attachBlocks(ctx context.Context, userID uuid.UUID, convs []entities.Conversation) error {
+	ids := make([]uuid.UUID, len(convs))
+	for i := range convs {
+		ids[i] = convs[i].ID
+	}
+	status, err := s.repo.BlockStatus(ctx, userID, ids)
+	if err != nil {
+		return err
+	}
+	for i := range convs {
+		convs[i].Block = status[convs[i].ID]
+	}
+	return nil
+}
+
+// requireNotBlocked refuses new activity in a conversation locked by a block.
+func (s *chatService) requireNotBlocked(ctx context.Context, userID, conversationID uuid.UUID) error {
+	status, err := s.repo.BlockStatus(ctx, userID, []uuid.UUID{conversationID})
+	if err != nil {
+		return err
+	}
+	if status[conversationID].Blocked {
+		return ErrBlocked
+	}
+	return nil
 }
 
 func (s *chatService) GetConversationByMatchID(ctx context.Context, userID, matchID uuid.UUID) (*entities.Conversation, error) {
@@ -317,6 +353,11 @@ func (s *chatService) GetConversationByMatchID(ctx context.Context, userID, matc
 	if err := s.requireParticipant(ctx, conv.ID, userID); err != nil {
 		return nil, err
 	}
+	one := []entities.Conversation{*conv}
+	if err := s.attachBlocks(ctx, userID, one); err != nil {
+		return nil, err
+	}
+	conv.Block = one[0].Block
 	return conv, nil
 }
 
@@ -332,7 +373,11 @@ func (s *chatService) requireParticipant(ctx context.Context, conversationID, us
 }
 
 func (s *chatService) GetNewMatches(ctx context.Context, userID uuid.UUID, limit int, cursor *time.Time) ([]entities.Conversation, error) {
-	return s.repo.GetNewMatches(ctx, userID, limit, cursor)
+	convs, err := s.repo.GetNewMatches(ctx, userID, limit, cursor)
+	if err != nil {
+		return nil, err
+	}
+	return convs, s.attachBlocks(ctx, userID, convs)
 }
 
 func (s *chatService) GetUnreadCount(ctx context.Context, userID, conversationID uuid.UUID) (int, error) {

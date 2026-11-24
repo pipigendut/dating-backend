@@ -23,6 +23,7 @@ type Repositories struct {
 	Chat         repository.ChatRepository
 	Media        repository.MediaRepository
 	Verification repository.VerificationRepository
+	Block        repository.BlockRepository
 
 	// Admin dashboard
 	Admin      repository.AdminRepository
@@ -43,6 +44,7 @@ func initRepositories(infra *Infrastructure) *Repositories {
 		Subscription: impl.NewSubscriptionRepository(infra.DB),
 		Redis:        impl.NewRedisRepository(infra.Redis),
 		Entity:       impl.NewEntityRepository(infra.DB),
+		Block:        impl.NewBlockRepository(infra.DB),
 		Group:        impl.NewGroupRepository(infra.DB),
 		Device:       impl.NewDeviceRepository(infra.DB),
 		Notification: impl.NewNotificationRepository(infra.DB),
