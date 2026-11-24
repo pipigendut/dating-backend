@@ -217,6 +217,12 @@ func (u *AuthService) generateTokensAndDevice(userID uuid.UUID, dto DeviceDTO) (
 		}
 	}
 
+	// Every sign-in, registration and token refresh passes here, so it doubles
+	// as "the user opened the app" for activity stats and discovery ranking.
+	if err := u.repo.MarkActive(userID, time.Now()); err != nil {
+		log.Printf("[generateTokensAndDevice] Error marking user %s active: %v", userID, err)
+	}
+
 	// Save RefreshToken
 	rf := &entities.RefreshToken{
 		UserID:    userID,

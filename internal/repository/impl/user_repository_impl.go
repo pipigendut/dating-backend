@@ -2,6 +2,7 @@ package impl
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/pipigendut/dating-backend/internal/entities"
@@ -190,6 +191,11 @@ func (r *userRepo) CreateWithRelations(user *entities.User) error {
 
 		return nil
 	})
+}
+
+// MarkActive only touches last_active_at, so it does not bump updated_at.
+func (r *userRepo) MarkActive(userID uuid.UUID, at time.Time) error {
+	return r.db.Model(&entities.User{}).Where("id = ?", userID).UpdateColumn("last_active_at", at).Error
 }
 
 func (r *userRepo) UpdatePremiumStatus(id uuid.UUID, isPremium bool) error {
