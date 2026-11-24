@@ -1,8 +1,8 @@
 package bootstrap
 
 import (
-	handlerv1 "github.com/pipigendut/dating-backend/internal/delivery/http/handler/v1"
-	v1 "github.com/pipigendut/dating-backend/router/api/v1"
+	handlerv1 "github.com/pipigendut/dating-backend/internal/delivery/http/handler/mobile/v1"
+	v1 "github.com/pipigendut/dating-backend/router/mobile/v1"
 )
 
 // initHandlersV1 initializes all version 1 HTTP handlers

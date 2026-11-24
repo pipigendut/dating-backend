@@ -4,7 +4,7 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	dtov1 "github.com/pipigendut/dating-backend/internal/delivery/http/dto/v1"
+	dtov1 "github.com/pipigendut/dating-backend/internal/delivery/http/dto/mobile/v1"
 	"github.com/pipigendut/dating-backend/internal/entities"
 )
 

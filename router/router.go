@@ -8,7 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/pipigendut/dating-backend/docs"
-	v1 "github.com/pipigendut/dating-backend/router/api/v1"
+	v1 "github.com/pipigendut/dating-backend/router/mobile/v1"
 	swaggerFiles "github.com/swaggo/files"
 	ginSwagger "github.com/swaggo/gin-swagger"
 )

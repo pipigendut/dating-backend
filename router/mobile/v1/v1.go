@@ -2,7 +2,7 @@ package v1
 
 import (
 	"github.com/gin-gonic/gin"
-	handlerv1 "github.com/pipigendut/dating-backend/internal/delivery/http/handler/v1"
+	handlerv1 "github.com/pipigendut/dating-backend/internal/delivery/http/handler/mobile/v1"
 	"github.com/pipigendut/dating-backend/internal/delivery/http/middleware"
 	"github.com/pipigendut/dating-backend/internal/services"
 	wshub "github.com/pipigendut/dating-backend/internal/websocket/hub"

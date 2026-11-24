@@ -17,7 +17,7 @@ import (
 	wshub "github.com/pipigendut/dating-backend/internal/websocket/hub"
 	"github.com/pipigendut/dating-backend/pkg/auth"
 	"github.com/pipigendut/dating-backend/router"
-	v1 "github.com/pipigendut/dating-backend/router/api/v1"
+	v1 "github.com/pipigendut/dating-backend/router/mobile/v1"
 )
 
 // App manages the lifecycle of the application
