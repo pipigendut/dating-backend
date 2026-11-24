@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
+	"reflect"
 	"strings"
 	"time"
 
@@ -32,6 +34,11 @@ type verificationMedia interface {
 	Open(ctx context.Context, media *entities.Media) (io.ReadCloser, error)
 }
 
+// verificationNotifier tells users about decisions made by an admin.
+type verificationNotifier interface {
+	TriggerVerificationNotification(ctx context.Context, payload VerificationNotificationPayload) error
+}
+
 // VerificationService handles face verification (KYC) for both sides: users
 // submit a selfie from the app, and admins review requests in manual mode.
 type VerificationService struct {
@@ -41,6 +48,7 @@ type VerificationService struct {
 	ml       faceverify.Provider
 	redis    *redis.Client
 	config   ConfigService
+	notify   verificationNotifier // nil when background jobs are not configured
 	now      func() time.Time
 }
 
@@ -51,6 +59,7 @@ func NewVerificationService(
 	faceProvider faceverify.Provider,
 	redis *redis.Client,
 	config ConfigService,
+	notify verificationNotifier,
 ) *VerificationService {
 	return &VerificationService{
 		users:    users,
@@ -59,6 +68,7 @@ func NewVerificationService(
 		ml:       faceProvider,
 		redis:    redis,
 		config:   config,
+		notify:   notify,
 		now:      time.Now,
 	}
 }
@@ -187,7 +197,37 @@ func (s *VerificationService) decide(ctx context.Context, id, adminID uuid.UUID,
 	if !decided {
 		return nil, ErrVerificationNotPending
 	}
-	return s.Get(ctx, id)
+
+	req, err := s.Get(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	s.notifyDecision(ctx, req)
+	return req, nil
+}
+
+// notifyDecision pushes the outcome of a review to the user's devices. Only
+// manual decisions need it: in automatic mode the user sees the result on
+// screen. A failure to enqueue is logged; the decision stands either way.
+func (s *VerificationService) notifyDecision(ctx context.Context, req *entities.VerificationRequest) {
+	if s.notify == nil || isNilInterface(s.notify) {
+		return
+	}
+	err := s.notify.TriggerVerificationNotification(ctx, VerificationNotificationPayload{
+		RequestID:  req.ID,
+		UserID:     req.UserID,
+		Status:     string(req.Status),
+		ReviewNote: req.ReviewNote,
+	})
+	if err != nil {
+		log.Printf("[Verification] failed to queue the decision notification for request %s: %v", req.ID, err)
+	}
+}
+
+// isNilInterface reports a typed nil stored in an interface.
+func isNilInterface(v any) bool {
+	rv := reflect.ValueOf(v)
+	return rv.Kind() == reflect.Pointer && rv.IsNil()
 }
 
 func (s *VerificationService) compare(ctx context.Context, profile, selfie *entities.Media) (float64, error) {

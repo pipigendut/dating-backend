@@ -15,7 +15,9 @@ const (
 	TaskTypeNotificationGroup = "notification:group"
 	TaskTypeNotificationMatch = "notification:match"
 	TaskTypeNotificationLike  = "notification:like"
-	NotificationDebounceSec   = 10
+	// TaskTypeNotificationVerification tells a user an admin decided their face verification.
+	TaskTypeNotificationVerification = "notification:verification"
+	NotificationDebounceSec          = 10
 )
 
 type NotificationTaskPayload struct {
@@ -35,10 +37,19 @@ type LikeNotificationPayload struct {
 	IsCrush        bool      `json:"is_crush"`
 }
 
+// VerificationNotificationPayload is the outcome of a reviewed verification request.
+type VerificationNotificationPayload struct {
+	RequestID  uuid.UUID `json:"request_id"`
+	UserID     uuid.UUID `json:"user_id"`
+	Status     string    `json:"status"` // approved or rejected
+	ReviewNote string    `json:"review_note,omitempty"`
+}
+
 type NotificationService interface {
 	TriggerChatNotification(ctx context.Context, conversationID, lastMessageID uuid.UUID) error
 	TriggerMatchNotification(ctx context.Context, swiperEntityID, swipedEntityID, matchID uuid.UUID) error
 	TriggerLikeNotification(ctx context.Context, likerEntityID, targetEntityID uuid.UUID, isCrush bool) error
+	TriggerVerificationNotification(ctx context.Context, payload VerificationNotificationPayload) error
 }
 
 type notificationService struct {
@@ -109,5 +120,13 @@ func (s *notificationService) TriggerLikeNotification(ctx context.Context, liker
 
 	task := asynq.NewTask(TaskTypeNotificationLike, payload)
 	_, err = s.asynqClient.EnqueueContext(ctx, task)
+	return err
+}
+
+func (s *notificationService) TriggerVerificationNotification(ctx context.Context, p VerificationNotificationPayload) error {
+	payload, _ := json.Marshal(p)
+	// Retried by the queue if FCM is briefly unavailable; the decision itself is already saved.
+	task := asynq.NewTask(TaskTypeNotificationVerification, payload, asynq.MaxRetry(5))
+	_, err := s.asynqClient.EnqueueContext(ctx, task)
 	return err
 }

@@ -44,14 +44,22 @@ type Admin struct {
 }
 
 // AdminSession is a refresh token of an admin. Only its hash is stored.
+//
+// Tokens rotate on every refresh, so one signed-in browser is a chain of rows
+// sharing a FamilyID. RevokedAt is set when a row is used up (rotated) or
+// revoked; EndedAt is set on the whole chain when the session is signed out or
+// revoked, which also invalidates its access tokens.
 type AdminSession struct {
 	BaseModel
-	AdminID   uuid.UUID  `gorm:"type:uuid;not null;index"`
-	TokenHash string     `gorm:"uniqueIndex;not null"`
-	ExpiresAt time.Time  `gorm:"index"`
-	RevokedAt *time.Time `gorm:"index"`
-	UserAgent string
-	IP        string `gorm:"type:varchar(64)"`
+	AdminID    uuid.UUID  `gorm:"type:uuid;not null;index"`
+	FamilyID   uuid.UUID  `gorm:"type:uuid;not null;index"`
+	SignedInAt time.Time  `gorm:"not null"`
+	TokenHash  string     `gorm:"uniqueIndex;not null"`
+	ExpiresAt  time.Time  `gorm:"index"`
+	RevokedAt  *time.Time `gorm:"index"`
+	EndedAt    *time.Time
+	UserAgent  string
+	IP         string `gorm:"type:varchar(64)"`
 }
 
 // AdminAuditLog records an action an admin took.

@@ -92,10 +92,54 @@ func (r *adminRepository) RevokeSession(ctx context.Context, id uuid.UUID, at ti
 	return res.RowsAffected > 0, res.Error
 }
 
-func (r *adminRepository) RevokeAllSessions(ctx context.Context, adminID uuid.UUID, at time.Time) error {
-	return r.db.WithContext(ctx).Model(&entities.AdminSession{}).
-		Where("admin_id = ? AND revoked_at IS NULL", adminID).
-		Updates(map[string]any{"revoked_at": at, "updated_at": at}).Error
+func (r *adminRepository) ListActiveSessions(ctx context.Context, adminID uuid.UUID, now time.Time) ([]entities.AdminSession, error) {
+	var sessions []entities.AdminSession
+	err := r.db.WithContext(ctx).
+		Where("admin_id = ? AND revoked_at IS NULL AND ended_at IS NULL AND expires_at > ?", adminID, now).
+		Order("created_at DESC").
+		Find(&sessions).Error
+	return sessions, err
+}
+
+// endSessions ends the sessions matching where/args: every row of them gets
+// ended_at, and rows still usable also get revoked_at so their refresh token
+// stops working. It returns how many of them were still open.
+func (r *adminRepository) endSessions(ctx context.Context, at time.Time, where string, args ...any) (int64, error) {
+	var open int64
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&entities.AdminSession{}).
+			Where(where, args...).
+			Where("revoked_at IS NULL AND ended_at IS NULL AND expires_at > ?", at).
+			Distinct("family_id").Count(&open).Error; err != nil {
+			return err
+		}
+		return tx.Model(&entities.AdminSession{}).
+			Where(where, args...).
+			Where("ended_at IS NULL").
+			Updates(map[string]any{
+				"ended_at":   at,
+				"revoked_at": gorm.Expr("COALESCE(revoked_at, ?)", at),
+				"updated_at": at,
+			}).Error
+	})
+	return open, err
+}
+
+func (r *adminRepository) EndSession(ctx context.Context, adminID, familyID uuid.UUID, at time.Time) (bool, error) {
+	n, err := r.endSessions(ctx, at, "admin_id = ? AND family_id = ?", adminID, familyID)
+	return n > 0, err
+}
+
+func (r *adminRepository) EndAllSessions(ctx context.Context, adminID, keep uuid.UUID, at time.Time) (int64, error) {
+	return r.endSessions(ctx, at, "admin_id = ? AND family_id <> ?", adminID, keep)
+}
+
+func (r *adminRepository) IsSessionEnded(ctx context.Context, familyID uuid.UUID) (bool, error) {
+	var ended bool
+	err := r.db.WithContext(ctx).Raw(
+		"SELECT EXISTS (SELECT 1 FROM admin_sessions WHERE family_id = ? AND ended_at IS NOT NULL)", familyID,
+	).Scan(&ended).Error
+	return ended, err
 }
 
 // ---------------------------------------------------------------------------

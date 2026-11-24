@@ -390,6 +390,11 @@ definitions:
     required:
     - password
     type: object
+  admindto.RevokeSessionsResponse:
+    properties:
+      revoked:
+        type: integer
+    type: object
   admindto.RoleResponse:
     properties:
       admin_count:
@@ -488,6 +493,23 @@ definitions:
         type: array
     required:
     - name
+    type: object
+  admindto.SessionResponse:
+    properties:
+      current:
+        type: boolean
+      expires_at:
+        type: string
+      id:
+        type: string
+      ip:
+        type: string
+      last_active_at:
+        type: string
+      signed_in_at:
+        type: string
+      user_agent:
+        type: string
     type: object
   admindto.SubscriptionResponse:
     properties:
@@ -948,6 +970,77 @@ paths:
       summary: Set a new password for an admin (signs them out everywhere)
       tags:
       - admin-accounts
+  /admins/{id}/sessions:
+    get:
+      parameters:
+      - description: Admin ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/admindto.SessionResponse'
+                  type: array
+              type: object
+      security:
+      - AdminBearer: []
+      summary: An admin's open sessions
+      tags:
+      - admin-accounts
+  /admins/{id}/sessions/{sid}:
+    delete:
+      parameters:
+      - description: Admin ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Session ID
+        in: path
+        name: sid
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - AdminBearer: []
+      summary: Sign out one session of an admin
+      tags:
+      - admin-accounts
+  /admins/{id}/sessions/revoke-all:
+    post:
+      parameters:
+      - description: Admin ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.RevokeSessionsResponse'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Sign an admin out everywhere
+      tags:
+      - admin-accounts
   /ads:
     get:
       parameters:
@@ -1220,6 +1313,60 @@ paths:
                   $ref: '#/definitions/admindto.TokenResponse'
               type: object
       summary: Exchange a refresh token for new tokens
+      tags:
+      - admin-auth
+  /auth/sessions:
+    get:
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/admindto.SessionResponse'
+                  type: array
+              type: object
+      security:
+      - AdminBearer: []
+      summary: The signed-in admin's open sessions
+      tags:
+      - admin-auth
+  /auth/sessions/{sid}:
+    delete:
+      parameters:
+      - description: Session ID
+        in: path
+        name: sid
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - AdminBearer: []
+      summary: Sign one of your sessions out
+      tags:
+      - admin-auth
+  /auth/sessions/revoke-others:
+    post:
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.RevokeSessionsResponse'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Sign out every session except this one
       tags:
       - admin-auth
   /configs:

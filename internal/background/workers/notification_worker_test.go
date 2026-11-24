@@ -1,0 +1,110 @@
+package workers
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/hibiken/asynq"
+	"github.com/pipigendut/dating-backend/internal/entities"
+	"github.com/pipigendut/dating-backend/internal/repository"
+	"github.com/pipigendut/dating-backend/internal/services"
+)
+
+type fakeDevices struct {
+	repository.DeviceRepository
+	tokens map[uuid.UUID][]string
+}
+
+func (f fakeDevices) GetUserDevices(_ context.Context, userID uuid.UUID) ([]entities.Device, error) {
+	var out []entities.Device
+	for _, t := range f.tokens[userID] {
+		token := t
+		out = append(out, entities.Device{UserID: userID, FCMToken: &token, IsActive: true})
+	}
+	return out, nil
+}
+
+type sentPush struct {
+	tokens      []string
+	title, body string
+	data        map[string]string
+}
+
+type fakePush struct {
+	sent []sentPush
+	err  error
+}
+
+func (f *fakePush) SendToToken(context.Context, string, string, string, map[string]string) error {
+	return nil
+}
+func (f *fakePush) SendMulticast(_ context.Context, tokens []string, title, body string, data map[string]string) error {
+	f.sent = append(f.sent, sentPush{tokens, title, body, data})
+	return f.err
+}
+
+func verificationTask(t *testing.T, p services.VerificationNotificationPayload) *asynq.Task {
+	t.Helper()
+	b, err := json.Marshal(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return asynq.NewTask(services.TaskTypeNotificationVerification, b)
+}
+
+func TestVerificationNotification(t *testing.T) {
+	ctx := context.Background()
+	user := uuid.New()
+	devices := fakeDevices{tokens: map[uuid.UUID][]string{user: {"phone", "tablet"}}}
+
+	t.Run("approval goes to every device of the user", func(t *testing.T) {
+		push := &fakePush{}
+		w := NewNotificationWorker(nil, nil, nil, devices, nil, nil, push)
+		err := w.HandleVerificationNotificationTask(ctx, verificationTask(t, services.VerificationNotificationPayload{RequestID: uuid.New(), UserID: user, Status: "approved"}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(push.sent) != 1 || len(push.sent[0].tokens) != 2 {
+			t.Fatalf("sent = %+v, want one push to both devices", push.sent)
+		}
+		got := push.sent[0]
+		if got.data["notification_type"] != "verification_result" || got.data["status"] != "approved" || got.title == "" {
+			t.Fatalf("push = %+v", got)
+		}
+	})
+
+	t.Run("rejection carries the reviewer's reason", func(t *testing.T) {
+		push := &fakePush{}
+		w := NewNotificationWorker(nil, nil, nil, devices, nil, nil, push)
+		_ = w.HandleVerificationNotificationTask(ctx, verificationTask(t, services.VerificationNotificationPayload{UserID: user, Status: "rejected", ReviewNote: "Face not visible."}))
+		if len(push.sent) != 1 || push.sent[0].data["status"] != "rejected" || push.sent[0].body != "Face not visible. Open the app to try again." {
+			t.Fatalf("sent = %+v", push.sent)
+		}
+	})
+
+	t.Run("a user without devices gets nothing, and that is not an error", func(t *testing.T) {
+		push := &fakePush{}
+		w := NewNotificationWorker(nil, nil, nil, devices, nil, nil, push)
+		if err := w.HandleVerificationNotificationTask(ctx, verificationTask(t, services.VerificationNotificationPayload{UserID: uuid.New(), Status: "approved"})); err != nil || len(push.sent) != 0 {
+			t.Fatalf("err = %v, sent = %d", err, len(push.sent))
+		}
+	})
+
+	t.Run("an FCM failure is returned so the queue retries", func(t *testing.T) {
+		push := &fakePush{err: errors.New("fcm unavailable")}
+		w := NewNotificationWorker(nil, nil, nil, devices, nil, nil, push)
+		if err := w.HandleVerificationNotificationTask(ctx, verificationTask(t, services.VerificationNotificationPayload{UserID: user, Status: "approved"})); err == nil {
+			t.Fatal("the failure was swallowed")
+		}
+	})
+
+	t.Run("without push configured it does nothing", func(t *testing.T) {
+		w := NewNotificationWorker(nil, nil, nil, devices, nil, nil, nil)
+		if err := w.HandleVerificationNotificationTask(ctx, verificationTask(t, services.VerificationNotificationPayload{UserID: user, Status: "approved"})); err != nil {
+			t.Fatal(err)
+		}
+	})
+}

@@ -280,3 +280,43 @@ func (w *NotificationWorker) getTokensForUser(ctx context.Context, userID uuid.U
 	}
 	return tokens
 }
+
+// HandleVerificationNotificationTask tells a user that an admin approved or
+// rejected their face verification. It is about their account, so unlike
+// likes or messages it is not subject to the user's notification preferences.
+func (w *NotificationWorker) HandleVerificationNotificationTask(ctx context.Context, t *asynq.Task) error {
+	var p services.VerificationNotificationPayload
+	if err := json.Unmarshal(t.Payload(), &p); err != nil {
+		return fmt.Errorf("json.Unmarshal failed: %v: %w", err, asynq.SkipRetry)
+	}
+	if w.push == nil {
+		return nil
+	}
+
+	tokens := w.getTokensForUser(ctx, p.UserID)
+	if len(tokens) == 0 {
+		return nil
+	}
+
+	title, body := verificationMessage(p)
+	data := map[string]string{
+		"notification_type": "verification_result",
+		"request_id":        p.RequestID.String(),
+		"status":            p.Status,
+	}
+
+	log.Printf("[FCM] Sending verification %s notification to user %s", p.Status, p.UserID)
+	// Returning the error lets the queue retry a temporary FCM failure.
+	return w.push.SendMulticast(ctx, tokens, title, body, data)
+}
+
+func verificationMessage(p services.VerificationNotificationPayload) (title, body string) {
+	if p.Status == string(entities.VerificationStatusApproved) {
+		return "You're verified ✅", "Your selfie was approved. The verified badge now shows on your profile."
+	}
+	body = "Your verification was not approved. Open the app to try again."
+	if p.ReviewNote != "" {
+		body = p.ReviewNote + " Open the app to try again."
+	}
+	return "Verification not approved", body
+}

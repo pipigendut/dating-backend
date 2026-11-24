@@ -83,7 +83,7 @@ func initServices(infra *Infrastructure, repos *Repositories, asynqClient *asynq
 	masterSvc := services.NewMasterService(repos.Master)
 	adSvc := services.NewAdvertisementService(repos.Ad)
 
-	verifySvc := services.NewVerificationService(repos.User, repos.Verification, mediaSvc, infra.FaceVerify, infra.Redis, configSvc)
+	verifySvc := services.NewVerificationService(repos.User, repos.Verification, mediaSvc, infra.FaceVerify, infra.Redis, configSvc, notifySvc)
 	// Automatic verification needs a working provider (for onnx: the model and
 	// the runtime library), so stop here rather than fail on the first selfie.
 	// Manual mode never uses it; if an admin switches to auto later, it loads on

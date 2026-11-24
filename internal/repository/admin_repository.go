@@ -25,7 +25,17 @@ type AdminRepository interface {
 	// RevokeSession revokes a session that is still active and reports
 	// whether it did; a session can be used for one refresh only.
 	RevokeSession(ctx context.Context, id uuid.UUID, at time.Time) (bool, error)
-	RevokeAllSessions(ctx context.Context, adminID uuid.UUID, at time.Time) error
+	// ListActiveSessions returns the current row of every session of an admin
+	// that is neither ended nor expired, most recently used first.
+	ListActiveSessions(ctx context.Context, adminID uuid.UUID, now time.Time) ([]entities.AdminSession, error)
+	// EndSession ends one session (a token family) of an admin and reports
+	// whether it was still open.
+	EndSession(ctx context.Context, adminID, familyID uuid.UUID, at time.Time) (bool, error)
+	// EndAllSessions ends every session of an admin except keep (uuid.Nil
+	// keeps none) and returns how many were open.
+	EndAllSessions(ctx context.Context, adminID, keep uuid.UUID, at time.Time) (int64, error)
+	// IsSessionEnded reports whether a session was signed out or revoked.
+	IsSessionEnded(ctx context.Context, familyID uuid.UUID) (bool, error)
 }
 
 // RoleRepository stores roles with their permissions.

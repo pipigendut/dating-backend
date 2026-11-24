@@ -29,6 +29,8 @@ const (
 	ActionAdminCreate         = "admin.create"
 	ActionAdminUpdate         = "admin.update"
 	ActionAdminResetPassword  = "admin.reset_password"
+	ActionSessionRevoke       = "admin.revoke_session"
+	ActionSessionRevokeAll    = "admin.revoke_all_sessions"
 	ActionRoleSave            = "role.save"
 	ActionRoleDelete          = "role.delete"
 )

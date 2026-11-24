@@ -10,9 +10,9 @@ import (
 
 func TestAdminTokenRoundTrip(t *testing.T) {
 	t.Setenv("ADMIN_JWT_SECRET", strings.Repeat("a", 32))
-	id := uuid.New()
+	id, sid := uuid.New(), uuid.New()
 
-	token, expiresAt, err := GenerateAdminAccessToken(id, time.Now())
+	token, expiresAt, err := GenerateAdminAccessToken(id, sid, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -25,6 +25,9 @@ func TestAdminTokenRoundTrip(t *testing.T) {
 	}
 	if got, _ := claims.AdminID(); got != id {
 		t.Fatalf("admin id = %s, want %s", got, id)
+	}
+	if claims.SessionID != sid.String() {
+		t.Fatalf("session id = %q, want %s", claims.SessionID, sid)
 	}
 }
 
@@ -41,7 +44,7 @@ func TestAdminAndUserTokensAreNotInterchangeable(t *testing.T) {
 		t.Fatal("an app user token was accepted as an admin token")
 	}
 
-	adminToken, _, err := GenerateAdminAccessToken(uuid.New(), time.Now())
+	adminToken, _, err := GenerateAdminAccessToken(uuid.New(), uuid.New(), time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +55,7 @@ func TestAdminAndUserTokensAreNotInterchangeable(t *testing.T) {
 
 func TestAdminTokenRejectsExpired(t *testing.T) {
 	t.Setenv("ADMIN_JWT_SECRET", strings.Repeat("a", 32))
-	token, _, err := GenerateAdminAccessToken(uuid.New(), time.Now().Add(-time.Hour))
+	token, _, err := GenerateAdminAccessToken(uuid.New(), uuid.New(), time.Now().Add(-time.Hour))
 	if err != nil {
 		t.Fatal(err)
 	}

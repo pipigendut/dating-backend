@@ -19,13 +19,24 @@ func (f fakeFaces) CompareFaces(context.Context, []byte, []byte) (float64, error
 }
 func (fakeFaces) Close() error { return nil }
 
+// recordingNotifier records the decision notifications that were queued.
+type recordingNotifier struct {
+	sent []VerificationNotificationPayload
+}
+
+func (n *recordingNotifier) TriggerVerificationNotification(_ context.Context, p VerificationNotificationPayload) error {
+	n.sent = append(n.sent, p)
+	return nil
+}
+
 type verificationFixture struct {
 	*swipeFixture
-	media  *MediaService
-	driver *fakeDriver
-	config *mutableConfig
-	faces  *fakeFaces
-	svc    *VerificationService
+	media    *MediaService
+	driver   *fakeDriver
+	config   *mutableConfig
+	faces    *fakeFaces
+	svc      *VerificationService
+	notifier *recordingNotifier
 }
 
 // mutableConfig serves face_verification_mode and the daily limit.
@@ -51,8 +62,9 @@ func newVerificationFixture(t *testing.T, mode string) *verificationFixture {
 		MediaConfig{PublicStorage: "store", PrivateStorage: "store"})
 	cfg := &mutableConfig{mode: mode}
 	faces := &fakeFaces{score: 0.9}
-	svc := NewVerificationService(impl.NewUserRepo(base.db), impl.NewVerificationRepository(base.db), media, faces, nil, cfg)
-	return &verificationFixture{swipeFixture: base, media: media, driver: driver, config: cfg, faces: faces, svc: svc}
+	notifier := &recordingNotifier{}
+	svc := NewVerificationService(impl.NewUserRepo(base.db), impl.NewVerificationRepository(base.db), media, faces, nil, cfg, notifier)
+	return &verificationFixture{swipeFixture: base, media: media, driver: driver, config: cfg, faces: faces, svc: svc, notifier: notifier}
 }
 
 // upload runs the media flow for a user and returns the ready media.
@@ -109,6 +121,9 @@ func TestVerificationAutomaticMode(t *testing.T) {
 		}
 		if !f.verifiedAt(u.ID) {
 			t.Fatal("the user was not marked verified")
+		}
+		if len(f.notifier.sent) != 0 {
+			t.Fatal("an automatic decision sent a push; the user sees it on screen")
 		}
 		if _, err := f.svc.Submit(ctx, u.ID, f.upload(u.ID, entities.MediaPurposeVerificationSelfie).ID); !errors.Is(err, ErrAlreadyVerified) {
 			t.Fatalf("second submission: err = %v, want ErrAlreadyVerified", err)
@@ -179,8 +194,14 @@ func TestVerificationManualMode(t *testing.T) {
 	if !f.verifiedAt(u.ID) {
 		t.Fatal("approval did not verify the user")
 	}
+	if len(f.notifier.sent) != 1 || f.notifier.sent[0].UserID != u.ID || f.notifier.sent[0].Status != "approved" {
+		t.Fatalf("notifications after approval = %+v, want one approval for the user", f.notifier.sent)
+	}
 	if _, err := f.svc.Reject(ctx, req.ID, admin, "changed my mind"); !errors.Is(err, ErrVerificationNotPending) {
 		t.Fatalf("deciding twice: err = %v", err)
+	}
+	if len(f.notifier.sent) != 1 {
+		t.Fatalf("a refused second decision sent another notification (%d)", len(f.notifier.sent))
 	}
 
 	t.Run("rejection lets the user try again", func(t *testing.T) {
@@ -192,6 +213,10 @@ func TestVerificationManualMode(t *testing.T) {
 		rejected, err := f.svc.Reject(ctx, req.ID, admin, "Face not visible")
 		if err != nil || rejected.ReviewNote != "Face not visible" {
 			t.Fatalf("reject: %+v, %v", rejected, err)
+		}
+		last := f.notifier.sent[len(f.notifier.sent)-1]
+		if last.UserID != u2.ID || last.Status != "rejected" || last.ReviewNote != "Face not visible" {
+			t.Fatalf("rejection notification = %+v, want the reason passed on", last)
 		}
 		if f.verifiedAt(u2.ID) {
 			t.Fatal("a rejected user was verified")

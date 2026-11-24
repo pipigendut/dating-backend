@@ -10,6 +10,8 @@ import (
 type Principal struct {
 	Admin       *entities.Admin
 	Permissions rbac.Set
+	// SessionID is the sign-in session of the request's token.
+	SessionID uuid.UUID
 }
 
 // Can reports whether the admin holds p.

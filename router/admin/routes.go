@@ -43,6 +43,10 @@ func Register(r *gin.Engine, cfg Config) {
 
 	secured.GET("/auth/me", h.Me)
 	secured.POST("/auth/password", h.ChangePassword)
+	// Your own sessions need no permission.
+	secured.GET("/auth/sessions", h.ListMySessions)
+	secured.DELETE("/auth/sessions/:sid", h.RevokeMySession)
+	secured.POST("/auth/sessions/revoke-others", h.RevokeMyOtherSessions)
 	secured.GET("/meta", h.Meta)
 
 	secured.GET("/overview", can(rbac.DashboardView), h.Overview)
@@ -99,6 +103,9 @@ func Register(r *gin.Engine, cfg Config) {
 	admins.POST("", can(rbac.AdminsManage), h.CreateAdmin)
 	admins.PATCH("/:id", can(rbac.AdminsManage), h.UpdateAdmin)
 	admins.POST("/:id/password", can(rbac.AdminsManage), h.ResetAdminPassword)
+	admins.GET("/:id/sessions", can(rbac.AdminsView), h.ListAdminSessions)
+	admins.DELETE("/:id/sessions/:sid", can(rbac.AdminsManage), h.RevokeAdminSession)
+	admins.POST("/:id/sessions/revoke-all", can(rbac.AdminsManage), h.RevokeAllAdminSessions)
 
 	roles := secured.Group("/roles")
 	roles.GET("", can(rbac.RolesView), h.ListRoles)

@@ -30,6 +30,9 @@ const (
 // token: they are loaded per request so a role change applies immediately.
 type AdminClaims struct {
 	jwt.RegisteredClaims
+	// SessionID is the sign-in session the token belongs to, so revoking that
+	// session also rejects its access tokens.
+	SessionID string `json:"sid,omitempty"`
 }
 
 // AdminID returns the admin the token was issued to.
@@ -64,9 +67,9 @@ func ValidateAdminConfig(appEnv string) error {
 }
 
 // GenerateAdminAccessToken issues a short-lived access token for an admin.
-func GenerateAdminAccessToken(adminID uuid.UUID, now time.Time) (string, time.Time, error) {
+func GenerateAdminAccessToken(adminID, sessionID uuid.UUID, now time.Time) (string, time.Time, error) {
 	expiresAt := now.Add(AdminAccessTokenTTL)
-	claims := &AdminClaims{RegisteredClaims: jwt.RegisteredClaims{
+	claims := &AdminClaims{SessionID: sessionID.String(), RegisteredClaims: jwt.RegisteredClaims{
 		Subject:   adminID.String(),
 		Audience:  jwt.ClaimStrings{adminAudience},
 		Issuer:    adminIssuer,
