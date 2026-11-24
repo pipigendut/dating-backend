@@ -157,7 +157,7 @@ func (r *backofficeRepository) SignupsPerDay(ctx context.Context, since time.Tim
 	var rows []repository.SignupsPerDay
 	err := r.db.WithContext(ctx).Raw(`
 		SELECT day::date AS day, count(u.id) AS count
-		FROM generate_series(date_trunc('day', @since::timestamptz), date_trunc('day', now()), interval '1 day') AS day
+		FROM generate_series(date_trunc('day', CAST(@since AS timestamptz)), date_trunc('day', now()), interval '1 day') AS day
 		LEFT JOIN users u ON u.deleted_at IS NULL AND date_trunc('day', u.created_at) = day
 		GROUP BY day ORDER BY day
 	`, map[string]any{"since": since}).Scan(&rows).Error

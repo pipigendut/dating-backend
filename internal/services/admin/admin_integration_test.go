@@ -260,3 +260,22 @@ func TestActionsAreAudited(t *testing.T) {
 		t.Fatalf("audit entries for the role = %d, want 1", n)
 	}
 }
+
+func TestOverviewQueries(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	backoffice := impl.NewBackofficeRepository(f.db)
+
+	since := time.Now().AddDate(0, 0, -7)
+	if _, err := backoffice.Overview(ctx, since); err != nil {
+		t.Fatalf("overview: %v", err)
+	}
+	days, err := backoffice.SignupsPerDay(ctx, since)
+	if err != nil {
+		t.Fatalf("signups per day: %v", err)
+	}
+	// One point per day, today included, even on days without sign-ups.
+	if len(days) != 8 {
+		t.Fatalf("signups per day returned %d points, want 8", len(days))
+	}
+}
