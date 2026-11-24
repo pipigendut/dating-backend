@@ -46,7 +46,13 @@ services:
     restart: on-failure
 
   app:
-    image: dockerpipigendut/dating-backend:latest
+    # Must match the tag scripts/deploy_prod.sh builds and loads on the server
+    # (and the one pushed to Docker Hub in the README flow). Override with
+    # APP_IMAGE to deploy another tag.
+    image: ${APP_IMAGE:-dockerpipigendut/dating-backend:latest}
+    # The deploy script loads the image onto the server itself, so never let
+    # Compose replace it with whatever is on Docker Hub under the same tag.
+    pull_policy: missing
     container_name: dating_backend_prod
     ports:
       - "127.0.0.1:8080:8080"

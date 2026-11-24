@@ -5,6 +5,10 @@ PEM_PATH=$1
 SERVER_IP="13.212.117.42"
 SERVER_USER="ubuntu"
 
+# The image the app runs. Must be the name .docker/docker-compose.prod.yml
+# uses, otherwise the freshly built image is loaded but never started.
+APP_IMAGE="${APP_IMAGE:-dockerpipigendut/dating-backend:latest}"
+
 if [ -z "$PEM_PATH" ]; then
     echo "Error: Please provide the path to your .pem file."
     echo "Usage: ./scripts/deploy_prod.sh /path/to/your/key.pem"
@@ -24,12 +28,12 @@ echo "🔨 Mem-build Docker Image di komputer lokal (linux/amd64) menggunakan .d
 docker buildx build \
   --platform linux/amd64 \
   -f .docker/Dockerfile.prod \
-  -t dating_backend_prod:latest \
+  -t "$APP_IMAGE" \
   --load \
   .
 
 echo "📦 Menyimpan Docker Image ke file .tar (bisa memakan waktu beberapa saat)..."
-docker save dating_backend_prod:latest -o dating_backend_prod.tar
+docker save "$APP_IMAGE" -o dating_backend_prod.tar
 
 # Pastikan file tar benar-benar ada sebelum upload
 if [ ! -f "dating_backend_prod.tar" ]; then
@@ -50,7 +54,9 @@ rsync -avz -e "ssh -i $PEM_PATH -o StrictHostKeyChecking=no" \
 
 # 3. Setup Server & Run Docker
 echo "🛠 Checking Docker on server and Loading Image..."
-ssh -i $PEM_PATH $SERVER_USER@$SERVER_IP << 'EOF'
+# The remote script is quoted ('EOF'), so pass the image name in explicitly.
+ssh -i $PEM_PATH $SERVER_USER@$SERVER_IP "APP_IMAGE='$APP_IMAGE' bash -s" << 'EOF'
+    set -e
     # Install Docker if not exists
     if ! [ -x "$(command -v docker)" ]; then
         echo "Installing Docker..."
@@ -80,6 +86,8 @@ ssh -i $PEM_PATH $SERVER_USER@$SERVER_IP << 'EOF'
 
     echo "📦 Me-load Docker image di server..."
     sudo docker load -i dating_backend_prod.tar
+    # Stop here rather than start an old image if the load did not produce the tag compose runs.
+    sudo docker image inspect "$APP_IMAGE" > /dev/null
 
     echo "🛑 Menghentikan service Nginx atau Apache di host yang mungkin menggunakan port 80/443..."
     sudo systemctl stop nginx 2>/dev/null || true
@@ -94,7 +102,17 @@ ssh -i $PEM_PATH $SERVER_USER@$SERVER_IP << 'EOF'
 
     # Gunakan V2: "docker compose" bukan "docker-compose"
     # --env-file fills the ${DB_*} placeholders in the compose file
-    sudo docker compose --env-file .env.production -f .docker/docker-compose.prod.yml up -d
+    # sudo drops the environment, so APP_IMAGE is passed through explicitly.
+    sudo APP_IMAGE="$APP_IMAGE" docker compose --env-file .env.production -f .docker/docker-compose.prod.yml up -d
+
+    # Confirm the running container is the image that was just loaded.
+    running="$(sudo docker inspect --format '{{.Image}}' dating_backend_prod)"
+    loaded="$(sudo docker image inspect --format '{{.Id}}' "$APP_IMAGE")"
+    if [ "$running" != "$loaded" ]; then
+        echo "❌ dating_backend_prod is not running the image that was just deployed ($APP_IMAGE)."
+        exit 1
+    fi
+    echo "✅ dating_backend_prod is running $APP_IMAGE ($loaded)"
 EOF
 
 echo "🧹 Membersihkan file .tar lokal dan server..."

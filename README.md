@@ -248,6 +248,8 @@ We use an optimized deployment strategy where the Go Backend is built locally on
 
 ### 1. Build & Push Image (Local / Macbook)
 
+> `scripts/deploy_prod.sh` does all of this in one go without Docker Hub: it builds the image, copies it to the server and starts it. Both ways use the same image name, `dockerpipigendut/dating-backend:latest` (set `APP_IMAGE` to use another tag), which is what `.docker/docker-compose.prod.yml` runs.
+
 1. Ensure the vendor dependencies and the exact Go version (`v1.26.0` & `onnxruntime_go v1.15.0`) are solid:
    ```bash
    go mod vendor
