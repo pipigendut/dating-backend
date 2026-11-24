@@ -143,13 +143,13 @@ func (s *groupService) AcceptInvite(ctx context.Context, token string, userID uu
 	if isMember {
 		return errors.New("already a member of this group")
 	}
-	
+
 	// Gender check: only users of same gender can join
 	acceptor, err := s.userRepo.GetByID(userID)
 	if err != nil {
 		return err
 	}
-	
+
 	if invite.Inviter == nil || acceptor.GenderID == nil || *invite.Inviter.GenderID != *acceptor.GenderID {
 		return errors.New("only users of the same gender can join this group")
 	}

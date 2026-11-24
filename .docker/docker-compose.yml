@@ -1,5 +1,12 @@
 version: '3.8'
 
+# Run from the repository root:
+#   docker compose -f .docker/docker-compose.yml up -d
+#
+# Pinned so containers and volumes keep the names they had when this file
+# lived in the repository root (the default would now be "docker").
+name: dating-backend
+
 services:
   db:
     image: postgis/postgis:15-3.3
@@ -15,7 +22,9 @@ services:
     restart: always
 
   app:
-    build: .
+    build:
+      context: ..
+      dockerfile: .docker/Dockerfile
     container_name: dating_backend
     ports:
       - "8080:8080"
@@ -25,9 +34,9 @@ services:
       - DB_USER=postgres
       - DB_PASSWORD=password
       - DB_NAME=dating_app
-      - ONNXRUNTIME_SHARED_LIBRARY_PATH=/app/lib/libonnxruntime.so
+      - ONNXRUNTIME_SHARED_LIBRARY_PATH=/app/lib/face-verification/onnxruntime/libonnxruntime.so
     env_file:
-      - .env
+      - ../.env
     depends_on:
       - db
     restart: always

@@ -5,13 +5,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
-	"strings"
 
 	"github.com/google/uuid"
 	"github.com/hibiken/asynq"
 	"github.com/pipigendut/dating-backend/internal/background"
 	"github.com/pipigendut/dating-backend/internal/entities"
-	"github.com/pipigendut/dating-backend/internal/infra/storage"
 	"gorm.io/gorm"
 )
 
@@ -22,15 +20,21 @@ type UserCleanupPayload struct {
 	UserID uuid.UUID `json:"user_id"`
 }
 
-type UserCleanupHandler struct {
-	db      *gorm.DB
-	storage storage.StorageProvider
+// mediaObjectDeleter removes a media file from storage. The job deletes the
+// media rows itself, inside its transaction.
+type mediaObjectDeleter interface {
+	DeleteObject(ctx context.Context, media *entities.Media)
 }
 
-func NewUserCleanupHandler(db *gorm.DB, storage storage.StorageProvider) *UserCleanupHandler {
+type UserCleanupHandler struct {
+	db    *gorm.DB
+	media mediaObjectDeleter
+}
+
+func NewUserCleanupHandler(db *gorm.DB, media mediaObjectDeleter) *UserCleanupHandler {
 	return &UserCleanupHandler{
-		db:      db,
-		storage: storage,
+		db:    db,
+		media: media,
 	}
 }
 
@@ -81,7 +85,7 @@ func (h *UserCleanupHandler) ProcessTask(ctx context.Context, t *asynq.Task) err
 			if err := tx.Unscoped().Where("conversation_id = ? AND user_id = ?", cp.ConversationID, userID).Delete(&entities.MessageRead{}).Error; err != nil {
 				return fmt.Errorf("failed to delete message reads: %w", err)
 			}
-			
+
 			// b. Identify conversation type
 			var conv entities.Conversation
 			if err := tx.Unscoped().First(&conv, "id = ?", cp.ConversationID).Error; err == nil {
@@ -123,16 +127,16 @@ func (h *UserCleanupHandler) ProcessTask(ctx context.Context, t *asynq.Task) err
 			if err := tx.Unscoped().Where("group_id = ?", g.ID).Delete(&entities.GroupInvite{}).Error; err != nil {
 				return fmt.Errorf("failed to delete group invites: %w", err)
 			}
-			
+
 			// 3. Delete Group record itself
 			if err := tx.Unscoped().Where("id = ?", g.ID).Delete(&entities.Group{}).Error; err != nil {
 				return fmt.Errorf("failed to delete group record: %w", err)
 			}
-			
+
 			groupEntityID := g.EntityID
 			if groupEntityID != uuid.Nil {
 				log.Printf("[UserCleanupJob] Stage 3.1: Deleting interactions and chat data for squad entity: %s", groupEntityID)
-				
+
 				// 4. Find all match IDs involving this entity
 				var matchIDs []uuid.UUID
 				if err := tx.Model(&entities.Match{}).
@@ -190,7 +194,7 @@ func (h *UserCleanupHandler) ProcessTask(ctx context.Context, t *asynq.Task) err
 				if err := tx.Unscoped().Where("swiper_entity_id = ? OR target_entity_id = ?", groupEntityID, groupEntityID).Delete(&entities.EntityUnmatch{}).Error; err != nil {
 					return fmt.Errorf("failed to delete group unmatches: %w", err)
 				}
-				
+
 				// 9. Delete Swipes
 				if err := tx.Unscoped().Where("swiper_entity_id = ? OR swiped_entity_id = ?", groupEntityID, groupEntityID).Delete(&entities.Swipe{}).Error; err != nil {
 					return fmt.Errorf("failed to delete group swipes: %w", err)
@@ -253,23 +257,23 @@ func (h *UserCleanupHandler) ProcessTask(ctx context.Context, t *asynq.Task) err
 			return fmt.Errorf("failed to delete user languages: %w", err)
 		}
 
-		// 8. Photos and Storage
-		log.Printf("[UserCleanupJob] Stage 8: Deleting photos and storage files")
-		var photos []entities.Photo
-		if err := tx.Where("user_id = ?", userID).Find(&photos).Error; err != nil {
-			return fmt.Errorf("failed to find photos: %w", err)
+		// 8. Photos, and every media file the user owns
+		log.Printf("[UserCleanupJob] Stage 8: Deleting photos and media files")
+		var media []entities.Media
+		if err := tx.Where("owner_id = ?", userID).Find(&media).Error; err != nil {
+			return fmt.Errorf("failed to find media: %w", err)
 		}
 		if err := tx.Unscoped().Where("user_id = ?", userID).Delete(&entities.Photo{}).Error; err != nil {
 			return fmt.Errorf("failed to delete photos from DB: %w", err)
 		}
-		
-		ctxEx := context.Background()
-		for _, photo := range photos {
-			if idx := strings.Index(photo.URL, "users/"); idx != -1 {
-				key := photo.URL[idx:]
-				if h.storage != nil {
-					_ = h.storage.DeleteFile(ctxEx, key)
-				}
+		if err := tx.Where("owner_id = ?", userID).Delete(&entities.Media{}).Error; err != nil {
+			return fmt.Errorf("failed to delete media from DB: %w", err)
+		}
+
+		if h.media != nil {
+			ctxEx := context.Background()
+			for i := range media {
+				h.media.DeleteObject(ctxEx, &media[i])
 			}
 		}
 

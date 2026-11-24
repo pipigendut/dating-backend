@@ -14,10 +14,10 @@ import (
 type MonetizationHandler struct {
 	subService     services.SubscriptionService
 	userRepo       repository.UserRepository
-	storageService *services.StorageService
+	storageService *services.MediaService
 }
 
-func NewMonetizationHandler(subService services.SubscriptionService, userRepo repository.UserRepository, storageService *services.StorageService) *MonetizationHandler {
+func NewMonetizationHandler(subService services.SubscriptionService, userRepo repository.UserRepository, storageService *services.MediaService) *MonetizationHandler {
 	return &MonetizationHandler{
 		subService:     subService,
 		userRepo:       userRepo,

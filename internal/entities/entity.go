@@ -1,6 +1,5 @@
 package entities
 
-
 type EntityType string
 
 const (

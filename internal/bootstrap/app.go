@@ -11,8 +11,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/hibiken/asynq"
-	wshub "github.com/pipigendut/dating-backend/internal/websocket/hub"
 	"github.com/pipigendut/dating-backend/internal/delivery/http/middleware"
+	"github.com/pipigendut/dating-backend/internal/services"
+	wshub "github.com/pipigendut/dating-backend/internal/websocket/hub"
 	"github.com/pipigendut/dating-backend/router"
 	v1 "github.com/pipigendut/dating-backend/router/api/v1"
 )
@@ -38,17 +39,19 @@ func NewApp() *App {
 	chatHub := wsManager.GetChatHub()
 
 	// Background worker setup
-	asynqClient, asynqServer := initWorkers(infra, repos)
+	mediaSvc := initMediaService(infra, repos)
+	asynqClient, asynqServer := initWorkers(infra, repos, mediaSvc)
+	go purgeAbandonedMedia(mediaSvc)
 
 	// Services and Handlers
-	svcs := initServices(infra, repos, asynqClient, chatHub)
+	svcs := initServices(infra, repos, asynqClient, chatHub, mediaSvc)
 	handlersV1 := initHandlersV1(infra, repos, svcs)
 
 	r := gin.Default()
 
 	// Middleware setup
 	authMiddleware := middleware.AuthMiddleware()
-	
+
 	// Basic Auth Middleware for public-ish endpoints
 	basicAuthUser := os.Getenv("BASIC_AUTH_USER")
 	basicAuthPass := os.Getenv("BASIC_AUTH_PASS")
@@ -125,12 +128,16 @@ func (a *App) Run() {
 	}
 
 	if a.AsynqClient != nil {
-		a.AsynqClient.Close()
+		if err := a.AsynqClient.Close(); err != nil {
+			log.Printf("Failed to close Asynq client: %v", err)
+		}
 	}
 
 	// Close ML Provider if applicable
 	if a.Infra.MLProvider != nil {
-		a.Infra.MLProvider.Close()
+		if err := a.Infra.MLProvider.Close(); err != nil {
+			log.Printf("Failed to close ML provider: %v", err)
+		}
 	}
 
 	// Context with timeout to give HTTP server time to finish active requests
@@ -141,4 +148,25 @@ func (a *App) Run() {
 	}
 
 	log.Println("Server exiting")
+}
+
+// purgeAbandonedMedia periodically removes media nothing refers to: uploads
+// never attached to anything, and attachments of deleted messages.
+func purgeAbandonedMedia(mediaSvc *services.MediaService) {
+	const (
+		interval = time.Hour
+		maxAge   = 24 * time.Hour
+	)
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for range ticker.C {
+		removed, err := mediaSvc.PurgeUnused(context.Background(), maxAge)
+		if err != nil {
+			log.Printf("[Media] purge of abandoned uploads failed: %v", err)
+			continue
+		}
+		if removed > 0 {
+			log.Printf("[Media] purged %d unused file(s)", removed)
+		}
+	}
 }

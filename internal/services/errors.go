@@ -1,0 +1,32 @@
+package services
+
+import "errors"
+
+// Sentinel errors that handlers match with errors.Is to pick an HTTP status.
+var (
+	ErrConversationNotFound       = errors.New("conversation not found")
+	ErrNotConversationParticipant = errors.New("not a participant of this conversation")
+	ErrInvalidMessage             = errors.New("invalid message")
+
+	// ErrNotEntityOwner: the caller tried to act as an entity (their own profile
+	// or a group) they do not belong to.
+	ErrNotEntityOwner = errors.New("not allowed to act as this entity")
+	ErrMatchNotFound  = errors.New("match not found")
+
+	// The two swipe messages are shown verbatim to the user in the app.
+	ErrInsufficientCrushBalance = errors.New("Insufficient crush balance") //nolint:staticcheck // ST1005: user-facing text
+	ErrDailySwipeLimitReached   = errors.New("Daily swipe limit reached")  //nolint:staticcheck // ST1005: user-facing text
+
+	ErrFaceVerificationLimitExceeded = errors.New("daily face verification limit exceeded")
+
+	// Media
+	ErrMediaNotFound        = errors.New("media not found")
+	ErrMediaForbidden       = errors.New("media does not belong to this user")
+	ErrMediaNotReady        = errors.New("media upload has not been completed")
+	ErrUploadIncomplete     = errors.New("no uploaded file found for this media")
+	ErrUnknownMediaPurpose  = errors.New("unknown media purpose")
+	ErrUnsupportedMediaType = errors.New("unsupported media type")
+	ErrMediaTooLarge        = errors.New("media file is too large")
+	ErrInvalidMedia         = errors.New("invalid media")
+	ErrStorageNotConfigured = errors.New("media storage is not configured")
+)

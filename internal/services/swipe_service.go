@@ -18,9 +18,9 @@ type SwipeService interface {
 	CreateSwipe(ctx context.Context, swiperUserID, swiperEntityID, swipedEntityID uuid.UUID, direction entities.SwipeDirection) (*entities.Match, *entities.Entity, error)
 	GetIncomingLikes(ctx context.Context, userID uuid.UUID, limit, offset int) ([]IncomingLike, error)
 	GetLikesSent(ctx context.Context, userID uuid.UUID, limit, offset int) ([]SentLike, error)
-	DeleteMatch(ctx context.Context, entity1ID, entity2ID uuid.UUID) error
+	DeleteMatch(ctx context.Context, userID, swiperEntityID, targetEntityID uuid.UUID) error
 	GetLikesSummary(ctx context.Context, userID uuid.UUID) (*LikesSummary, error)
-	Unlike(ctx context.Context, swiperEntityID, targetEntityID uuid.UUID) error
+	Unlike(ctx context.Context, userID, swiperEntityID, targetEntityID uuid.UUID) error
 }
 
 type SwipeFilter struct {
@@ -46,8 +46,9 @@ type SwipeCandidate struct {
 }
 
 type LikesSummary struct {
-	Count     int
-	LastPhoto string
+	Count int
+	// LastPhoto is the main profile photo of the most recent liker, if any.
+	LastPhoto *entities.Media
 }
 
 type swipeService struct {
@@ -278,6 +279,7 @@ func (s *swipeService) GetSwipeUserCandidates(ctx context.Context, userID uuid.U
 		var u entities.User
 		err := s.db.WithContext(ctx).
 			Preload("Photos", func(db *gorm.DB) *gorm.DB { return db.Order("is_main DESC, created_at ASC") }).
+			Preload("Photos.Media").
 			Preload("Gender").
 			Preload("RelationshipType").
 			Preload("InterestedGenders").
@@ -532,6 +534,7 @@ func (s *swipeService) GetSwipeGroupCandidates(ctx context.Context, userID uuid.
 			var u entities.User
 			err := s.db.WithContext(ctx).
 				Preload("Photos", func(db *gorm.DB) *gorm.DB { return db.Order("is_main DESC, created_at ASC") }).
+				Preload("Photos.Media").
 				Preload("Gender").
 				Preload("RelationshipType").
 				Preload("InterestedGenders").
@@ -556,6 +559,7 @@ func (s *swipeService) GetSwipeGroupCandidates(ctx context.Context, userID uuid.
 				Preload("Members.User.Interests").
 				Preload("Members.User.Languages").
 				Preload("Members.User.Photos", func(db *gorm.DB) *gorm.DB { return db.Order("is_main DESC, created_at ASC") }).
+				Preload("Members.User.Photos.Media").
 				First(&grp, "entity_id = ?", ent.ID).Error
 			if err == nil {
 				candidate.Group = &grp
@@ -568,7 +572,6 @@ func (s *swipeService) GetSwipeGroupCandidates(ctx context.Context, userID uuid.
 	return candidates, nil
 }
 
-
 func (s *swipeService) CreateSwipe(ctx context.Context, swiperUserID, swiperEntityID, swipedEntityID uuid.UUID, direction entities.SwipeDirection) (*entities.Match, *entities.Entity, error) {
 	// 1. Verify user has permission to swipe as this entity
 	var swiperEnt entities.Entity
@@ -579,7 +582,7 @@ func (s *swipeService) CreateSwipe(ctx context.Context, swiperUserID, swiperEnti
 	if swiperEnt.Type == entities.EntityTypeUser {
 		var u entities.User
 		if err := s.db.WithContext(ctx).First(&u, "entity_id = ?", swiperEntityID).Error; err != nil || u.ID != swiperUserID {
-			return nil, nil, errors.New("unauthorized to swipe as this user entity")
+			return nil, nil, ErrNotEntityOwner
 		}
 	} else {
 		var count int64
@@ -590,7 +593,7 @@ func (s *swipeService) CreateSwipe(ctx context.Context, swiperUserID, swiperEnti
 			return nil, nil, err
 		}
 		if count == 0 {
-			return nil, nil, errors.New("unauthorized to swipe as this group entity")
+			return nil, nil, ErrNotEntityOwner
 		}
 	}
 
@@ -619,7 +622,7 @@ func (s *swipeService) CreateSwipe(ctx context.Context, swiperUserID, swiperEnti
 				return err
 			}
 			if !success {
-				return errors.New("Insufficient crush balance")
+				return ErrInsufficientCrushBalance
 			}
 		} else if !user.IsPremium {
 			// Handle Daily Swipe Limit for Free Users
@@ -628,7 +631,7 @@ func (s *swipeService) CreateSwipe(ctx context.Context, swiperUserID, swiperEnti
 				maxFreeSwipes = s.config.GetInt("max_free_swipes_per_day", 10)
 			}
 			if user.SwipeCountToday >= maxFreeSwipes {
-				return errors.New("Daily swipe limit reached")
+				return ErrDailySwipeLimitReached
 			}
 			user.SwipeCountToday++
 		}
@@ -658,7 +661,8 @@ func (s *swipeService) CreateSwipe(ctx context.Context, swiperUserID, swiperEnti
 		}
 
 		// 3. Check for mutual match
-		if direction == entities.SwipeDirectionLike || direction == entities.SwipeDirectionCrush {
+		switch direction {
+		case entities.SwipeDirectionLike, entities.SwipeDirectionCrush:
 			var reverseSwipe entities.Swipe
 			err := tx.Where("swiper_entity_id = ? AND swiped_entity_id = ? AND direction IN ?",
 				swipedEntityID, swiperEntityID, []entities.SwipeDirection{entities.SwipeDirectionLike, entities.SwipeDirectionCrush}).
@@ -683,8 +687,12 @@ func (s *swipeService) CreateSwipe(ctx context.Context, swiperUserID, swiperEnti
 				// 4. Create Conversation
 				convType := entities.ConversationTypeDirect
 				var ent1, ent2 entities.Entity
-				tx.First(&ent1, "id = ?", id1)
-				tx.First(&ent2, "id = ?", id2)
+				if err := tx.First(&ent1, "id = ?", id1).Error; err != nil {
+					return err
+				}
+				if err := tx.First(&ent2, "id = ?", id2).Error; err != nil {
+					return err
+				}
 				if ent1.Type == entities.EntityTypeGroup || ent2.Type == entities.EntityTypeGroup {
 					convType = entities.ConversationTypeGroup
 				}
@@ -702,19 +710,25 @@ func (s *swipeService) CreateSwipe(ctx context.Context, swiperUserID, swiperEnti
 
 				addEntityParticipants := func(entityID uuid.UUID) error {
 					var ent entities.Entity
-					tx.First(&ent, "id = ?", entityID)
+					if err := tx.First(&ent, "id = ?", entityID).Error; err != nil {
+						return err
+					}
 					if ent.Type == entities.EntityTypeUser {
 						var u entities.User
-						tx.First(&u, "entity_id = ?", entityID)
+						if err := tx.First(&u, "entity_id = ?", entityID).Error; err != nil {
+							return err
+						}
 						participants = append(participants, entities.ConversationParticipant{
 							ConversationID: conv.ID,
 							UserID:         u.ID,
 						})
 					} else {
 						var members []entities.GroupMember
-						tx.Joins("JOIN groups g ON g.id = group_members.group_id").
+						if err := tx.Joins("JOIN groups g ON g.id = group_members.group_id").
 							Where("g.entity_id = ?", entityID).
-							Find(&members)
+							Find(&members).Error; err != nil {
+							return err
+						}
 						for _, m := range members {
 							participants = append(participants, entities.ConversationParticipant{
 								ConversationID: conv.ID,
@@ -725,8 +739,12 @@ func (s *swipeService) CreateSwipe(ctx context.Context, swiperUserID, swiperEnti
 					return nil
 				}
 
-				addEntityParticipants(id1)
-				addEntityParticipants(id2)
+				if err := addEntityParticipants(id1); err != nil {
+					return err
+				}
+				if err := addEntityParticipants(id2); err != nil {
+					return err
+				}
 
 				if len(participants) > 0 {
 					if err := tx.Create(&participants).Error; err != nil {
@@ -737,23 +755,24 @@ func (s *swipeService) CreateSwipe(ctx context.Context, swiperUserID, swiperEnti
 				// Fetch matched entity for response with preloaded data
 				var targetEnt entities.Entity
 				if err := tx.First(&targetEnt, "id = ?", swipedEntityID).Error; err == nil {
-					if targetEnt.Type == entities.EntityTypeUser {
+					switch targetEnt.Type {
+					case entities.EntityTypeUser:
 						var u entities.User
 						if err := tx.Preload("Gender").
 							Preload("RelationshipType").
 							Preload("InterestedGenders").
 							Preload("Interests").
 							Preload("Languages").
-							Preload("Photos").
+							Preload("Photos").Preload("Photos.Media").
 							Preload("Subscriptions.Plan").
 							Preload("Consumables").
 							First(&u, "entity_id = ?", targetEnt.ID).Error; err == nil {
 							targetEnt.User = &u
 						}
-					} else if targetEnt.Type == entities.EntityTypeGroup {
+					case entities.EntityTypeGroup:
 						var g entities.Group
 						if err := tx.Preload("Members.User.Gender").
-							Preload("Members.User.Photos").
+							Preload("Members.User.Photos").Preload("Members.User.Photos.Media").
 							First(&g, "entity_id = ?", targetEnt.ID).Error; err == nil {
 							targetEnt.Group = &g
 						}
@@ -763,7 +782,7 @@ func (s *swipeService) CreateSwipe(ctx context.Context, swiperUserID, swiperEnti
 			} else if err != gorm.ErrRecordNotFound {
 				return err
 			}
-		} else if direction == entities.SwipeDirectionPass {
+		case entities.SwipeDirectionPass:
 			// If we pass, and they liked us, clear their like record
 			// This effectively removes them from our 'Likes You' list
 			if err := tx.Where("swiper_entity_id = ? AND swiped_entity_id = ? AND direction IN ?",
@@ -796,9 +815,9 @@ func (s *swipeService) CreateSwipe(ctx context.Context, swiperUserID, swiperEnti
 }
 
 type IncomingLike struct {
-	Entity    entities.Entity
-	User      *entities.User
-	Group     *entities.Group
+	Entity         entities.Entity
+	User           *entities.User
+	Group          *entities.Group
 	IsCrush        bool
 	IsBoosted      bool
 	CreatedAt      time.Time
@@ -847,13 +866,14 @@ func (s *swipeService) GetIncomingLikes(ctx context.Context, userID uuid.UUID, l
 				TargetEntityID: sw.SwipedEntityID,
 			}
 
-			if ent.Type == entities.EntityTypeUser {
+			switch ent.Type {
+			case entities.EntityTypeUser:
 				var u entities.User
-				if err := s.db.Preload("Gender").Preload("RelationshipType").Preload("InterestedGenders").Preload("Interests").Preload("Photos").
+				if err := s.db.Preload("Gender").Preload("RelationshipType").Preload("InterestedGenders").Preload("Interests").Preload("Photos").Preload("Photos.Media").
 					First(&u, "entity_id = ?", ent.ID).Error; err == nil {
 					item.User = &u
 				}
-			} else if ent.Type == entities.EntityTypeGroup {
+			case entities.EntityTypeGroup:
 				var g entities.Group
 				if err := s.db.
 					Preload("Members").
@@ -864,6 +884,7 @@ func (s *swipeService) GetIncomingLikes(ctx context.Context, userID uuid.UUID, l
 					Preload("Members.User.Interests").
 					Preload("Members.User.Languages").
 					Preload("Members.User.Photos", func(db *gorm.DB) *gorm.DB { return db.Order("is_main DESC, created_at ASC") }).
+					Preload("Members.User.Photos.Media").
 					First(&g, "entity_id = ?", ent.ID).Error; err == nil {
 					item.Group = &g
 				}
@@ -876,10 +897,10 @@ func (s *swipeService) GetIncomingLikes(ctx context.Context, userID uuid.UUID, l
 }
 
 type SentLike struct {
-	Entity    entities.Entity
-	User      *entities.User
-	Group     *entities.Group
-	IsCrush   bool
+	Entity         entities.Entity
+	User           *entities.User
+	Group          *entities.Group
+	IsCrush        bool
 	IsBoosted      bool
 	CreatedAt      time.Time
 	ExpiresAt      time.Time
@@ -909,13 +930,14 @@ func (s *swipeService) GetLikesSent(ctx context.Context, userID uuid.UUID, limit
 				SwiperEntityID: sw.SwiperEntityID,
 			}
 
-			if ent.Type == entities.EntityTypeUser {
+			switch ent.Type {
+			case entities.EntityTypeUser:
 				var u entities.User
-				if err := s.db.Preload("Gender").Preload("RelationshipType").Preload("InterestedGenders").Preload("Interests").Preload("Photos").
+				if err := s.db.Preload("Gender").Preload("RelationshipType").Preload("InterestedGenders").Preload("Interests").Preload("Photos").Preload("Photos.Media").
 					First(&u, "entity_id = ?", ent.ID).Error; err == nil {
 					item.User = &u
 				}
-			} else if ent.Type == entities.EntityTypeGroup {
+			case entities.EntityTypeGroup:
 				var g entities.Group
 				if err := s.db.
 					Preload("Members").
@@ -926,6 +948,7 @@ func (s *swipeService) GetLikesSent(ctx context.Context, userID uuid.UUID, limit
 					Preload("Members.User.Interests").
 					Preload("Members.User.Languages").
 					Preload("Members.User.Photos", func(db *gorm.DB) *gorm.DB { return db.Order("is_main DESC, created_at ASC") }).
+					Preload("Members.User.Photos.Media").
 					First(&g, "entity_id = ?", ent.ID).Error; err == nil {
 					item.Group = &g
 				}
@@ -937,7 +960,42 @@ func (s *swipeService) GetLikesSent(ctx context.Context, userID uuid.UUID, limit
 	return results, nil
 }
 
-func (s *swipeService) DeleteMatch(ctx context.Context, swiperEntityID, targetEntityID uuid.UUID) error {
+// requireEntityOwner verifies that userID may act as entityID: it is their own
+// profile entity or the entity of a group they belong to. Entity IDs come from
+// the client, so every action taken "as" an entity must pass through here.
+func (s *swipeService) requireEntityOwner(ctx context.Context, userID, entityID uuid.UUID) error {
+	for _, owned := range s.getUserEntityIDs(ctx, userID) {
+		if owned == entityID {
+			return nil
+		}
+	}
+	return ErrNotEntityOwner
+}
+
+// DeleteMatch unmatches swiperEntityID from targetEntityID on behalf of userID.
+// It removes the match, its conversation and messages, and both swipes.
+func (s *swipeService) DeleteMatch(ctx context.Context, userID, swiperEntityID, targetEntityID uuid.UUID) error {
+	if err := s.requireEntityOwner(ctx, userID, swiperEntityID); err != nil {
+		return err
+	}
+
+	// Only an existing match can be unmatched. Without this check the call
+	// would still delete the other side's like and record an unmatch penalty
+	// against any entity the caller names.
+	id1, id2 := swiperEntityID, targetEntityID
+	if id1.String() > id2.String() {
+		id1, id2 = id2, id1
+	}
+	var matches int64
+	if err := s.db.WithContext(ctx).Model(&entities.Match{}).
+		Where("entity1_id = ? AND entity2_id = ?", id1, id2).
+		Count(&matches).Error; err != nil {
+		return err
+	}
+	if matches == 0 {
+		return ErrMatchNotFound
+	}
+
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// 1. Delete actual match from repository
 		if err := s.swipeRepo.DeleteMatch(ctx, swiperEntityID, targetEntityID); err != nil {
@@ -964,15 +1022,15 @@ func (s *swipeService) GetLikesSummary(ctx context.Context, userID uuid.UUID) (*
 
 	// Get the last liker photo
 	lastLikes, err := s.swipeRepo.GetLikesYou(ctx, entityIDs, 1, 0, expiryHours)
-	lastPhoto := ""
+	var lastPhoto *entities.Media
 	if err == nil && len(lastLikes) > 0 {
 		var lastLikerEnt entities.Entity
 		if err := s.db.First(&lastLikerEnt, "id = ?", lastLikes[0].SwiperEntityID).Error; err == nil {
 			if lastLikerEnt.Type == entities.EntityTypeUser {
 				var u entities.User
-				if err := s.db.Preload("Photos").First(&u, "entity_id = ?", lastLikerEnt.ID).Error; err == nil {
+				if err := s.db.Preload("Photos").Preload("Photos.Media").First(&u, "entity_id = ?", lastLikerEnt.ID).Error; err == nil {
 					if mainPhoto := u.GetMainPhotoProfile(); mainPhoto != nil {
-						lastPhoto = mainPhoto.URL
+						lastPhoto = mainPhoto.Media
 					}
 				}
 			}
@@ -985,6 +1043,10 @@ func (s *swipeService) GetLikesSummary(ctx context.Context, userID uuid.UUID) (*
 	}, nil
 }
 
-func (s *swipeService) Unlike(ctx context.Context, swiperEntityID, targetEntityID uuid.UUID) error {
+// Unlike withdraws the like swiperEntityID gave targetEntityID, on behalf of userID.
+func (s *swipeService) Unlike(ctx context.Context, userID, swiperEntityID, targetEntityID uuid.UUID) error {
+	if err := s.requireEntityOwner(ctx, userID, swiperEntityID); err != nil {
+		return err
+	}
 	return s.swipeRepo.DeleteSwipe(ctx, swiperEntityID, targetEntityID)
 }

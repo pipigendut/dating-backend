@@ -1,8 +1,9 @@
 package infra
 
 import (
-	"github.com/hibiken/asynq"
 	"log"
+
+	"github.com/hibiken/asynq"
 )
 
 func NewAsynqClient(redisAddr string) *asynq.Client {

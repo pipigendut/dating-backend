@@ -1,11 +1,19 @@
 version: '3.8'
 
+# Run from the application directory (~/app on the server):
+#   docker compose --env-file .env.production -f .docker/docker-compose.prod.yml up -d
+#
+# Pinned to the project name this stack had when the file lived in ~/app
+# itself. Without it the name would become "docker" and Compose would create a
+# new, empty database volume instead of reusing app_postgres_data_prod.
+name: app
+
 services:
   db:
     image: postgis/postgis:15-3.3
     container_name: dating_db_prod
     env_file:
-      - .env.production
+      - ../.env.production
     environment:
       POSTGRES_DB: ${DB_NAME}
       POSTGRES_USER: ${DB_USER}
@@ -25,9 +33,9 @@ services:
     image: migrate/migrate:v4.17.0
     container_name: dating_migrate_prod
     env_file:
-      - .env.production
+      - ../.env.production
     volumes:
-      - ./migrations:/migrations
+      - ../migrations:/migrations
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
@@ -48,11 +56,11 @@ services:
       db:
         condition: service_healthy
     env_file:
-      - .env.production
+      - ../.env.production
     volumes:
-      - ./firebase-service-account-prod.json:/app/firebase-service-account-prod.json:ro
-      - ./models:/app/models:ro
-      - ./lib:/app/lib:ro
+      - ../firebase-service-account-prod.json:/app/firebase-service-account-prod.json:ro
+      # ONNX runtime library and model, downloaded on the host by scripts/setup_ml.sh
+      - ../lib/face-verification:/app/lib/face-verification:ro
     restart: always
     deploy:
       resources:

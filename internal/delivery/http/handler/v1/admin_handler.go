@@ -21,12 +21,12 @@ type AdminHandler struct {
 	configSvc      services.ConfigService
 	adminSvc       services.AdminService
 	userRepo       repository.UserRepository
-	storageService *services.StorageService
+	storageService *services.MediaService
 }
 
 var _ = dtov1.UserResponse{}
 
-func NewAdminHandler(db *gorm.DB, configSvc services.ConfigService, adminSvc services.AdminService, userRepo repository.UserRepository, storageService *services.StorageService) *AdminHandler {
+func NewAdminHandler(db *gorm.DB, configSvc services.ConfigService, adminSvc services.AdminService, userRepo repository.UserRepository, storageService *services.MediaService) *AdminHandler {
 	return &AdminHandler{
 		db:             db,
 		configSvc:      configSvc,
@@ -96,7 +96,6 @@ func (h *AdminHandler) WhitelistMiddleware() gin.HandlerFunc {
 		c.Next()
 	}
 }
-
 
 type AdminSubscribeRequest struct {
 	UserID string `json:"user_id" binding:"required"`

@@ -1,0 +1,30 @@
+# Local development database only. Run the app on the host (make dev) and point
+# it here with the DB_* values below. Redis is not part of this file.
+#
+#   docker compose -f .docker/docker-compose.db.yml up -d    (or: make db-up)
+#
+# Do not run together with .docker/docker-compose.yml: both publish port 5432.
+name: swipee-dev
+
+services:
+  db:
+    # Same major version as production. The schema uses no PostGIS features.
+    image: postgres:15
+    container_name: swipee_db
+    environment:
+      POSTGRES_DB: ${DB_NAME:-dating_app}
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-password}
+    ports:
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  postgres_data:

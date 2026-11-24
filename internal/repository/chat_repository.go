@@ -17,6 +17,7 @@ type ChatRepository interface {
 	GetConversationBetweenUsers(ctx context.Context, user1ID, user2ID uuid.UUID) (*entities.Conversation, error)
 	GetConversationByEntityID(ctx context.Context, entityID uuid.UUID) (*entities.Conversation, error)
 	GetUnreadCount(ctx context.Context, conversationID, userID uuid.UUID) (int, error)
+	IsParticipant(ctx context.Context, conversationID, userID uuid.UUID) (bool, error)
 
 	// Messages
 	CreateMessage(ctx context.Context, message *entities.Message) error

@@ -2,116 +2,147 @@ package storage
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/s3/types"
+	"github.com/aws/smithy-go"
 )
 
-type S3Storage struct {
-	client     *s3.Client
-	presigner  *s3.PresignClient
-	bucketName string
-	region     string
-	endpoint   string
+// s3Driver talks to any S3-compatible service.
+type s3Driver struct {
+	client    *s3.Client
+	presigner *s3.PresignClient
+	bucket    string
 }
 
-func NewS3Storage(accessKey, secretKey, endpoint, region, bucketName string) (*S3Storage, error) {
-	opts := []func(*config.LoadOptions) error{
-		config.WithRegion(region),
-		config.WithCredentialsProvider(credentials.NewStaticCredentialsProvider(accessKey, secretKey, "")),
+func newS3Driver(opts Options) (Driver, error) {
+	region := opts.Region
+	if region == "" {
+		region = "us-east-1"
 	}
 
-	if endpoint != "" {
-		resolver := aws.EndpointResolverWithOptionsFunc(func(service, region string, options ...interface{}) (aws.Endpoint, error) {
-			return aws.Endpoint{
-				URL:               endpoint,
-				SigningRegion:     region,
-				HostnameImmutable: true,
-			}, nil
-		})
-		opts = append(opts, config.WithEndpointResolverWithOptions(resolver))
+	loadOpts := []func(*config.LoadOptions) error{config.WithRegion(region)}
+	if opts.AccessKey != "" || opts.SecretKey != "" {
+		loadOpts = append(loadOpts, config.WithCredentialsProvider(
+			credentials.NewStaticCredentialsProvider(opts.AccessKey, opts.SecretKey, "")))
 	}
 
-	cfg, err := config.LoadDefaultConfig(context.TODO(), opts...)
+	cfg, err := config.LoadDefaultConfig(context.Background(), loadOpts...)
 	if err != nil {
-		return nil, fmt.Errorf("unable to load SDK config: %v", err)
+		return nil, fmt.Errorf("load S3 config: %w", err)
 	}
 
-	client := s3.NewFromConfig(cfg)
-	presigner := s3.NewPresignClient(client)
+	client := s3.NewFromConfig(cfg, func(o *s3.Options) {
+		if opts.Endpoint != "" {
+			// Custom endpoint (Oracle, R2, MinIO, GCS): keep the hostname as
+			// given and address the bucket in the path.
+			o.BaseEndpoint = aws.String(opts.Endpoint)
+			o.UsePathStyle = true
+		}
+	})
 
-	return &S3Storage{
-		client:     client,
-		presigner:  presigner,
-		bucketName: bucketName,
-		region:     region,
-		endpoint:   endpoint,
+	return &s3Driver{
+		client:    client,
+		presigner: s3.NewPresignClient(client),
+		bucket:    opts.Bucket,
 	}, nil
 }
 
-func (s *S3Storage) GeneratePresignedPutURL(ctx context.Context, key string, expiration time.Duration) (string, error) {
-	request, err := s.presigner.PresignPutObject(ctx, &s3.PutObjectInput{
-		Bucket:      aws.String(s.bucketName),
-		Key:         aws.String(key),
-		ContentType: aws.String("image/jpeg"), // Restrict to image/jpeg
-	}, s3.WithPresignExpires(expiration))
-
-	if err != nil {
-		return "", fmt.Errorf("failed to generate presigned URL: %v", err)
+func (d *s3Driver) PresignPut(ctx context.Context, req PutRequest) (*SignedRequest, error) {
+	input := &s3.PutObjectInput{
+		Bucket:      aws.String(d.bucket),
+		Key:         aws.String(req.Key),
+		ContentType: aws.String(req.ContentType),
+	}
+	if req.Size > 0 {
+		// Signed into the URL: the provider rejects a body of any other length.
+		input.ContentLength = aws.Int64(req.Size)
 	}
 
-	return request.URL, nil
+	signed, err := d.presigner.PresignPutObject(ctx, input, s3.WithPresignExpires(req.Expires))
+	if err != nil {
+		return nil, fmt.Errorf("presign upload: %w", err)
+	}
+	return &SignedRequest{
+		URL:     signed.URL,
+		Method:  http.MethodPut,
+		Headers: map[string]string{"Content-Type": req.ContentType},
+	}, nil
 }
 
-func (s *S3Storage) GeneratePresignedGetURL(ctx context.Context, key string, expiration time.Duration) (string, error) {
-	request, err := s.presigner.PresignGetObject(ctx, &s3.GetObjectInput{
-		Bucket: aws.String(s.bucketName),
+func (d *s3Driver) PresignGet(ctx context.Context, key string, expires time.Duration) (string, error) {
+	signed, err := d.presigner.PresignGetObject(ctx, &s3.GetObjectInput{
+		Bucket: aws.String(d.bucket),
 		Key:    aws.String(key),
-	}, s3.WithPresignExpires(expiration))
-
+	}, s3.WithPresignExpires(expires))
 	if err != nil {
-		return "", fmt.Errorf("failed to generate presigned URL: %v", err)
+		return "", fmt.Errorf("presign download: %w", err)
 	}
-
-	return request.URL, nil
+	return signed.URL, nil
 }
 
-func (s *S3Storage) GetPublicURL(key string) string {
-	if s.endpoint != "" {
-		// e.g., Supabase or MinIO (http://endpoint/bucket/key)
-		return fmt.Sprintf("%s/%s/%s", s.endpoint, s.bucketName, key)
-	}
-	// AWS Native
-	return fmt.Sprintf("https://%s.s3.%s.amazonaws.com/%s", s.bucketName, s.region, key)
-}
-
-func (s *S3Storage) GetFileContent(ctx context.Context, key string) (io.ReadCloser, error) {
-	output, err := s.client.GetObject(ctx, &s3.GetObjectInput{
-		Bucket: aws.String(s.bucketName),
+func (d *s3Driver) Stat(ctx context.Context, key string) (ObjectInfo, error) {
+	out, err := d.client.HeadObject(ctx, &s3.HeadObjectInput{
+		Bucket: aws.String(d.bucket),
 		Key:    aws.String(key),
 	})
-
 	if err != nil {
-		return nil, fmt.Errorf("failed to get file from S3: %v", err)
+		if isNotFound(err) {
+			return ObjectInfo{}, ErrObjectNotFound
+		}
+		return ObjectInfo{}, fmt.Errorf("stat object: %w", err)
 	}
-
-	return output.Body, nil
+	return ObjectInfo{
+		Size:        aws.ToInt64(out.ContentLength),
+		ContentType: aws.ToString(out.ContentType),
+	}, nil
 }
 
-func (s *S3Storage) DeleteFile(ctx context.Context, key string) error {
-	_, err := s.client.DeleteObject(ctx, &s3.DeleteObjectInput{
-		Bucket: aws.String(s.bucketName),
+func (d *s3Driver) Open(ctx context.Context, key string) (io.ReadCloser, error) {
+	out, err := d.client.GetObject(ctx, &s3.GetObjectInput{
+		Bucket: aws.String(d.bucket),
 		Key:    aws.String(key),
 	})
-
 	if err != nil {
-		return fmt.Errorf("failed to delete file from S3: %v", err)
+		if isNotFound(err) {
+			return nil, ErrObjectNotFound
+		}
+		return nil, fmt.Errorf("open object: %w", err)
 	}
+	return out.Body, nil
+}
 
+func (d *s3Driver) Delete(ctx context.Context, key string) error {
+	_, err := d.client.DeleteObject(ctx, &s3.DeleteObjectInput{
+		Bucket: aws.String(d.bucket),
+		Key:    aws.String(key),
+	})
+	if err != nil {
+		return fmt.Errorf("delete object: %w", err)
+	}
 	return nil
+}
+
+func isNotFound(err error) bool {
+	var noKey *types.NoSuchKey
+	var notFound *types.NotFound
+	if errors.As(err, &noKey) || errors.As(err, &notFound) {
+		return true
+	}
+	var apiErr smithy.APIError
+	if errors.As(err, &apiErr) {
+		switch apiErr.ErrorCode() {
+		case "NotFound", "NoSuchKey", "404":
+			return true
+		}
+	}
+	return false
 }

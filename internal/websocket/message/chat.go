@@ -14,6 +14,8 @@ const (
 type SendMessagePayload struct {
 	Content     string `json:"content"`
 	MessageType string `json:"message_type"`
+	// MediaID is the uploaded attachment for image and video messages.
+	MediaID *uuid.UUID `json:"media_id,omitempty"`
 }
 
 // MessagePayload is the payload for RECEIVE_MESSAGE events (server → client)
@@ -24,6 +26,20 @@ type MessagePayload struct {
 	Content        string    `json:"content"`
 	Type           string    `json:"type"`
 	CreatedAt      string    `json:"created_at"`
+	// Media is the attachment of an image or video message.
+	Media *MediaPayload `json:"media,omitempty"`
+}
+
+// MediaPayload describes a message attachment. URL may be a short-lived signed URL.
+type MediaPayload struct {
+	ID         uuid.UUID `json:"id"`
+	Kind       string    `json:"kind"`
+	MimeType   string    `json:"mime_type"`
+	SizeBytes  int64     `json:"size_bytes"`
+	URL        string    `json:"url"`
+	Width      *int      `json:"width,omitempty"`
+	Height     *int      `json:"height,omitempty"`
+	DurationMs *int      `json:"duration_ms,omitempty"`
 }
 
 // TypingPayload is the payload for TYPING_START / TYPING_STOP events

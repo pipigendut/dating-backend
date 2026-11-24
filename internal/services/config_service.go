@@ -2,11 +2,12 @@ package services
 
 import (
 	"context"
-	"github.com/pipigendut/dating-backend/internal/repository"
 	"log"
 	"strconv"
 	"sync"
 	"time"
+
+	"github.com/pipigendut/dating-backend/internal/repository"
 )
 
 type ConfigService interface {
@@ -30,7 +31,7 @@ func NewConfigService(repo repository.ConfigRepository) ConfigService {
 		repo:    repo,
 		configs: make(map[string]string),
 	}
-	
+
 	// Initial load
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()

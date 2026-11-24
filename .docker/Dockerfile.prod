@@ -55,7 +55,7 @@ RUN addgroup --system appuser && adduser --system --ingroup appuser appuser
 COPY --from=builder /app/main .
 
 # Path Library ONNX (Nantinya folder ./lib ini akan di-mount dari host VPS)
-ENV LD_LIBRARY_PATH=/app/lib:$LD_LIBRARY_PATH
+ENV LD_LIBRARY_PATH=/app/lib/face-verification/onnxruntime:$LD_LIBRARY_PATH
 
 # Pastikan folder bisa diakses
 RUN chown -R appuser:appuser /app

@@ -46,11 +46,11 @@ RUN apt-get update && apt-get install -y \
 
 # Copy hasil build
 COPY --from=builder /app/main .
+# lib/face-verification holds both the ONNX runtime library and the model
 COPY --from=builder /app/lib ./lib
-COPY --from=builder /app/models ./models
 
 # Set path library
-ENV LD_LIBRARY_PATH=/app/lib:$LD_LIBRARY_PATH
+ENV LD_LIBRARY_PATH=/app/lib/face-verification/onnxruntime:$LD_LIBRARY_PATH
 
 EXPOSE 8080
 

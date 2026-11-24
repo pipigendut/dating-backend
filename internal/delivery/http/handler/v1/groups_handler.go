@@ -18,10 +18,10 @@ import (
 
 type GroupHandler struct {
 	groupService   services.GroupService
-	storageService *services.StorageService
+	storageService *services.MediaService
 }
 
-func NewGroupHandler(groupSvc services.GroupService, storageService *services.StorageService) *GroupHandler {
+func NewGroupHandler(groupSvc services.GroupService, storageService *services.MediaService) *GroupHandler {
 	return &GroupHandler{
 		groupService:   groupSvc,
 		storageService: storageService,

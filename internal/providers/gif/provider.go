@@ -5,7 +5,7 @@ import "context"
 // Gif represents a unified GIF structure across different providers
 type Gif struct {
 	ID       string `json:"id"`
-	URL      string `json:"url"` // Media URL (e.g., MP4/GIF actual file)
+	URL      string `json:"url"`     // Media URL (e.g., MP4/GIF actual file)
 	Preview  string `json:"preview"` // Thumbnail/preview
 	Width    int    `json:"width"`
 	Height   int    `json:"height"`

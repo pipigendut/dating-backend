@@ -26,8 +26,8 @@ type User struct {
 	Bio                string
 	LocationCity       string
 	LocationCountry    string
-	Latitude           *float64  `gorm:"index"`
-	Longitude          *float64  `gorm:"index"`
+	Latitude           *float64   `gorm:"index"`
+	Longitude          *float64   `gorm:"index"`
 	GenderID           *uuid.UUID `gorm:"type:uuid;index"`
 	RelationshipTypeID *uuid.UUID `gorm:"type:uuid;index"`
 	IsPremium          bool       `gorm:"default:false;index"`
@@ -85,12 +85,15 @@ type AuthProvider struct {
 	ProviderUserID string    `gorm:"uniqueIndex:idx_provider_user"`
 }
 
+// Photo is a profile photo: an ordered link from a user to a Media file.
 type Photo struct {
 	BaseModel
 	UserID    uuid.UUID `gorm:"type:uuid;index"`
-	URL       string
+	MediaID   uuid.UUID `gorm:"type:uuid;index"`
 	IsMain    bool
 	SortOrder int
+
+	Media *Media `gorm:"foreignKey:MediaID"`
 }
 
 type Device struct {
@@ -120,7 +123,7 @@ type RefreshToken struct {
 
 type MasterGender struct {
 	BaseModel
-	Code     string    `gorm:"uniqueIndex"`
+	Code     string `gorm:"uniqueIndex"`
 	Name     string
 	Icon     string
 	IsActive bool `gorm:"default:true"`
@@ -128,7 +131,7 @@ type MasterGender struct {
 
 type MasterRelationshipType struct {
 	BaseModel
-	Code     string    `gorm:"uniqueIndex"`
+	Code     string `gorm:"uniqueIndex"`
 	Name     string
 	Icon     string
 	IsActive bool `gorm:"default:true"`
@@ -143,7 +146,7 @@ type MasterInterest struct {
 
 type MasterLanguage struct {
 	BaseModel
-	Code     string    `gorm:"uniqueIndex"`
+	Code     string `gorm:"uniqueIndex"`
 	Name     string
 	Icon     string
 	IsActive bool `gorm:"default:true"`
@@ -168,21 +171,20 @@ type UserLanguage struct {
 
 type AppConfig struct {
 	BaseModel
-	Key         string    `gorm:"uniqueIndex"`
-	Value       string    `gorm:"type:jsonb"`
+	Key         string `gorm:"uniqueIndex"`
+	Value       string `gorm:"type:jsonb"`
 	Description string
 }
-
 
 // Monetization Entities
 
 type SubscriptionPlan struct {
 	BaseModel
-	Name      string    `gorm:"uniqueIndex;not null" json:"name"`
-	IsActive  bool      `gorm:"default:true" json:"is_active"`
+	Name     string `gorm:"uniqueIndex;not null" json:"name"`
+	IsActive bool   `gorm:"default:true" json:"is_active"`
 
 	Features []SubscriptionPlanFeature `gorm:"foreignKey:PlanID;constraint:OnDelete:CASCADE" json:"features"`
-	Prices   []SubscriptionPrice        `gorm:"foreignKey:PlanID;constraint:OnDelete:CASCADE" json:"prices"`
+	Prices   []SubscriptionPrice       `gorm:"foreignKey:PlanID;constraint:OnDelete:CASCADE" json:"prices"`
 }
 
 type SubscriptionPrice struct {
@@ -233,5 +235,3 @@ type ConsumablePackage struct {
 	Price    float64 `gorm:"not null" json:"price"`
 	IsActive bool    `gorm:"default:true" json:"is_active"`
 }
-
-

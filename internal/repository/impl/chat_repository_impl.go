@@ -27,7 +27,7 @@ func (r *chatRepository) GetNewMatches(ctx context.Context, userID uuid.UUID, li
 	var convs []entities.Conversation
 	query := r.db.WithContext(ctx).
 		Preload("Participants", "user_id != ?", userID).
-		Preload("Participants.User.Photos").
+		Preload("Participants.User.Photos").Preload("Participants.User.Photos.Media").
 		Preload("Participants.Presence").
 		Preload("Match").
 		Preload("Match.Entity1.User").
@@ -48,14 +48,14 @@ func (r *chatRepository) GetNewMatches(ctx context.Context, userID uuid.UUID, li
 	}
 
 	err := query.Find(&convs).Error
-	
+
 	return convs, err
 }
 
 func (r *chatRepository) GetConversationByID(ctx context.Context, id uuid.UUID) (*entities.Conversation, error) {
 	var conv entities.Conversation
 	err := r.db.WithContext(ctx).
-		Preload("Participants.User.Photos").
+		Preload("Participants.User.Photos").Preload("Participants.User.Photos.Media").
 		Preload("Participants.Presence").
 		Preload("Match").
 		Preload("Match.Entity1.User").
@@ -66,7 +66,7 @@ func (r *chatRepository) GetConversationByID(ctx context.Context, id uuid.UUID) 
 		Preload("Match.Entity2.Group").
 		Where("id = ?", id).
 		First(&conv).Error
-	
+
 	if err != nil {
 		return nil, err
 	}
@@ -74,13 +74,14 @@ func (r *chatRepository) GetConversationByID(ctx context.Context, id uuid.UUID) 
 	// Fetch last message separately to avoid the Limit(1) bug on Preload
 	var lastMsg entities.Message
 	if err := r.db.WithContext(ctx).
-		Preload("Sender.Photos").
+		Preload("Sender.Photos").Preload("Sender.Photos.Media").
+		Preload("Media").
 		Where("conversation_id = ?", conv.ID).
 		Order("created_at DESC").
 		First(&lastMsg).Error; err == nil {
 		conv.Messages = []entities.Message{lastMsg}
 	}
-	
+
 	return &conv, nil
 }
 
@@ -88,7 +89,7 @@ func (r *chatRepository) GetUserConversations(ctx context.Context, userID uuid.U
 	var convs []entities.Conversation
 	query := r.db.WithContext(ctx).
 		Preload("Participants", "user_id != ?", userID).
-		Preload("Participants.User.Photos").
+		Preload("Participants.User.Photos").Preload("Participants.User.Photos.Media").
 		Preload("Participants.Presence").
 		Preload("Match").
 		Preload("Match.Entity1.User").
@@ -116,7 +117,8 @@ func (r *chatRepository) GetUserConversations(ctx context.Context, userID uuid.U
 	for i := range convs {
 		var lastMsg entities.Message
 		if err := r.db.WithContext(ctx).
-			Preload("Sender.Photos").
+			Preload("Sender.Photos").Preload("Sender.Photos.Media").
+			Preload("Media").
 			Where("conversation_id = ?", convs[i].ID).
 			Order("created_at DESC").
 			First(&lastMsg).Error; err == nil {
@@ -163,6 +165,14 @@ func (r *chatRepository) GetUnreadCount(ctx context.Context, conversationID, use
 	return int(count), err
 }
 
+func (r *chatRepository) IsParticipant(ctx context.Context, conversationID, userID uuid.UUID) (bool, error) {
+	var count int64
+	err := r.db.WithContext(ctx).Model(&entities.ConversationParticipant{}).
+		Where("conversation_id = ? AND user_id = ?", conversationID, userID).
+		Count(&count).Error
+	return count > 0, err
+}
+
 func (r *chatRepository) CreateMessage(ctx context.Context, message *entities.Message) error {
 	return r.db.WithContext(ctx).Create(message).Error
 }
@@ -170,7 +180,8 @@ func (r *chatRepository) CreateMessage(ctx context.Context, message *entities.Me
 func (r *chatRepository) GetConversationMessages(ctx context.Context, conversationID uuid.UUID, limit int, offset int) ([]entities.Message, error) {
 	var msgs []entities.Message
 	err := r.db.WithContext(ctx).
-		Preload("Sender.Photos").
+		Preload("Sender.Photos").Preload("Sender.Photos.Media").
+		Preload("Media").
 		Where("conversation_id = ?", conversationID).
 		Order("created_at DESC").
 		Limit(limit).

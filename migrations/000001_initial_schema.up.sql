@@ -230,6 +230,36 @@ CREATE INDEX idx_conversation_participants_last_read_message_id ON conversation_
 CREATE INDEX idx_conversation_participants_created_at ON conversation_participants(created_at);
 CREATE INDEX idx_conversation_participants_updated_at ON conversation_participants(updated_at);
 
+-- Every uploaded file of every feature. Feature tables reference media(id)
+-- instead of keeping their own URL columns.
+CREATE TABLE media (
+    id UUID PRIMARY KEY,
+    created_at TIMESTAMP WITH TIME ZONE,
+    updated_at TIMESTAMP WITH TIME ZONE,
+    owner_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    purpose VARCHAR(50) NOT NULL,
+    kind VARCHAR(20) NOT NULL,
+    visibility VARCHAR(20) NOT NULL,
+    status VARCHAR(20) NOT NULL,
+    -- Name of the configured storage the file lives in ('external' = hosted elsewhere)
+    storage VARCHAR(50) NOT NULL,
+    bucket TEXT NOT NULL DEFAULT '',
+    object_key TEXT NOT NULL,
+    mime_type VARCHAR(100) NOT NULL DEFAULT '',
+    size_bytes BIGINT NOT NULL DEFAULT 0,
+    width INT,
+    height INT,
+    duration_ms INT,
+    -- Set once a feature references the file; unattached rows are purged
+    attached_at TIMESTAMP WITH TIME ZONE
+);
+CREATE INDEX idx_media_owner_id ON media(owner_id);
+CREATE INDEX idx_media_purpose ON media(purpose);
+CREATE INDEX idx_media_status ON media(status);
+CREATE INDEX idx_media_attached_at ON media(attached_at);
+CREATE INDEX idx_media_created_at ON media(created_at);
+CREATE INDEX idx_media_updated_at ON media(updated_at);
+
 CREATE TABLE messages (
     id UUID PRIMARY KEY,
     created_at TIMESTAMP WITH TIME ZONE,
@@ -241,8 +271,11 @@ CREATE TABLE messages (
     status VARCHAR(20) DEFAULT 'sent',
     content TEXT,
     reply_to_id UUID REFERENCES messages(id),
-    metadata JSONB
+    metadata JSONB,
+    -- Attachment of an image/video message
+    media_id UUID REFERENCES media(id) ON DELETE SET NULL
 );
+CREATE INDEX idx_messages_media_id ON messages(media_id);
 CREATE INDEX idx_messages_deleted_at ON messages(deleted_at);
 CREATE INDEX idx_messages_conversation_id ON messages(conversation_id);
 CREATE INDEX idx_conv_created ON messages(conversation_id, created_at);
@@ -315,11 +348,12 @@ CREATE TABLE photos (
     created_at TIMESTAMP WITH TIME ZONE,
     updated_at TIMESTAMP WITH TIME ZONE,
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    url TEXT,
+    media_id UUID NOT NULL REFERENCES media(id),
     is_main BOOLEAN,
     sort_order INT
 );
 CREATE INDEX idx_photos_user_id ON photos(user_id);
+CREATE INDEX idx_photos_media_id ON photos(media_id);
 CREATE INDEX idx_photos_created_at ON photos(created_at);
 CREATE INDEX idx_photos_updated_at ON photos(updated_at);
 

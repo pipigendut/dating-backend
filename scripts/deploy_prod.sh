@@ -17,10 +17,10 @@ echo "--- 🚀 Preparing Deployment to $SERVER_IP ---"
 echo "📦 Menarik semua library (vendoring) secara lokal di Macbook Anda (Native ARM) agar tidak nge-crash..."
 go mod vendor
 
-echo "🔨 Mem-build Docker Image di komputer lokal (linux/amd64) menggunakan Dockerfile.prod..."
+echo "🔨 Mem-build Docker Image di komputer lokal (linux/amd64) menggunakan .docker/Dockerfile.prod..."
 docker buildx build \
   --platform linux/amd64 \
-  -f Dockerfile.prod \
+  -f .docker/Dockerfile.prod \
   -t dating_backend_prod:latest \
   --load \
   .
@@ -41,8 +41,8 @@ rsync -avz -e "ssh -i $PEM_PATH -o StrictHostKeyChecking=no" \
     --exclude 'node_modules' \
     --exclude 'main' \
     --exclude 'backend.log' \
-    --exclude 'models' \
-    --exclude 'lib' \
+    --exclude '/lib/face-verification/models/*.onnx' \
+    --exclude '/lib/face-verification/onnxruntime/*' \
     ./ $SERVER_USER@$SERVER_IP:~/app/
 
 # 3. Setup Server & Run Docker
@@ -70,9 +70,9 @@ ssh -i $PEM_PATH $SERVER_USER@$SERVER_IP << 'EOF'
     sudo usermod -aG docker ubuntu || true
 
     # 3. Setup Nginx Bootstrap (for SSL challenge)
-    if [ ! -f "nginx/nginx.conf" ]; then
+    if [ ! -f ".nginx/nginx.conf" ]; then
         echo "🌐 Setting up Nginx bootstrap for SSL..."
-        cp nginx/nginx.bootstrap.conf nginx/nginx.conf
+        cp .nginx/nginx.bootstrap.conf .nginx/nginx.conf
     fi
 
     echo "📦 Me-load Docker image di server..."
@@ -90,7 +90,7 @@ ssh -i $PEM_PATH $SERVER_USER@$SERVER_IP << 'EOF'
     bash ./scripts/setup_ml.sh
 
     # Gunakan V2: "docker compose" bukan "docker-compose"
-    sudo docker compose -f docker-compose.prod.yml up -d
+    sudo docker compose -f .docker/docker-compose.prod.yml up -d
 EOF
 
 echo "🧹 Membersihkan file .tar lokal dan server..."

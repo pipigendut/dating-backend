@@ -17,7 +17,7 @@ type BaseJobPayload struct {
 }
 
 type JobRouter struct {
-	mux    *asynq.ServeMux
+	mux     *asynq.ServeMux
 	jobRepo repository.JobRepository
 }
 
@@ -54,8 +54,10 @@ func (r *JobRouter) trackingMiddleware(h asynq.Handler) asynq.Handler {
 		}
 
 		// 2. Mark as processing and increment attempt
-		r.jobRepo.IncrementJobAttempt(context.Background(), jobID)
-		r.jobRepo.UpdateJobStatus(context.Background(), jobID, entities.JobStatusProcessing, nil)
+		if err := r.jobRepo.IncrementJobAttempt(context.Background(), jobID); err != nil {
+			log.Printf("Failed to increment attempt for job %s: %v", jobID, err)
+		}
+		r.updateJobStatus(jobID, entities.JobStatusProcessing, nil)
 
 		// 3. Execute the actual handler module
 		handlerErr := h.ProcessTask(ctx, t)
@@ -63,14 +65,22 @@ func (r *JobRouter) trackingMiddleware(h asynq.Handler) asynq.Handler {
 		// 4. Handle Result
 		if handlerErr != nil {
 			errMsg := handlerErr.Error()
-			r.jobRepo.UpdateJobStatus(context.Background(), jobID, entities.JobStatusFailed, &errMsg)
+			r.updateJobStatus(jobID, entities.JobStatusFailed, &errMsg)
 			return handlerErr // Return error to Asynq so it retries
 		}
 
 		// 5. Success
-		r.jobRepo.UpdateJobStatus(context.Background(), jobID, entities.JobStatusCompleted, nil)
+		r.updateJobStatus(jobID, entities.JobStatusCompleted, nil)
 		return nil
 	})
+}
+
+// updateJobStatus records the job status; a tracking failure is logged and
+// must not change the outcome of the job itself.
+func (r *JobRouter) updateJobStatus(jobID uuid.UUID, status entities.JobStatus, errMsg *string) {
+	if err := r.jobRepo.UpdateJobStatus(context.Background(), jobID, status, errMsg); err != nil {
+		log.Printf("Failed to set job %s status to %s: %v", jobID, status, err)
+	}
 }
 
 // RegisterHandler binds a task type to a specific handler function.

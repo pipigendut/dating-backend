@@ -15,7 +15,7 @@ func ServePresenceWs(h *hub.Hub, w http.ResponseWriter, r *http.Request, userID 
 		log.Println("[WebSocket] presence upgrade error:", err)
 		return
 	}
-	
+
 	// Presence tracking only needs the hub registration
 	hub.RegisterClient(h, conn, nil, userID)
 }

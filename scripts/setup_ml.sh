@@ -5,9 +5,11 @@ echo "========================================="
 echo "   Menyiapkan Environment ML untuk Go    "
 echo "========================================="
 
-# Direktori tujuan
-mkdir -p lib
-mkdir -p models
+# Direktori tujuan: semua kebutuhan face verification ada di satu folder
+FV_DIR="lib/face-verification"
+ORT_DIR="$FV_DIR/onnxruntime"
+MODEL_DIR="$FV_DIR/models"
+mkdir -p "$ORT_DIR" "$MODEL_DIR"
 
 # 1. Download ONNX Runtime berdasarkan OS dan Arsitektur
 OS="${FORCE_OS:-$(uname -s)}"
@@ -44,20 +46,21 @@ curl -L -o ort.tgz "$URL"
 echo "=> Mengekstrak Library C/C++..."
 tar -xzf ort.tgz
 
-# Bersihkan folder lib lama agar tidak ada versi ganda / bentrok symlink
-rm -rf ./lib/*
+# Bersihkan library lama agar tidak ada versi ganda / bentrok symlink
+# (README.md di folder itu dipertahankan)
+find "$ORT_DIR" -mindepth 1 -maxdepth 1 ! -name 'README.md' -exec rm -rf {} +
 
-# Temukan folder hasil ekstrak dan copy isinya ke ./lib
+# Temukan folder hasil ekstrak dan copy isinya ke $ORT_DIR
 EXTRA_FOLDER=$(find . -maxdepth 1 -type d -name "onnxruntime-*" | head -n 1)
-cp -r ${EXTRA_FOLDER}/lib/* ./lib/
+cp -r ${EXTRA_FOLDER}/lib/* "$ORT_DIR"/
 
 # Pembersihan file sisa
 rm -rf ${EXTRA_FOLDER} ort.tgz
 
-echo "=> ✅ ONNX Runtime Library berhasil disiapkan di folder ./lib!"
+echo "=> ✅ ONNX Runtime Library berhasil disiapkan di folder $ORT_DIR!"
 
 # 2. Download Model ArcFace
-MODEL_FILE="models/arcface_resnet50.onnx"
+MODEL_FILE="$MODEL_DIR/arcface_resnet50.onnx"
 if [ ! -f "$MODEL_FILE" ]; then
     MODEL_URL="https://github.com/pipigendut/dating-backend/releases/download/v1.0.0/arcface_resnet50.onnx"
     echo "=> Mengunduh Model ONNX ArcFace dari GitHub Releases..."

@@ -12,13 +12,14 @@ func ApplyFullUserPreload(db *gorm.DB, prefix string) *gorm.DB {
 	}
 
 	return db.
-		Preload(prefix + "Photos", func(db *gorm.DB) *gorm.DB { return db.Order("is_main DESC, created_at ASC") }).
-		Preload(prefix + "Gender").
-		Preload(prefix + "RelationshipType").
-		Preload(prefix + "InterestedGenders").
-		Preload(prefix + "Interests").
-		Preload(prefix + "Languages").
-		Preload(prefix + "Subscriptions", "is_active = true").
+		Preload(prefix+"Photos", func(db *gorm.DB) *gorm.DB { return db.Order("is_main DESC, created_at ASC") }).
+		Preload(prefix+"Photos.Media").
+		Preload(prefix+"Gender").
+		Preload(prefix+"RelationshipType").
+		Preload(prefix+"InterestedGenders").
+		Preload(prefix+"Interests").
+		Preload(prefix+"Languages").
+		Preload(prefix+"Subscriptions", "is_active = true").
 		Preload(prefix + "Subscriptions.Plan").
 		Preload(prefix + "Consumables")
 }

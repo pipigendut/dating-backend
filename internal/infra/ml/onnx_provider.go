@@ -1,6 +1,7 @@
 package ml
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"image"
@@ -8,7 +9,6 @@ import (
 	_ "image/png"
 	"math"
 	"os"
-	"bytes"
 
 	ort "github.com/yalue/onnxruntime_go"
 	"golang.org/x/image/draw"
@@ -31,7 +31,7 @@ type ONNXProvider struct {
 }
 
 // NewONNXProvider initializes the ONNX provider.
-// modelPath: path to the .onnx model file (e.g. ./models/arcface_resnet50.onnx)
+// modelPath: path to the .onnx model file (e.g. ./lib/face-verification/models/arcface_resnet50.onnx)
 // libPath:   path to the native libonnxruntime shared library (.so or .dylib)
 func NewONNXProvider(modelPath, libPath string) (*ONNXProvider, error) {
 	if _, err := os.Stat(modelPath); os.IsNotExist(err) {
@@ -99,18 +99,18 @@ func (p *ONNXProvider) extractEmbedding(ctx context.Context, imgBytes []byte) ([
 	bounds := img.Bounds()
 	width := bounds.Dx()
 	height := bounds.Dy()
-	
+
 	size := width
 	if height < size {
 		size = height
 	}
-	
-	x0 := bounds.Min.X + (width - size) / 2
-	y0 := bounds.Min.Y + (height - size) / 2
-	
+
+	x0 := bounds.Min.X + (width-size)/2
+	y0 := bounds.Min.Y + (height-size)/2
+
 	// Create a square rect representing the center
 	cropRect := image.Rect(x0, y0, x0+size, y0+size)
-	
+
 	// Draw the cropped portion to a new square image
 	cropped := image.NewRGBA(image.Rect(0, 0, size, size))
 	draw.Draw(cropped, cropped.Bounds(), img, cropRect.Min, draw.Src)
@@ -128,7 +128,7 @@ func (p *ONNXProvider) extractEmbedding(ctx context.Context, imgBytes []byte) ([
 	if err != nil {
 		return nil, fmt.Errorf("create input tensor: %w", err)
 	}
-	defer inputTensor.Destroy()
+	defer func() { _ = inputTensor.Destroy() }()
 
 	outputShape := ort.NewShape(1, arcfaceEmbeddingSize)
 	outputData := make([]float32, arcfaceEmbeddingSize)
@@ -136,12 +136,12 @@ func (p *ONNXProvider) extractEmbedding(ctx context.Context, imgBytes []byte) ([
 	if err != nil {
 		return nil, fmt.Errorf("create output tensor: %w", err)
 	}
-	defer outputTensor.Destroy()
+	defer func() { _ = outputTensor.Destroy() }()
 
 	session, err := ort.NewAdvancedSession(
 		p.modelPath,
-		[]string{"input.1"},   // ArcFace ResNet50 input name
-		[]string{"683"},        // ArcFace ResNet50 output name
+		[]string{"input.1"}, // ArcFace ResNet50 input name
+		[]string{"683"},     // ArcFace ResNet50 output name
 		[]ort.ArbitraryTensor{inputTensor},
 		[]ort.ArbitraryTensor{outputTensor},
 		nil,
@@ -149,7 +149,7 @@ func (p *ONNXProvider) extractEmbedding(ctx context.Context, imgBytes []byte) ([
 	if err != nil {
 		return nil, fmt.Errorf("create ONNX session: %w", err)
 	}
-	defer session.Destroy()
+	defer func() { _ = session.Destroy() }()
 
 	if err := session.Run(); err != nil {
 		return nil, fmt.Errorf("ONNX inference failed: %w", err)

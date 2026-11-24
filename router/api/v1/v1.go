@@ -2,9 +2,9 @@ package v1
 
 import (
 	"github.com/gin-gonic/gin"
-	wshub "github.com/pipigendut/dating-backend/internal/websocket/hub"
 	handlerv1 "github.com/pipigendut/dating-backend/internal/delivery/http/handler/v1"
 	"github.com/pipigendut/dating-backend/internal/services"
+	wshub "github.com/pipigendut/dating-backend/internal/websocket/hub"
 )
 
 type Handlers struct {
@@ -20,6 +20,7 @@ type Handlers struct {
 	Entity       *handlerv1.EntityHandler
 	Group        *handlerv1.GroupHandler
 	Device       *handlerv1.DeviceHandler
+	Media        *handlerv1.MediaHandler
 }
 
 type RouterConfig struct {
@@ -42,5 +43,6 @@ func RegisterRoutes(r *gin.Engine, h *Handlers, cfg RouterConfig) {
 	registerEntityRoutes(v1, h, cfg)
 	registerGroupRoutes(v1, h, cfg)
 	registerDeviceRoutes(v1, h, cfg)
+	registerMediaRoutes(v1, h, cfg)
 	registerAdminRoutes(v1, h, cfg)
 }

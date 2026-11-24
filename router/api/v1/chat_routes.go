@@ -14,7 +14,6 @@ func registerChatRoutes(v1 *gin.RouterGroup, h *Handlers, cfg RouterConfig) {
 		chat.GET("/new-matches", h.Chat.GetNewMatches)
 		chat.GET("/conversations/:id/messages", h.Chat.GetMessages)
 		chat.GET("/conversations/match/:matchId", h.Chat.GetConversationByMatch)
-		chat.GET("/upload-url", h.Chat.GetUploadURL)
 
 		// Gifs
 		gifs := chat.Group("/gifs")

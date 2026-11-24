@@ -70,18 +70,17 @@ func (h *GifHandler) SendGifMessage(c *gin.Context) {
 		return
 	}
 
-	// For Gif messages, Content is the URL. We should use standard SendMessage
-	// wait, SendMessage doesn't accept a Metadata payload out of the box in the `ChatService` interface.
-	// But it does accept `messageType`. Let's use `SendMessage`!
-	// (Note: To properly save Width/Height, we might need to modify `SendMessage` to take metadata,
-	//  but we can stick to what's available or JSON encode into Content, or simply save the URL as content).
-
+	// A GIF is hosted by the provider: its URL is the message content.
 	err := h.chatService.SendMessage(c.Request.Context(), userID, req.ConversationID, entities.MessageTypeGif, req.URL, &entities.MessageMetadata{
 		GifProvider: "klipy", // Can be based on config later
 		ImageWidth:  req.Width,
 		ImageHeight: req.Height,
-	})
+	}, nil)
 	if err != nil {
+		if status, ok := chatAccessErrorStatus(err); ok {
+			base.Error(c, status, "Failed to send GIF message", err.Error())
+			return
+		}
 		base.Error(c, http.StatusInternalServerError, "Failed to send GIF message", err.Error())
 		return
 	}

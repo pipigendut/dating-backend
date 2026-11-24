@@ -3,6 +3,7 @@ package bootstrap
 import (
 	"log"
 	"os"
+	"strconv"
 
 	"github.com/joho/godotenv"
 	"github.com/pipigendut/dating-backend/internal/infra"
@@ -15,15 +16,16 @@ import (
 
 // Infrastructure holds all core infrastructure dependencies
 type Infrastructure struct {
-	DB          *gorm.DB
-	Redis       *redis.Client
-	Storage     infraStorage.StorageProvider
-	MLProvider  ml.FaceVerificationProvider
-	FCMClient   *fcm.Client
-	AppEnv      string
-	RedisHost   string
-	RedisPort   string
-	RedisPass   string
+	DB         *gorm.DB
+	Redis      *redis.Client
+	Storages   *infraStorage.Registry
+	MLProvider ml.FaceVerificationProvider
+	FCMClient  *fcm.Client
+	AppEnv     string
+	RedisHost  string
+	RedisPort  string
+	RedisPass  string
+	RedisDB    int
 }
 
 // initInfra initializes all core infrastructure components
@@ -33,9 +35,14 @@ func initInfra() *Infrastructure {
 	if appEnv == "" {
 		appEnv = "development"
 	}
+	// .env.<APP_ENV> takes precedence when it exists (the server uses
+	// .env.production); .env then fills in whatever is still unset. Neither
+	// overrides variables already present in the process environment.
 	envFile := ".env." + appEnv
-	if err := godotenv.Load(envFile); err != nil {
-		log.Printf("Warning: %s file not found, using system environment variables", envFile)
+	errSpecific := godotenv.Load(envFile)
+	errBase := godotenv.Load()
+	if errSpecific != nil && errBase != nil {
+		log.Printf("Warning: neither %s nor .env found, using system environment variables", envFile)
 	}
 
 	// 1. Setup Infrastructure
@@ -57,29 +64,27 @@ func initInfra() *Infrastructure {
 	redisPort := os.Getenv("REDIS_PORT")
 	redisPass := os.Getenv("REDIS_PASSWORD")
 
-	redisClient, err := infra.NewRedisClient(redisHost, redisPort, redisPass)
+	redisDB := 0
+	if v := os.Getenv("REDIS_DB"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 {
+			log.Fatalf("Invalid REDIS_DB %q: must be a non-negative integer", v)
+		}
+		redisDB = n
+	}
+
+	redisClient, err := infra.NewRedisClient(redisHost, redisPort, redisPass, redisDB)
 	if err != nil {
 		log.Fatalf("Failed to connect to Redis: %v", err)
 	}
 
-	// 1.5 Setup Storage Provider
-	storageProvider := os.Getenv("STORAGE_PROVIDER")
-	s3AccessKey := os.Getenv("S3_ACCESS_KEY")
-	s3SecretKey := os.Getenv("S3_SECRET_KEY")
-	s3Endpoint := os.Getenv("S3_ENDPOINT")
-	s3Region := os.Getenv("S3_REGION")
-	s3Bucket := os.Getenv("S3_BUCKET_NAME")
-
-	if storageProvider == "AWS" {
-		s3Endpoint = ""
-	}
-	if s3Region == "" {
-		s3Region = "ap-singapore-1"
-	}
-
-	storageImpl, errS3 := infraStorage.NewS3Storage(s3AccessKey, s3SecretKey, s3Endpoint, s3Region, s3Bucket)
-	if errS3 != nil {
-		log.Printf("Warning: Storage Provider (%s) not connected: %v", storageProvider, errS3)
+	// 1.5 Setup object storages (see internal/infra/storage)
+	storages, err := infraStorage.LoadFromEnv(os.Getenv)
+	if err != nil {
+		log.Printf("Warning: storage configuration is invalid, media uploads are disabled: %v", err)
+		storages = infraStorage.NewRegistry()
+	} else if len(storages.Names()) == 0 {
+		log.Printf("Warning: no STORAGES configured, media uploads are disabled")
 	}
 
 	mlProvider, err := ml.NewProvider()
@@ -101,12 +106,13 @@ func initInfra() *Infrastructure {
 	return &Infrastructure{
 		DB:         db,
 		Redis:      redisClient,
-		Storage:    storageImpl,
+		Storages:   storages,
 		MLProvider: mlProvider,
 		FCMClient:  fcmClient,
 		AppEnv:     appEnv,
 		RedisHost:  redisHost,
 		RedisPort:  redisPort,
 		RedisPass:  redisPass,
+		RedisDB:    redisDB,
 	}
 }

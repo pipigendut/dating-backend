@@ -4,7 +4,7 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	"github.com/pipigendut/dating-backend/internal/delivery/http/dto/v1"
+	dtov1 "github.com/pipigendut/dating-backend/internal/delivery/http/dto/v1"
 	"github.com/pipigendut/dating-backend/internal/entities"
 )
 
@@ -21,14 +21,23 @@ func ToMessageResponse(m *entities.Message, currentUserID uuid.UUID, storage Sto
 		IsRead:         isRead,
 	}
 
+	if m.Media != nil && storage != nil {
+		resp.Media = &dtov1.MediaResponse{
+			ID:         m.Media.ID,
+			Kind:       string(m.Media.Kind),
+			MimeType:   m.Media.MimeType,
+			SizeBytes:  m.Media.SizeBytes,
+			URL:        storage.MediaURL(m.Media),
+			Width:      m.Media.Width,
+			Height:     m.Media.Height,
+			DurationMs: m.Media.DurationMs,
+		}
+	}
+
 	if m.Sender != nil {
 		resp.SenderName = m.Sender.FullName
 		if mainPhoto := m.Sender.GetMainPhotoProfile(); mainPhoto != nil {
-			url := mainPhoto.URL
-			if storage != nil && url != "" && !strings.HasPrefix(url, "http") {
-				url = storage.GetPublicURL(url)
-			}
-			resp.SenderPhotoURL = url
+			resp.SenderPhotoURL = photoURL(mainPhoto, storage)
 		}
 	}
 
@@ -111,11 +120,7 @@ func ToConversationResponse(c *entities.Conversation, currentUserID uuid.UUID, u
 		p := targetParticipants[0]
 		resp.Title = p.User.FullName
 		if mainPhoto := p.User.GetMainPhotoProfile(); mainPhoto != nil {
-			url := mainPhoto.URL
-			if storage != nil && url != "" && !strings.HasPrefix(url, "http") {
-				url = storage.GetPublicURL(url)
-			}
-			resp.AvatarURL = url
+			resp.AvatarURL = photoURL(mainPhoto, storage)
 		}
 	} else if c.Type == entities.ConversationTypeGroup {
 		// Group chat title prioritizes Group Name
@@ -127,11 +132,7 @@ func ToConversationResponse(c *entities.Conversation, currentUserID uuid.UUID, u
 		for _, p := range targetParticipants {
 			names = append(names, strings.Split(p.User.FullName, " ")[0])
 			if mainPhoto := p.User.GetMainPhotoProfile(); mainPhoto != nil {
-				url := mainPhoto.URL
-				if storage != nil && url != "" && !strings.HasPrefix(url, "http") {
-					url = storage.GetPublicURL(url)
-				}
-				resp.AvatarURLs = append(resp.AvatarURLs, url)
+				resp.AvatarURLs = append(resp.AvatarURLs, photoURL(mainPhoto, storage))
 			}
 		}
 

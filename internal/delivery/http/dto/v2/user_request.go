@@ -1,13 +1,10 @@
 package dtov2
 
-type UploadURLResponse struct {
-	UploadURL string `json:"upload_url"`
-	FileKey   string `json:"file_key"`
-}
-
+// PhotoRequest is one entry of a user's photo list. An existing photo is
+// referenced by ID; a new one by the MediaID returned from the media upload flow.
 type PhotoRequest struct {
 	ID      *string `json:"id"`
-	URL     string  `json:"url" binding:"required"`
+	MediaID *string `json:"media_id"`
 	IsMain  bool    `json:"is_main"`
 	Destroy *bool   `json:"destroy"`
 }

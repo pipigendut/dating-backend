@@ -1,9 +1,7 @@
 package mapper
 
 import (
-	"strings"
-
-	"github.com/pipigendut/dating-backend/internal/delivery/http/dto/v1"
+	dtov1 "github.com/pipigendut/dating-backend/internal/delivery/http/dto/v1"
 	"github.com/pipigendut/dating-backend/internal/entities"
 )
 
@@ -59,10 +57,7 @@ func ToUserResponse(u *entities.User, storage StorageURLProvider) dtov1.UserResp
 	}
 
 	for _, p := range u.Photos {
-		url := p.URL
-		if storage != nil && url != "" && !strings.HasPrefix(url, "http") {
-			url = storage.GetPublicURL(url)
-		}
+		url := photoURL(&p, storage)
 		photoResp := dtov1.PhotoResponse{
 			ID:     p.ID,
 			URL:    url,

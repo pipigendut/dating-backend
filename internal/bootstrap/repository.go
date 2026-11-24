@@ -21,6 +21,7 @@ type Repositories struct {
 	Ad           repository.AdvertisementRepository
 	Config       repository.ConfigRepository
 	Chat         repository.ChatRepository
+	Media        repository.MediaRepository
 }
 
 // initRepositories initializes all repository implementations
@@ -40,5 +41,6 @@ func initRepositories(infra *Infrastructure) *Repositories {
 		Ad:           impl.NewAdvertisementRepository(infra.DB),
 		Config:       impl.NewConfigRepository(infra.DB),
 		Chat:         impl.NewChatRepository(infra.DB),
+		Media:        impl.NewMediaRepository(infra.DB),
 	}
 }

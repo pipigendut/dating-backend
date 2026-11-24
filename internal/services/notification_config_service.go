@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+
 	"github.com/google/uuid"
 	"github.com/pipigendut/dating-backend/internal/entities"
 	"github.com/pipigendut/dating-backend/internal/repository"
@@ -34,4 +35,3 @@ func (s *notificationConfigService) UpdateUserSetting(ctx context.Context, userI
 	}
 	return s.notifRepo.UpdateUserSetting(ctx, setting)
 }
-

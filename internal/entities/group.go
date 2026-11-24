@@ -6,8 +6,8 @@ import (
 
 type Group struct {
 	BaseModel
-	EntityID uuid.UUID `gorm:"type:uuid;not null;index" json:"entity_id"`
-	Name     string    `gorm:"type:varchar(255);not null" json:"name"`
+	EntityID  uuid.UUID `gorm:"type:uuid;not null;index" json:"entity_id"`
+	Name      string    `gorm:"type:varchar(255);not null" json:"name"`
 	CreatedBy uuid.UUID `gorm:"type:uuid;not null;index" json:"created_by"`
 
 	// Associations

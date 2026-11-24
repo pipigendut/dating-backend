@@ -1,5 +1,6 @@
 # Binary
 app
+/main
 app.exe
 *.exe
 *.exe~
@@ -19,7 +20,10 @@ vendor/
 
 # Mac
 .DS_Store
-models/*.onnx
+# Face verification assets downloaded by scripts/setup_ml.sh
+lib/face-verification/models/*.onnx
+lib/face-verification/onnxruntime/*
+!lib/face-verification/onnxruntime/README.md
 
 # VSCode
 .vscode
@@ -35,3 +39,6 @@ google-services.json
 .env
 .env.*.local
 .env.local
+
+# Logs
+*.log

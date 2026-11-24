@@ -14,7 +14,7 @@ import (
 )
 
 type storageUsecase interface {
-	GetPublicURL(key string) string
+	MediaURL(media *entities.Media) string
 }
 
 func NewEntityHandler(entitySvc services.EntityService, storageSvc storageUsecase) *EntityHandler {

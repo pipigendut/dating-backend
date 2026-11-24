@@ -3,6 +3,8 @@ package v1
 import (
 	dtov1 "github.com/pipigendut/dating-backend/internal/delivery/http/dto/v1"
 
+	"errors"
+	"log"
 	"net/http"
 	"strconv"
 	"time"
@@ -13,6 +15,19 @@ import (
 	"github.com/pipigendut/dating-backend/internal/delivery/http/mapper"
 	"github.com/pipigendut/dating-backend/internal/services"
 )
+
+// chatAccessErrorStatus maps conversation access errors to an HTTP status.
+func chatAccessErrorStatus(err error) (int, bool) {
+	switch {
+	case errors.Is(err, services.ErrNotConversationParticipant):
+		return http.StatusForbidden, true
+	case errors.Is(err, services.ErrConversationNotFound):
+		return http.StatusNotFound, true
+	case errors.Is(err, services.ErrInvalidMessage):
+		return http.StatusBadRequest, true
+	}
+	return 0, false
+}
 
 type ChatHandler struct {
 	chatService    services.ChatService
@@ -91,14 +106,20 @@ func (h *ChatHandler) GetMessages(c *gin.Context) {
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "50"))
 	offset, _ := strconv.Atoi(c.DefaultQuery("offset", "0"))
 
-	msgs, err := h.chatService.GetMessages(c.Request.Context(), convID, limit, offset)
+	msgs, err := h.chatService.GetMessages(c.Request.Context(), userID, convID, limit, offset)
 	if err != nil {
+		if status, ok := chatAccessErrorStatus(err); ok {
+			base.Error(c, status, "Failed to get messages", err.Error())
+			return
+		}
 		base.Error(c, http.StatusInternalServerError, "Failed to get messages", err.Error())
 		return
 	}
 
 	if offset == 0 && len(msgs) > 0 {
-		h.chatService.SendReadReceipt(c.Request.Context(), userID, convID, msgs[0].ID)
+		if err := h.chatService.SendReadReceipt(c.Request.Context(), userID, convID, msgs[0].ID); err != nil {
+			log.Printf("[ChatHandler] Failed to send read receipt: %v", err)
+		}
 	}
 
 	resp := make([]dtov1.MessageResponse, len(msgs))
@@ -107,20 +128,6 @@ func (h *ChatHandler) GetMessages(c *gin.Context) {
 	}
 
 	base.OK(c, resp)
-}
-
-// GetUploadURL godoc
-// @Summary      Get chat media upload URL
-// @Description  Provides a temporary upload URL for media attachments in chat.
-// @Tags         chat
-// @Accept       json
-// @Produce      json
-// @Security     BearerAuth
-// @Success      501  {object}  base.BaseResponse "Not implemented"
-// @Router       /chat/upload-url [get]
-func (h *ChatHandler) GetUploadURL(c *gin.Context) {
-	// ... (Skipped for brevity as it's likely unchanged or needs specific storageService refactor)
-	base.Error(c, http.StatusNotImplemented, "Not implemented yet", "Refactoring storage")
 }
 
 // GetNewMatches godoc
@@ -179,8 +186,12 @@ func (h *ChatHandler) GetConversationByMatch(c *gin.Context) {
 		return
 	}
 
-	conv, err := h.chatService.GetConversationByMatchID(c.Request.Context(), matchID)
+	conv, err := h.chatService.GetConversationByMatchID(c.Request.Context(), userID, matchID)
 	if err != nil {
+		if errors.Is(err, services.ErrNotConversationParticipant) {
+			base.Error(c, http.StatusForbidden, "Conversation not accessible", err.Error())
+			return
+		}
 		base.Error(c, http.StatusNotFound, "Conversation not found", err.Error())
 		return
 	}

@@ -3,8 +3,8 @@ package v1
 import (
 	dtov1 "github.com/pipigendut/dating-backend/internal/delivery/http/dto/v1"
 
+	"errors"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -133,7 +133,7 @@ func (h *SwipeHandler) Swipe(c *gin.Context) {
 
 	match, matchedEntity, err := h.swipeService.CreateSwipe(c.Request.Context(), userID, req.SwiperEntityID, req.SwipedEntityID, req.Direction)
 	if err != nil {
-		base.Error(c, http.StatusInternalServerError, err.Error(), "Failed to record swipe")
+		base.Error(c, swipeErrorStatus(err), err.Error(), "Failed to record swipe")
 		return
 	}
 
@@ -266,6 +266,7 @@ func (h *SwipeHandler) GetLikesSent(c *gin.Context) {
 // @Success      200  {object}  base.BaseResponse "Successfully unmatched"
 // @Router       /swipe/unmatch/{entity_id} [post]
 func (h *SwipeHandler) Unmatch(c *gin.Context) {
+	userID := c.MustGet("userID").(uuid.UUID)
 	targetEntityID, err := uuid.Parse(c.Param("entity_id"))
 	if err != nil {
 		base.Error(c, http.StatusBadRequest, "Invalid entity ID", err.Error())
@@ -278,8 +279,8 @@ func (h *SwipeHandler) Unmatch(c *gin.Context) {
 		return
 	}
 
-	if err := h.swipeService.DeleteMatch(c.Request.Context(), swiperEntityID, targetEntityID); err != nil {
-		base.Error(c, http.StatusInternalServerError, "Failed to unmatch", err.Error())
+	if err := h.swipeService.DeleteMatch(c.Request.Context(), userID, swiperEntityID, targetEntityID); err != nil {
+		base.Error(c, swipeErrorStatus(err), "Failed to unmatch", err.Error())
 		return
 	}
 
@@ -298,6 +299,7 @@ func (h *SwipeHandler) Unmatch(c *gin.Context) {
 // @Success      200  {object}  base.BaseResponse "Successfully unliked"
 // @Router       /swipe/unlike/{entity_id} [delete]
 func (h *SwipeHandler) Unlike(c *gin.Context) {
+	userID := c.MustGet("userID").(uuid.UUID)
 	targetEntityID, err := uuid.Parse(c.Param("entity_id"))
 	if err != nil {
 		base.Error(c, http.StatusBadRequest, "Invalid entity ID", err.Error())
@@ -310,8 +312,8 @@ func (h *SwipeHandler) Unlike(c *gin.Context) {
 		return
 	}
 
-	if err := h.swipeService.Unlike(c.Request.Context(), swiperEntityID, targetEntityID); err != nil {
-		base.Error(c, http.StatusInternalServerError, "Failed to unlike", err.Error())
+	if err := h.swipeService.Unlike(c.Request.Context(), userID, swiperEntityID, targetEntityID); err != nil {
+		base.Error(c, swipeErrorStatus(err), "Failed to unlike", err.Error())
 		return
 	}
 
@@ -347,14 +349,9 @@ func (h *SwipeHandler) GetLikesCount(c *gin.Context) {
 		return
 	}
 
-	lastPhoto := summary.LastPhoto
-	if lastPhoto != "" && !strings.HasPrefix(lastPhoto, "http") {
-		lastPhoto = h.storageService.GetPublicURL(lastPhoto)
-	}
-
 	base.OK(c, dtov1.LikesSummaryResponse{
 		Count:     summary.Count,
-		LastPhoto: lastPhoto,
+		LastPhoto: h.storageService.MediaURL(summary.LastPhoto),
 	})
 }
 
@@ -377,4 +374,20 @@ func (h *SwipeHandler) buildGroupResponse(g *entities.Group, storage storageUsec
 	}
 
 	return resp
+}
+
+// swipeErrorStatus maps a swipe service error to an HTTP status. Running out of
+// swipes or crushes is a client-side limit, not a server failure.
+func swipeErrorStatus(err error) int {
+	switch {
+	case errors.Is(err, services.ErrNotEntityOwner):
+		return http.StatusForbidden
+	case errors.Is(err, services.ErrMatchNotFound):
+		return http.StatusNotFound
+	case errors.Is(err, services.ErrDailySwipeLimitReached):
+		return http.StatusTooManyRequests
+	case errors.Is(err, services.ErrInsufficientCrushBalance):
+		return http.StatusPaymentRequired
+	}
+	return http.StatusInternalServerError
 }

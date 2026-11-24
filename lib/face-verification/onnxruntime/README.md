@@ -2,6 +2,9 @@
 
 This directory holds the native ONNX Runtime shared library required by `onnxruntime_go`.
 
+The easiest way is `bash scripts/setup_ml.sh` from the repository root, which
+downloads both this library and the model. The manual steps below do the same.
+
 ## Download
 
 Go to: https://github.com/microsoft/onnxruntime/releases
@@ -20,7 +23,7 @@ Find the latest stable release and download:
 ORT_VERSION=1.21.0
 wget https://github.com/microsoft/onnxruntime/releases/download/v${ORT_VERSION}/onnxruntime-linux-x64-${ORT_VERSION}.tgz
 tar xzf onnxruntime-linux-x64-${ORT_VERSION}.tgz
-cp onnxruntime-linux-x64-${ORT_VERSION}/lib/libonnxruntime.so.${ORT_VERSION} ./lib/libonnxruntime.so
+cp onnxruntime-linux-x64-${ORT_VERSION}/lib/libonnxruntime.so.${ORT_VERSION} ./lib/face-verification/onnxruntime/libonnxruntime.so
 ```
 
 ## Quick Install (macOS)
@@ -29,13 +32,13 @@ cp onnxruntime-linux-x64-${ORT_VERSION}/lib/libonnxruntime.so.${ORT_VERSION} ./l
 ORT_VERSION=1.21.0
 wget https://github.com/microsoft/onnxruntime/releases/download/v${ORT_VERSION}/onnxruntime-osx-arm64-${ORT_VERSION}.tgz
 tar xzf onnxruntime-osx-arm64-${ORT_VERSION}.tgz
-cp onnxruntime-osx-arm64-${ORT_VERSION}/lib/libonnxruntime.${ORT_VERSION}.dylib ./lib/libonnxruntime.dylib
+cp onnxruntime-osx-arm64-${ORT_VERSION}/lib/libonnxruntime.${ORT_VERSION}.dylib ./lib/face-verification/onnxruntime/libonnxruntime.dylib
 ```
 
 ## .env Configuration
 
 ```env
 FACE_VERIFICATION_PROVIDER=onnx
-ONNX_MODEL_PATH=./models/arcface_resnet50.onnx
-ONNXRUNTIME_SHARED_LIBRARY_PATH=./lib/libonnxruntime.so   # or .dylib on macOS
+ONNX_MODEL_PATH=./lib/face-verification/models/arcface_resnet50.onnx
+ONNXRUNTIME_SHARED_LIBRARY_PATH=./lib/face-verification/onnxruntime/libonnxruntime.so   # or .dylib on macOS
 ```

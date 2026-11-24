@@ -40,7 +40,7 @@ func (m *AntiCheatMiddleware) RateLimitSwipe() gin.HandlerFunc {
 
 		// Sliding window or fixed window (fixed is easier for MVP)
 		key := fmt.Sprintf("swipe_limit:%s:%d", userID.String(), time.Now().Unix()/60) // 1 minute window
-		
+
 		ctx := context.Background()
 		count, err := m.redis.Incr(ctx, key).Result()
 		if err != nil {

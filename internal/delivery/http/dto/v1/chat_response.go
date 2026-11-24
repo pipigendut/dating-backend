@@ -8,17 +8,17 @@ import (
 )
 
 type ConversationResponse struct {
-	ID             uuid.UUID                `json:"id"`
-	Type           string                   `json:"type"` // "direct" or "group"
-	Title          string                   `json:"title"`
-	AvatarURL      string                   `json:"avatar_url"`
-	AvatarURLs     []string                 `json:"avatar_urls,omitempty"`
-	SwiperEntityID uuid.UUID                `json:"swiper_entity_id"`
-	LastMessage    *MessageResponse         `json:"last_message,omitempty"`
-	UnreadCount    int                      `json:"unread_count"`
-	IsTyping       bool                     `json:"is_typing"`
-	CreatedAt      time.Time                `json:"created_at"`
-	Entity         *EntityResponse          `json:"entity,omitempty"`
+	ID             uuid.UUID        `json:"id"`
+	Type           string           `json:"type"` // "direct" or "group"
+	Title          string           `json:"title"`
+	AvatarURL      string           `json:"avatar_url"`
+	AvatarURLs     []string         `json:"avatar_urls,omitempty"`
+	SwiperEntityID uuid.UUID        `json:"swiper_entity_id"`
+	LastMessage    *MessageResponse `json:"last_message,omitempty"`
+	UnreadCount    int              `json:"unread_count"`
+	IsTyping       bool             `json:"is_typing"`
+	CreatedAt      time.Time        `json:"created_at"`
+	Entity         *EntityResponse  `json:"entity,omitempty"`
 }
 
 type MessageResponse struct {
@@ -30,11 +30,7 @@ type MessageResponse struct {
 	Type           entities.MessageType     `json:"type"`
 	Content        string                   `json:"content"`
 	Metadata       entities.MessageMetadata `json:"metadata"`
+	Media          *MediaResponse           `json:"media,omitempty"`
 	CreatedAt      time.Time                `json:"created_at"`
 	IsRead         bool                     `json:"is_read"`
-}
-
-type ChatUploadURLResponse struct {
-	UploadURL string `json:"upload_url"`
-	FileKey   string `json:"file_key"`
 }

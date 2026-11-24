@@ -10,7 +10,7 @@ func registerAuthRoutes(v1 *gin.RouterGroup, h *Handlers, cfg RouterConfig) {
 		authGroup.POST("/login", h.Auth.Login)
 		authGroup.POST("/google", h.Auth.GoogleLogin)
 		authGroup.POST("/refresh", h.Auth.Refresh)
-		
+
 		// Logout requires auth
 		authGroup.POST("/logout", cfg.AuthMiddleware, h.Auth.Logout)
 	}

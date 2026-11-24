@@ -3,6 +3,7 @@ package impl
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"time"
@@ -139,5 +140,13 @@ func (r *redisRepository) Del(ctx context.Context, key string) error {
 }
 
 func (r *redisRepository) SetNX(ctx context.Context, key string, value interface{}, expiration time.Duration) (bool, error) {
-	return r.client.SetNX(ctx, key, value, expiration).Result()
+	err := r.client.SetArgs(ctx, key, value, redis.SetArgs{Mode: "NX", TTL: expiration}).Err()
+	if errors.Is(err, redis.Nil) {
+		// Key already exists, so nothing was set.
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, nil
 }

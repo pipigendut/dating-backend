@@ -89,7 +89,7 @@ internal/
 
 3. **Start Infrastructure**:
    ```bash
-   docker-compose up -d
+   docker compose -f .docker/docker-compose.yml up -d
    ```
 
 4. **Install Dependencies**:
@@ -142,16 +142,54 @@ This project supports separate **development** and **production** environments.
 ### 🏁 Running the App
 
 Using the **Makefile**:
-- **Development**: `make dev` (Uses `.env.development` and `swipee://` deep links)
+- **Development**: `make dev` (Uses `.env` and `swipee://` deep links)
 - **Production**: `make prod` (Uses `.env.production` and `https://swipee.app` universal links)
+
+Both files are created from the single `.env.example`. When `.env.<APP_ENV>` exists it takes precedence, and `.env` fills in anything it leaves unset.
 
 ### 🛠 Development with ngrok
 
 Whenever you restart ngrok, you must update the tunnel URLs:
 
-1.  **Backend**: Update `BASE_URL` in `dating-backend/.env.development` and restart with `make dev`.
+1.  **Backend**: Update `BASE_URL` in `dating-backend/.env` and restart with `make dev`.
 2.  **Mobile**: Update `EXPO_PUBLIC_API_URL` in `dating-mobile/.env.development`.
 3.  **Mobile Switch**: Use `npm run start:dev` to load the development environment.
+
+## 🖼 Media & Storage
+
+Every uploaded file (photos, videos, GIFs, ...) is one row in the `media` table. Features never keep their own URL columns: they reference `media.id` (profile photos do so through `photos.media_id`).
+
+### Upload flow
+
+All features share one flow. The file goes straight from the client to storage; the API never proxies it.
+
+1. `POST /api/v1/media/uploads` with `{ purpose, mime_type, size_bytes }`. The API checks the purpose's policy and returns `{ media_id, upload_url, method, headers }`.
+2. The client sends the file to `upload_url` with that method and those headers. The declared type and size are part of the URL's signature.
+3. `POST /api/v1/media/uploads/{media_id}/complete`. The API verifies the stored file (size, type, actual content) and marks the media ready.
+4. The client passes `media_id` to the feature, for example `photos: [{ media_id, is_main }]` on profile update or registration.
+
+Before registration, use `/api/v1/media/public-uploads` instead; it only accepts purposes that allow anonymous uploads.
+
+Chat attachments use the same flow with purpose `chat_attachment`, then a `SEND_MESSAGE` WebSocket event with `message_type` `image` or `video` and the `media_id` in its payload. Received messages and message history carry a `media` object (`kind`, `mime_type`, `url`, size and dimensions).
+
+Media that nothing refers to is purged after 24 hours: uploads never attached to anything, and attachments whose message was deleted.
+
+### Policies
+
+What each feature may upload lives in one place, `mediaPolicies` in `internal/services/media_service.go`:
+
+| Purpose | Visibility | Limit | Types |
+|---|---|---|---|
+| `profile_photo` | public | 10 MB | JPEG, PNG, WebP |
+| `chat_attachment` | private | 50 MB | JPEG, PNG, WebP, GIF, MP4, MOV, WebM |
+
+Public media is served from the storage's `PUBLIC_URL`; private media (and public media on a storage without a `PUBLIC_URL`) through short-lived signed URLs. To let a feature accept a new kind of file, add or edit its entry there.
+
+### Storage providers
+
+Storages are named and configured in `.env` (see `.env.example`): `STORAGES=main,archive` plus a `STORAGE_<NAME>_*` block each. `MEDIA_PUBLIC_STORAGE` and `MEDIA_PRIVATE_STORAGE` pick where new uploads go. Each media row records the storage it lives in, so several providers can be used side by side and switching the default only affects new uploads.
+
+The `s3` driver covers AWS S3, Oracle Object Storage, Cloudflare R2, MinIO and Google Cloud Storage (interoperability HMAC keys). A provider with a different API needs a new driver: implement `storage.Driver` and register it in `internal/infra/storage/config.go`.
 
 ## 🧪 Testing
 
@@ -192,7 +230,7 @@ We use an optimized deployment strategy where the Go Backend is built locally on
    ```bash
    docker buildx build \
      --platform linux/amd64 \
-     -f Dockerfile.prod \
+     -f .docker/Dockerfile.prod \
      -t dockerpipigendut/dating-backend:latest \
      --push \
      .
@@ -202,19 +240,19 @@ We use an optimized deployment strategy where the Go Backend is built locally on
 
 1. **SSH** into your Ubuntu Server and prepare the working directory:
    ```bash
-   mkdir -p ~/app
+   mkdir -p ~/app/.docker
    cd ~/app
    ```
 2. Upload the necessary configuration and migration files from your Local Mac:
    ```bash
    # From Mac Terminal
-   scp -i key.pem docker-compose.prod.yml ubuntu@<YOUR_VPS_IP>:~/app/
+   scp -i key.pem .docker/docker-compose.prod.yml ubuntu@<YOUR_VPS_IP>:~/app/.docker/
    scp -i key.pem .env.production ubuntu@<YOUR_VPS_IP>:~/app/
    scp -i key.pem firebase-service-account-prod.json ubuntu@<YOUR_VPS_IP>:~/app/
    scp -r -i key.pem ./migrations ubuntu@<YOUR_VPS_IP>:~/app/
    scp -i key.pem ./scripts/setup_ml.sh ubuntu@<YOUR_VPS_IP>:~/app/setup_ml.sh
    ```
-3. Prepare the Machine Learning directory inside the VPS natively (downloads `lib/` and `models/` into `~/app/`):
+3. Prepare the Machine Learning directory inside the VPS natively (downloads the ONNX runtime library and model into `~/app/lib/face-verification/`):
    ```bash
    # From VPS Terminal
    cd ~/app
@@ -228,13 +266,13 @@ Pull the lightweight Docker Image and start the services. It will automatically 
 ```bash
 cd ~/app
 # Pull the latest thin image from Docker Hub
-sudo docker compose --env-file .env.production -f docker-compose.prod.yml pull
+sudo docker compose --env-file .env.production -f .docker/docker-compose.prod.yml pull
 
 # Run everything in detached mode
-sudo docker compose --env-file .env.production -f docker-compose.prod.yml up -d
+sudo docker compose --env-file .env.production -f .docker/docker-compose.prod.yml up -d
 
 # Check logs
-sudo docker compose -f docker-compose.prod.yml logs -f
+sudo docker compose -f .docker/docker-compose.prod.yml logs -f
 ```
 
 ### 4. Native Nginx Reverse Proxy & SSL (VPS Host)

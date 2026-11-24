@@ -29,4 +29,4 @@ from onnxmltools import convert_coreml
 
 ## Download ONNX Runtime Native Library
 
-See `../lib/README.md` for the native `.so` / `.dylib` download instructions.
+See `../onnxruntime/README.md` for the native `.so` / `.dylib` download instructions.

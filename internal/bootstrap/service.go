@@ -2,12 +2,13 @@ package bootstrap
 
 import (
 	"os"
+	"strings"
 
 	"github.com/hibiken/asynq"
-	wshub "github.com/pipigendut/dating-backend/internal/websocket/hub"
 	"github.com/pipigendut/dating-backend/internal/providers/gif"
 	"github.com/pipigendut/dating-backend/internal/providers/gif/klipy"
 	"github.com/pipigendut/dating-backend/internal/services"
+	wshub "github.com/pipigendut/dating-backend/internal/websocket/hub"
 )
 
 // Services holds all service instances
@@ -25,14 +26,33 @@ type Services struct {
 	Admin              services.AdminService
 	NotificationConfig services.NotificationConfigService
 	Gif                services.GifService
-	Storage            *services.StorageService
+	Media              *services.MediaService
 	Notification       services.NotificationService
 	Config             services.ConfigService
 }
 
 // initServices initializes all service layer implementations
-func initServices(infra *Infrastructure, repos *Repositories, asynqClient *asynq.Client, chatHub *wshub.Hub) *Services {
-	storageService := services.NewStorageService(infra.Storage)
+// initMediaService builds the service that owns every media file. New public
+// and private uploads go to the storages named by MEDIA_PUBLIC_STORAGE and
+// MEDIA_PRIVATE_STORAGE; with a single configured storage both default to it.
+func initMediaService(infra *Infrastructure, repos *Repositories) *services.MediaService {
+	publicStorage := strings.ToLower(strings.TrimSpace(os.Getenv("MEDIA_PUBLIC_STORAGE")))
+	privateStorage := strings.ToLower(strings.TrimSpace(os.Getenv("MEDIA_PRIVATE_STORAGE")))
+	if names := infra.Storages.Names(); len(names) == 1 {
+		if publicStorage == "" {
+			publicStorage = names[0]
+		}
+		if privateStorage == "" {
+			privateStorage = names[0]
+		}
+	}
+	return services.NewMediaService(repos.Media, infra.Storages, services.MediaConfig{
+		PublicStorage:  publicStorage,
+		PrivateStorage: privateStorage,
+	})
+}
+
+func initServices(infra *Infrastructure, repos *Repositories, asynqClient *asynq.Client, chatHub *wshub.Hub, mediaSvc *services.MediaService) *Services {
 	configSvc := services.NewConfigService(repos.Config)
 
 	// Notification service depends on asynq client
@@ -42,14 +62,14 @@ func initServices(infra *Infrastructure, repos *Repositories, asynqClient *asynq
 	}
 
 	promotionSvc := services.NewPromotionService(repos.Subscription, repos.User, configSvc)
-	userSvc := services.NewUserService(repos.User, repos.Job, repos.Session, asynqClient, storageService, chatHub)
-	authSvc := services.NewAuthService(repos.User, repos.Session, repos.Entity, storageService, promotionSvc)
+	userSvc := services.NewUserService(repos.User, repos.Job, repos.Session, asynqClient, mediaSvc, chatHub)
+	authSvc := services.NewAuthService(repos.User, repos.Session, repos.Entity, mediaSvc, promotionSvc)
 	masterSvc := services.NewMasterService(repos.Master)
 	adSvc := services.NewAdvertisementService(repos.Ad)
 
-	verifySvc := services.NewVerificationService(repos.User, storageService, infra.MLProvider, infra.Redis, configSvc)
+	verifySvc := services.NewVerificationService(repos.User, mediaSvc, infra.MLProvider, infra.Redis, configSvc)
 
-	chatSvc := services.NewChatService(repos.Chat, repos.User, repos.Swipe, repos.Redis, notifySvc, chatHub)
+	chatSvc := services.NewChatService(repos.Chat, repos.User, repos.Swipe, repos.Redis, notifySvc, chatHub, mediaSvc)
 
 	entitySvc := services.NewEntityService(repos.Entity, repos.User)
 	groupSvc := services.NewGroupService(repos.Group, repos.Entity, repos.User)
@@ -85,7 +105,7 @@ func initServices(infra *Infrastructure, repos *Repositories, asynqClient *asynq
 		Admin:              adminSvc,
 		NotificationConfig: notifConfigSvc,
 		Gif:                gifSvc,
-		Storage:            storageService,
+		Media:              mediaSvc,
 		Notification:       notifySvc,
 		Config:             configSvc,
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"strings"
 	"time"
 
@@ -21,21 +22,21 @@ type WsDisconnecter interface {
 }
 
 type UpdateProfileRequest struct {
-	FullName        *string
-	DateOfBirth     *string // YYYY-MM-DD
-	Status          *entities.UserStatus
-	Gender          *string
-	HeightCM        *int
-	Bio             *string
-	InterestedIn    *string
+	FullName         *string
+	DateOfBirth      *string // YYYY-MM-DD
+	Status           *entities.UserStatus
+	Gender           *string
+	HeightCM         *int
+	Bio              *string
+	InterestedIn     *string
 	RelationshipType *string
-	LocationCity    *string
-	LocationCountry *string
-	Latitude        *float64
-	Longitude       *float64
-	Interests       *[]string
-	Languages       *[]string
-	Photos          *[]PhotoDTO
+	LocationCity     *string
+	LocationCountry  *string
+	Latitude         *float64
+	Longitude        *float64
+	Interests        *[]string
+	Languages        *[]string
+	Photos           *[]PhotoDTO
 }
 
 type UserService struct {
@@ -43,7 +44,7 @@ type UserService struct {
 	jobRepo        repository.JobRepository
 	sessionRepo    repository.SessionRepository
 	asynqClient    *asynq.Client
-	storageService *StorageService
+	mediaService   *MediaService
 	wsDisconnecter WsDisconnecter
 }
 
@@ -52,7 +53,7 @@ func NewUserService(
 	jobRepo repository.JobRepository,
 	sessionRepo repository.SessionRepository,
 	asynqClient *asynq.Client,
-	storageService *StorageService,
+	mediaService *MediaService,
 	wsDisconnecter WsDisconnecter,
 ) *UserService {
 	return &UserService{
@@ -60,7 +61,7 @@ func NewUserService(
 		jobRepo:        jobRepo,
 		sessionRepo:    sessionRepo,
 		asynqClient:    asynqClient,
-		storageService: storageService,
+		mediaService:   mediaService,
 		wsDisconnecter: wsDisconnecter,
 	}
 }
@@ -74,12 +75,6 @@ func (u *UserService) GetProfile(id string) (*entities.User, error) {
 	user, err := u.repo.GetWithRelations(uid)
 	if err != nil {
 		return nil, errors.NewNotFound("user not found")
-	}
-
-	for i := range user.Photos {
-		if user.Photos[i].URL != "" && u.storageService != nil {
-			user.Photos[i].URL = u.storageService.GetPublicURL(user.Photos[i].URL)
-		}
 	}
 
 	return user, nil
@@ -191,52 +186,80 @@ func (u *UserService) UpdateProfile(userID uuid.UUID, data UpdateProfileRequest)
 		user.Languages = newLanguages
 	}
 
-	if data.Photos != nil {
-		newPhotos := make([]entities.Photo, 0)
-		newPhotoIDs := make(map[uuid.UUID]bool)
-		for i, p := range *data.Photos {
-			pid := uuid.New()
-			if p.ID != nil && *p.ID != "" {
-				if parsed, err := uuid.Parse(*p.ID); err == nil {
-					pid = parsed
-				}
-			}
+	// Media of photos the user removed; deleted only after the update succeeds.
+	var removedMediaIDs []uuid.UUID
+	ctx := context.Background()
 
-			// If frontend says destroy, skip adding it to the newPhoto array and diff
+	if data.Photos != nil {
+		existing := make(map[uuid.UUID]entities.Photo, len(user.Photos))
+		for _, photo := range user.Photos {
+			existing[photo.ID] = photo
+		}
+
+		newPhotos := make([]entities.Photo, 0, len(*data.Photos))
+		kept := make(map[uuid.UUID]bool)
+		for i, p := range *data.Photos {
+			// If frontend says destroy, leave it out so it is removed below
 			if p.Destroy != nil && *p.Destroy {
 				continue
 			}
 
-			newPhotoIDs[pid] = true
-			p := entities.Photo{
+			// An existing photo keeps its media; only its order and main flag change.
+			if p.ID != nil && *p.ID != "" {
+				if pid, err := uuid.Parse(*p.ID); err == nil {
+					if photo, ok := existing[pid]; ok {
+						photo.IsMain = p.IsMain
+						photo.SortOrder = i
+						newPhotos = append(newPhotos, photo)
+						kept[pid] = true
+						continue
+					}
+				}
+			}
+
+			// A new photo must reference media from the upload flow.
+			if p.MediaID == nil || *p.MediaID == "" {
+				return errors.NewBadRequest("media_id is required for a new photo")
+			}
+			mediaID, err := uuid.Parse(*p.MediaID)
+			if err != nil {
+				return errors.NewBadRequest("invalid media_id")
+			}
+			media, err := u.mediaService.Attach(ctx, mediaID, userID, entities.MediaPurposeProfilePhoto)
+			if err != nil {
+				return errors.NewBadRequest("photo rejected: " + err.Error())
+			}
+			photo := entities.Photo{
 				UserID:    userID,
-				URL:       stripPublicURL(p.URL),
+				MediaID:   media.ID,
+				Media:     media,
 				IsMain:    p.IsMain,
 				SortOrder: i,
 			}
-			p.ID = pid
-			newPhotos = append(newPhotos, p)
+			photo.ID = uuid.New()
+			newPhotos = append(newPhotos, photo)
 		}
 
-		// Find deleted photos to remove from S3 and DB
-		existingUser, err := u.repo.GetWithRelations(userID)
-		if err == nil && existingUser != nil {
-			for _, existingPhoto := range existingUser.Photos {
-				if !newPhotoIDs[existingPhoto.ID] {
-					// Delete from S3
-					if u.storageService != nil && existingPhoto.URL != "" {
-						_ = u.storageService.DeleteFile(context.Background(), existingPhoto.URL)
-					}
-					// Explicitly delete from DB to avoid orphan records
-					_ = u.repo.DeletePhoto(existingPhoto.ID)
-				}
+		for id, photo := range existing {
+			if !kept[id] {
+				removedMediaIDs = append(removedMediaIDs, photo.MediaID)
 			}
 		}
 
 		user.Photos = newPhotos
 	}
 
-	return u.repo.Update(user)
+	// The repository removes photo rows that are no longer in the list.
+	if err := u.repo.Update(user); err != nil {
+		return err
+	}
+
+	for _, mediaID := range removedMediaIDs {
+		if err := u.mediaService.DeleteByID(ctx, mediaID); err != nil {
+			log.Printf("[UserService] Failed to delete media %s of a removed photo: %v", mediaID, err)
+		}
+	}
+	return nil
 }
 
 func (u *UserService) DeleteAccount(userID uuid.UUID) error {
@@ -253,7 +276,7 @@ func (u *UserService) DeleteAccount(userID uuid.UUID) error {
 	jobID := uuid.New()
 	basePayload := map[string]interface{}{"job_id": jobID.String(), "user_id": userID.String()}
 	payloadBytes, _ := json.Marshal(basePayload)
-	
+
 	job := &entities.Job{
 		BaseModel:     entities.BaseModel{ID: jobID},
 		Type:          jobs.TaskUserCleanup,
@@ -274,7 +297,7 @@ func (u *UserService) DeleteAccount(userID uuid.UUID) error {
 			BaseJobPayload: background.BaseJobPayload{JobID: jobID.String()},
 			UserID:         userID,
 		}) // Use struct mapping directly from background module
-		
+
 		task := asynq.NewTask(jobs.TaskUserCleanup, taskJSON)
 		if _, err := u.asynqClient.Enqueue(task); err != nil {
 			return fmt.Errorf("failed to enqueue background job: %v", err)
@@ -290,18 +313,4 @@ func (u *UserService) DeleteAccount(userID uuid.UUID) error {
 	}
 
 	return nil
-}
-
-func stripPublicURL(url string) string {
-	if !strings.HasPrefix(url, "http") {
-		return url
-	}
-	// Attempt to find the storage key part starting from users/ or chat/
-	if idx := strings.Index(url, "users/"); idx != -1 {
-		return url[idx:]
-	}
-	if idx := strings.Index(url, "chat/"); idx != -1 {
-		return url[idx:]
-	}
-	return url
 }

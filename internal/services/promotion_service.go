@@ -56,7 +56,7 @@ func (s *promotionService) HandleRegistrationPromotion(ctx context.Context, user
 	// 4. Grant 1 Month Ultimate Subscription
 	// Ultimate Plan ID from seeds/master_data.go
 	ultimatePlanID := uuid.MustParse("d0000000-0000-0000-0000-000000000003")
-	
+
 	sub := &entities.UserSubscription{
 		UserID:    userID,
 		PlanID:    ultimatePlanID,
@@ -76,7 +76,7 @@ func (s *promotionService) HandleRegistrationPromotion(ctx context.Context, user
 		log.Printf("[PromotionService] Error fetching user to update premium status: %v", err)
 		return err
 	}
-	
+
 	user.IsPremium = true
 	if err := s.userRepo.Update(user); err != nil {
 		log.Printf("[PromotionService] Error updating user premium status: %v", err)

@@ -56,7 +56,7 @@ func NewNotificationService(asynqClient *asynq.Client, redisRepo repository.Redi
 func (s *notificationService) TriggerChatNotification(ctx context.Context, conversationID, lastMessageID uuid.UUID) error {
 	// Debounce check: check if already scheduled in Redis
 	debounceKey := fmt.Sprintf("notify_debounce:%s", conversationID)
-	
+
 	// Try to set key with TTL. If successful (NX), we are the ones to schedule the task.
 	// This uses Redis as a lock/timer.
 	isNew, err := s.redisRepo.SetNX(ctx, debounceKey, "1", time.Duration(NotificationDebounceSec)*time.Second)
@@ -77,7 +77,7 @@ func (s *notificationService) TriggerChatNotification(ctx context.Context, conve
 
 	task := asynq.NewTask(TaskTypeNotificationGroup, payload)
 	_, err = s.asynqClient.EnqueueContext(ctx, task, asynq.ProcessIn(time.Duration(NotificationDebounceSec)*time.Second))
-	
+
 	return err
 }
 

@@ -2,6 +2,7 @@ package impl
 
 import (
 	"context"
+
 	"github.com/google/uuid"
 	"github.com/pipigendut/dating-backend/internal/entities"
 	"github.com/pipigendut/dating-backend/internal/repository"
@@ -25,7 +26,7 @@ func (r *entityRepository) GetByID(ctx context.Context, id uuid.UUID) (*entities
 	query := r.db.WithContext(ctx)
 	query = ApplyFullUserPreload(query, "User")
 	query = ApplyFullUserPreload(query, "Group.Members.User")
-	
+
 	err := query.First(&ent, "id = ?", id).Error
 	return &ent, err
 }

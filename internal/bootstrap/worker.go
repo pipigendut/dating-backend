@@ -12,7 +12,7 @@ import (
 )
 
 // initWorkers initializes the Asynq client, server, and task handlers
-func initWorkers(infra *Infrastructure, repos *Repositories) (*asynq.Client, *asynq.Server) {
+func initWorkers(infra *Infrastructure, repos *Repositories, mediaSvc *services.MediaService) (*asynq.Client, *asynq.Server) {
 	if infra.Redis == nil {
 		return nil, nil
 	}
@@ -20,6 +20,7 @@ func initWorkers(infra *Infrastructure, repos *Repositories) (*asynq.Client, *as
 	redisOpt := asynq.RedisClientOpt{
 		Addr:     fmt.Sprintf("%s:%s", infra.RedisHost, infra.RedisPort),
 		Password: infra.RedisPass,
+		DB:       infra.RedisDB,
 	}
 
 	asynqClient := asynq.NewClient(redisOpt)
@@ -36,7 +37,7 @@ func initWorkers(infra *Infrastructure, repos *Repositories) (*asynq.Client, *as
 
 	// Setup Worker with Tracking Router
 	notifyWorker := workers.NewNotificationWorker(repos.Chat, repos.User, repos.Redis, repos.Device, repos.Group, repos.Notification, infra.FCMClient)
-	cleanupHandler := jobs.NewUserCleanupHandler(infra.DB, infra.Storage)
+	cleanupHandler := jobs.NewUserCleanupHandler(infra.DB, mediaSvc)
 
 	jobRouter := background.NewJobRouter(repos.Job)
 	jobRouter.RegisterHandler(services.TaskTypeNotificationGroup, notifyWorker.HandleNotificationGroupTask)

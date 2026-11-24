@@ -1,0 +1,332 @@
+package services
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/pipigendut/dating-backend/internal/entities"
+	"github.com/pipigendut/dating-backend/internal/repository"
+	wshub "github.com/pipigendut/dating-backend/internal/websocket/hub"
+	"gorm.io/gorm"
+)
+
+// fakeChatRepo holds a single conversation. Methods the chat service does not
+// reach in these tests are left to the embedded nil interface.
+type fakeChatRepo struct {
+	repository.ChatRepository
+	conv        *entities.Conversation
+	matchID     uuid.UUID
+	stored      []entities.Message
+	created     int
+	markedRead  int
+	lastMessage *entities.Message
+}
+
+func (r *fakeChatRepo) GetConversationByID(_ context.Context, id uuid.UUID) (*entities.Conversation, error) {
+	if r.conv == nil || r.conv.ID != id {
+		return nil, gorm.ErrRecordNotFound
+	}
+	return r.conv, nil
+}
+
+func (r *fakeChatRepo) GetConversationByEntityID(_ context.Context, entityID uuid.UUID) (*entities.Conversation, error) {
+	if r.conv == nil || r.matchID != entityID {
+		return nil, gorm.ErrRecordNotFound
+	}
+	return r.conv, nil
+}
+
+func (r *fakeChatRepo) IsParticipant(_ context.Context, conversationID, userID uuid.UUID) (bool, error) {
+	if r.conv == nil || r.conv.ID != conversationID {
+		return false, nil
+	}
+	for _, p := range r.conv.Participants {
+		if p.UserID == userID {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (r *fakeChatRepo) CreateMessage(_ context.Context, m *entities.Message) error {
+	r.created++
+	r.lastMessage = m
+	return nil
+}
+
+func (r *fakeChatRepo) UpdateConversationLastMessage(context.Context, uuid.UUID, uuid.UUID, time.Time) error {
+	return nil
+}
+
+func (r *fakeChatRepo) MarkMessagesAsRead(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) error {
+	r.markedRead++
+	return nil
+}
+
+func (r *fakeChatRepo) GetConversationMessages(context.Context, uuid.UUID, int, int) ([]entities.Message, error) {
+	return r.stored, nil
+}
+
+type fakeRedisRepo struct {
+	repository.RedisRepository
+	typingSet int
+}
+
+func (r *fakeRedisRepo) SetTyping(context.Context, uuid.UUID, uuid.UUID, bool) error {
+	r.typingSet++
+	return nil
+}
+func (r *fakeRedisRepo) IncrementUnreadCount(context.Context, uuid.UUID, uuid.UUID) (int, error) {
+	return 1, nil
+}
+func (r *fakeRedisRepo) ResetUnreadCount(context.Context, uuid.UUID, uuid.UUID) error { return nil }
+func (r *fakeRedisRepo) PublishEvent(context.Context, string, interface{}) error      { return nil }
+
+type fakeNotify struct{ NotificationService }
+
+func (fakeNotify) TriggerChatNotification(context.Context, uuid.UUID, uuid.UUID) error { return nil }
+
+type chatFixture struct {
+	svc      ChatService
+	repo     *fakeChatRepo
+	redis    *fakeRedisRepo
+	convID   uuid.UUID
+	matchID  uuid.UUID
+	member   uuid.UUID
+	outsider uuid.UUID
+	media    mediaFixture
+}
+
+func newChatFixture() chatFixture {
+	f := chatFixture{
+		convID:   uuid.New(),
+		matchID:  uuid.New(),
+		member:   uuid.New(),
+		outsider: uuid.New(),
+	}
+	conv := &entities.Conversation{
+		Participants: []entities.ConversationParticipant{
+			{ConversationID: f.convID, UserID: f.member},
+			{ConversationID: f.convID, UserID: uuid.New()},
+		},
+	}
+	conv.ID = f.convID
+	f.repo = &fakeChatRepo{conv: conv, matchID: f.matchID, stored: []entities.Message{{Content: "hi"}}}
+	f.redis = &fakeRedisRepo{}
+	f.media = newMediaFixture()
+	f.svc = NewChatService(f.repo, nil, nil, f.redis, fakeNotify{}, wshub.NewHub(f.redis), f.media.svc)
+	return f
+}
+
+func TestSendMessage(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("participant can send", func(t *testing.T) {
+		f := newChatFixture()
+		if err := f.svc.SendMessage(ctx, f.member, f.convID, entities.MessageTypeText, "hello", nil, nil); err != nil {
+			t.Fatalf("SendMessage: %v", err)
+		}
+		if f.repo.created != 1 {
+			t.Fatalf("messages created = %d, want 1", f.repo.created)
+		}
+	})
+
+	t.Run("non-participant is rejected and nothing is stored", func(t *testing.T) {
+		f := newChatFixture()
+		err := f.svc.SendMessage(ctx, f.outsider, f.convID, entities.MessageTypeText, "hello", nil, nil)
+		if !errors.Is(err, ErrNotConversationParticipant) {
+			t.Fatalf("err = %v, want ErrNotConversationParticipant", err)
+		}
+		if f.repo.created != 0 {
+			t.Fatalf("messages created = %d, want 0", f.repo.created)
+		}
+	})
+
+	t.Run("unknown conversation returns an error instead of panicking", func(t *testing.T) {
+		f := newChatFixture()
+		err := f.svc.SendMessage(ctx, f.member, uuid.New(), entities.MessageTypeText, "hello", nil, nil)
+		if !errors.Is(err, ErrConversationNotFound) {
+			t.Fatalf("err = %v, want ErrConversationNotFound", err)
+		}
+		if f.repo.created != 0 {
+			t.Fatalf("messages created = %d, want 0", f.repo.created)
+		}
+	})
+}
+
+func TestSendTypingEvent(t *testing.T) {
+	ctx := context.Background()
+	f := newChatFixture()
+
+	if err := f.svc.SendTypingEvent(ctx, f.member, f.convID, true); err != nil {
+		t.Fatalf("participant: %v", err)
+	}
+	if err := f.svc.SendTypingEvent(ctx, f.outsider, f.convID, true); !errors.Is(err, ErrNotConversationParticipant) {
+		t.Fatalf("outsider err = %v, want ErrNotConversationParticipant", err)
+	}
+	if err := f.svc.SendTypingEvent(ctx, f.member, uuid.New(), true); !errors.Is(err, ErrConversationNotFound) {
+		t.Fatalf("unknown conversation err = %v, want ErrConversationNotFound", err)
+	}
+	if f.redis.typingSet != 1 {
+		t.Fatalf("typing state set %d times, want 1", f.redis.typingSet)
+	}
+}
+
+func TestSendReadReceipt(t *testing.T) {
+	ctx := context.Background()
+	f := newChatFixture()
+
+	if err := f.svc.SendReadReceipt(ctx, f.member, f.convID, uuid.New()); err != nil {
+		t.Fatalf("participant: %v", err)
+	}
+	if err := f.svc.SendReadReceipt(ctx, f.outsider, f.convID, uuid.New()); !errors.Is(err, ErrNotConversationParticipant) {
+		t.Fatalf("outsider err = %v, want ErrNotConversationParticipant", err)
+	}
+	if err := f.svc.SendReadReceipt(ctx, f.member, uuid.New(), uuid.New()); !errors.Is(err, ErrConversationNotFound) {
+		t.Fatalf("unknown conversation err = %v, want ErrConversationNotFound", err)
+	}
+	if f.repo.markedRead != 1 {
+		t.Fatalf("marked read %d times, want 1", f.repo.markedRead)
+	}
+}
+
+func TestGetMessages(t *testing.T) {
+	ctx := context.Background()
+	f := newChatFixture()
+
+	msgs, err := f.svc.GetMessages(ctx, f.member, f.convID, 50, 0)
+	if err != nil || len(msgs) != 1 {
+		t.Fatalf("participant: msgs = %d, err = %v; want 1 message", len(msgs), err)
+	}
+
+	msgs, err = f.svc.GetMessages(ctx, f.outsider, f.convID, 50, 0)
+	if !errors.Is(err, ErrNotConversationParticipant) || len(msgs) != 0 {
+		t.Fatalf("outsider: msgs = %d, err = %v; want no messages and ErrNotConversationParticipant", len(msgs), err)
+	}
+}
+
+func TestGetConversationByMatchID(t *testing.T) {
+	ctx := context.Background()
+	f := newChatFixture()
+
+	if conv, err := f.svc.GetConversationByMatchID(ctx, f.member, f.matchID); err != nil || conv == nil {
+		t.Fatalf("participant: conv = %v, err = %v", conv, err)
+	}
+	if conv, err := f.svc.GetConversationByMatchID(ctx, f.outsider, f.matchID); !errors.Is(err, ErrNotConversationParticipant) || conv != nil {
+		t.Fatalf("outsider: conv = %v, err = %v; want ErrNotConversationParticipant", conv, err)
+	}
+	if _, err := f.svc.GetConversationByMatchID(ctx, f.member, uuid.New()); !errors.Is(err, ErrConversationNotFound) {
+		t.Fatalf("unknown match err = %v, want ErrConversationNotFound", err)
+	}
+}
+
+func TestSendMessageValidatesShape(t *testing.T) {
+	ctx := context.Background()
+	someMedia := uuid.New()
+
+	cases := []struct {
+		name    string
+		msgType entities.MessageType
+		content string
+		mediaID *uuid.UUID
+	}{
+		{"empty text", entities.MessageTypeText, "   ", nil},
+		{"text with media", entities.MessageTypeText, "hi", &someMedia},
+		{"image without media", entities.MessageTypeImage, "", nil},
+		{"video without media", entities.MessageTypeVideo, "", nil},
+		{"gif without a URL", entities.MessageTypeGif, "funny", nil},
+		{"unknown type", entities.MessageType("sticker"), "x", nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newChatFixture()
+			err := f.svc.SendMessage(ctx, f.member, f.convID, tc.msgType, tc.content, nil, tc.mediaID)
+			if !errors.Is(err, ErrInvalidMessage) {
+				t.Fatalf("err = %v, want ErrInvalidMessage", err)
+			}
+			if f.repo.created != 0 {
+				t.Fatal("an invalid message was stored")
+			}
+		})
+	}
+
+	t.Run("gif with its provider URL is accepted", func(t *testing.T) {
+		f := newChatFixture()
+		if err := f.svc.SendMessage(ctx, f.member, f.convID, entities.MessageTypeGif, "https://static.klipy.com/a.gif", nil, nil); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+func TestSendMessageWithAttachment(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("image message stores and claims the sender's media", func(t *testing.T) {
+		f := newChatFixture()
+		media := f.media.upload(t, &f.member, entities.MediaPurposeChatAttachment, "image/jpeg", jpegBytes)
+
+		if err := f.svc.SendMessage(ctx, f.member, f.convID, entities.MessageTypeImage, "", nil, &media.ID); err != nil {
+			t.Fatal(err)
+		}
+		if f.repo.lastMessage == nil || f.repo.lastMessage.MediaID == nil || *f.repo.lastMessage.MediaID != media.ID {
+			t.Fatalf("stored message = %+v, want it to reference media %s", f.repo.lastMessage, media.ID)
+		}
+		if f.media.repo.rows[media.ID].AttachedAt == nil {
+			t.Fatal("the media was not marked as in use")
+		}
+	})
+
+	t.Run("video message", func(t *testing.T) {
+		f := newChatFixture()
+		media := f.media.upload(t, &f.member, entities.MediaPurposeChatAttachment, "video/mp4", mp4Bytes)
+		if err := f.svc.SendMessage(ctx, f.member, f.convID, entities.MessageTypeVideo, "look", nil, &media.ID); err != nil {
+			t.Fatal(err)
+		}
+	})
+
+	t.Run("a video cannot be sent as an image, nor an image as a video", func(t *testing.T) {
+		f := newChatFixture()
+		video := f.media.upload(t, &f.member, entities.MediaPurposeChatAttachment, "video/mp4", mp4Bytes)
+		image := f.media.upload(t, &f.member, entities.MediaPurposeChatAttachment, "image/jpeg", jpegBytes)
+		if err := f.svc.SendMessage(ctx, f.member, f.convID, entities.MessageTypeImage, "", nil, &video.ID); !errors.Is(err, ErrInvalidMessage) {
+			t.Fatalf("video as image err = %v, want ErrInvalidMessage", err)
+		}
+		if err := f.svc.SendMessage(ctx, f.member, f.convID, entities.MessageTypeVideo, "", nil, &image.ID); !errors.Is(err, ErrInvalidMessage) {
+			t.Fatalf("image as video err = %v, want ErrInvalidMessage", err)
+		}
+		if f.repo.created != 0 {
+			t.Fatal("a mismatched attachment was stored")
+		}
+	})
+
+	t.Run("someone else's upload cannot be sent", func(t *testing.T) {
+		f := newChatFixture()
+		other := uuid.New()
+		media := f.media.upload(t, &other, entities.MediaPurposeChatAttachment, "image/jpeg", jpegBytes)
+		if err := f.svc.SendMessage(ctx, f.member, f.convID, entities.MessageTypeImage, "", nil, &media.ID); !errors.Is(err, ErrMediaForbidden) {
+			t.Fatalf("err = %v, want ErrMediaForbidden", err)
+		}
+	})
+
+	t.Run("a profile photo upload cannot be sent as a chat attachment", func(t *testing.T) {
+		f := newChatFixture()
+		media := f.media.upload(t, &f.member, entities.MediaPurposeProfilePhoto, "image/jpeg", jpegBytes)
+		if err := f.svc.SendMessage(ctx, f.member, f.convID, entities.MessageTypeImage, "", nil, &media.ID); !errors.Is(err, ErrInvalidMedia) {
+			t.Fatalf("err = %v, want ErrInvalidMedia", err)
+		}
+	})
+
+	t.Run("a non-participant's attachment is not claimed", func(t *testing.T) {
+		f := newChatFixture()
+		media := f.media.upload(t, &f.outsider, entities.MediaPurposeChatAttachment, "image/jpeg", jpegBytes)
+		if err := f.svc.SendMessage(ctx, f.outsider, f.convID, entities.MessageTypeImage, "", nil, &media.ID); !errors.Is(err, ErrNotConversationParticipant) {
+			t.Fatalf("err = %v, want ErrNotConversationParticipant", err)
+		}
+		if f.media.repo.rows[media.ID].AttachedAt != nil {
+			t.Fatal("media was claimed for a message that was refused")
+		}
+	})
+}

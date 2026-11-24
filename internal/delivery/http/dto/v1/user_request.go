@@ -1,10 +1,5 @@
 package dtov1
 
-type UploadURLResponse struct {
-	UploadURL string `json:"upload_url"`
-	FileKey   string `json:"file_key"`
-}
-
 type UpdateProfileRequest struct {
 	FullName         *string         `json:"full_name"`
 	DateOfBirth      *string         `json:"date_of_birth"` // YYYY-MM-DD

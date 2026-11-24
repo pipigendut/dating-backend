@@ -21,7 +21,7 @@ func NewProvider() (FaceVerificationProvider, error) {
 	case "onnx":
 		modelPath := os.Getenv("ONNX_MODEL_PATH")
 		if modelPath == "" {
-			modelPath = "./models/arcface_resnet50.onnx"
+			modelPath = "./lib/face-verification/models/arcface_resnet50.onnx"
 		}
 		libPath := os.Getenv("ONNXRUNTIME_SHARED_LIBRARY_PATH")
 		return NewONNXProvider(modelPath, libPath)

@@ -26,11 +26,10 @@ type Conversation struct {
 	Messages     []Message                 `gorm:"foreignKey:ConversationID" json:"messages,omitempty"`
 }
 
-
 type ConversationParticipant struct {
 	BaseModel
-	ConversationID    uuid.UUID `gorm:"type:uuid;uniqueIndex:idx_conv_user;index;not null"`
-	UserID            uuid.UUID `gorm:"type:uuid;uniqueIndex:idx_conv_user;index;not null"`
+	ConversationID    uuid.UUID  `gorm:"type:uuid;uniqueIndex:idx_conv_user;index;not null"`
+	UserID            uuid.UUID  `gorm:"type:uuid;uniqueIndex:idx_conv_user;index;not null"`
 	LastReadMessageID *uuid.UUID `gorm:"type:uuid;index"` // Optimization for read receipts
 
 	// Associations
@@ -44,6 +43,7 @@ const (
 	MessageTypeText  MessageType = "text"
 	MessageTypeImage MessageType = "image"
 	MessageTypeGif   MessageType = "gif"
+	MessageTypeVideo MessageType = "video"
 )
 
 type MessageStatus string
@@ -56,17 +56,21 @@ const (
 
 type Message struct {
 	SoftDeleteModel
-	ConversationID uuid.UUID      `gorm:"type:uuid;index:idx_conv_created;index;not null"`
-	SenderID       uuid.UUID      `gorm:"type:uuid;index;not null"`
-	Type           MessageType    `gorm:"type:varchar(20);not null"`
-	Status         MessageStatus  `gorm:"type:varchar(20);default:'sent';index"`
-	Content        string         `gorm:"type:text"` // For text messages or URLs
-	ReplyToID      *uuid.UUID     `gorm:"type:uuid;index"`
+	ConversationID uuid.UUID     `gorm:"type:uuid;index:idx_conv_created;index;not null"`
+	SenderID       uuid.UUID     `gorm:"type:uuid;index;not null"`
+	Type           MessageType   `gorm:"type:varchar(20);not null"`
+	Status         MessageStatus `gorm:"type:varchar(20);default:'sent';index"`
+	Content        string        `gorm:"type:text"` // For text messages or URLs
+	ReplyToID      *uuid.UUID    `gorm:"type:uuid;index"`
 
 	Metadata MessageMetadata `gorm:"serializer:json;type:jsonb"`
 
+	// MediaID is the uploaded attachment of an image or video message.
+	MediaID *uuid.UUID `gorm:"type:uuid;index"`
+
 	// Associations
-	Sender *User `gorm:"foreignKey:SenderID"`
+	Sender *User  `gorm:"foreignKey:SenderID"`
+	Media  *Media `gorm:"foreignKey:MediaID"`
 }
 
 type MessageMetadata struct {

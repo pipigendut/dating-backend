@@ -1,8 +1,8 @@
 package v2
 
 import (
+	"errors"
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -14,9 +14,10 @@ import (
 	"github.com/pipigendut/dating-backend/internal/services"
 )
 
-var _ = dtov2.UserResponse{}; var _ = dtov2.V2BaseMasterItemResponse{}
+var _ = dtov2.UserResponse{}
+var _ = dtov2.V2BaseMasterItemResponse{}
 
-func NewUserHandler(userService *services.UserService, storageService *services.StorageService, verifyService *services.VerificationService, entitySvc services.EntityService) *UserHandler {
+func NewUserHandler(userService *services.UserService, storageService *services.MediaService, verifyService *services.VerificationService, entitySvc services.EntityService) *UserHandler {
 	return &UserHandler{
 		userService:    userService,
 		storageService: storageService,
@@ -27,7 +28,7 @@ func NewUserHandler(userService *services.UserService, storageService *services.
 
 type UserHandler struct {
 	userService    *services.UserService
-	storageService *services.StorageService
+	storageService *services.MediaService
 	verifyService  *services.VerificationService
 	entityService  services.EntityService
 }
@@ -82,7 +83,7 @@ func (h *UserHandler) UpdateProfile(c *gin.Context) {
 	if req.Photos != nil {
 		mapped := make([]services.PhotoDTO, len(*req.Photos))
 		for i, p := range *req.Photos {
-			mapped[i] = services.PhotoDTO{ID: p.ID, URL: p.URL, IsMain: p.IsMain, Destroy: p.Destroy}
+			mapped[i] = services.PhotoDTO{ID: p.ID, MediaID: p.MediaID, IsMain: p.IsMain, Destroy: p.Destroy}
 		}
 		photosDTO = &mapped
 	}
@@ -145,54 +146,6 @@ func (h *UserHandler) DeleteAccount(c *gin.Context) {
 	base.OK(c, nil)
 }
 
-// GetUploadURL godoc
-// @Summary      Get private upload URL
-// @Description  Generates a temporary S3 upload URL for private user media.
-// @Tags         users
-// @Security     BearerAuth
-// @Success      200  {object}  base.BaseResponse{data=dtov2.UploadURLResponse} "Upload URL details"
-// @Router       /users/upload-url [get]
-func (h *UserHandler) GetUploadURL(c *gin.Context) {
-	userID := c.MustGet("userID").(uuid.UUID)
-
-	url, key, err := h.storageService.GetUploadURL(c.Request.Context(), userID)
-	if err != nil {
-		base.Error(c, http.StatusInternalServerError, "Failed to generate upload URL", err.Error())
-		return
-	}
-
-	base.OK(c, dtov2.UploadURLResponse{
-		UploadURL: url,
-		FileKey:   key,
-	})
-}
-
-// GetUploadURLPublic godoc
-// @Summary      Get public upload URL
-// @Description  Generates a temporary S3 upload URL for publicly accessible assets (e.g., registration photos).
-// @Tags         users
-// @Param        client_id query string true "Client Identifier"
-// @Success      200  {object}  base.BaseResponse{data=dtov2.UploadURLResponse} "Upload URL details"
-// @Router       /users/upload-url/public [get]
-func (h *UserHandler) GetUploadURLPublic(c *gin.Context) {
-	clientID := c.Query("client_id")
-	if clientID == "" {
-		base.Error(c, http.StatusBadRequest, "client_id is required", nil)
-		return
-	}
-
-	url, key, err := h.storageService.GetUploadURLPublic(c.Request.Context(), clientID)
-	if err != nil {
-		base.Error(c, http.StatusInternalServerError, "Failed to generate public upload URL", err.Error())
-		return
-	}
-
-	base.OK(c, dtov2.UploadURLResponse{
-		UploadURL: url,
-		FileKey:   key,
-	})
-}
-
 // VerifyFace godoc
 // @Summary      Verify user face
 // @Description  Performs facial verification by comparing an uploaded snapshot against the user's profile photo.
@@ -217,11 +170,11 @@ func (h *UserHandler) VerifyFace(c *gin.Context) {
 		base.Error(c, http.StatusInternalServerError, "Failed to open photo", err.Error())
 		return
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 
 	result, err := h.verifyService.VerifyFace(c.Request.Context(), userID, f)
 	if err != nil {
-		if strings.Contains(err.Error(), "daily face verification limit exceeded") {
+		if errors.Is(err, services.ErrFaceVerificationLimitExceeded) {
 			base.Error(c, http.StatusTooManyRequests, "Daily Limit Exceeded", err.Error())
 			return
 		}
@@ -238,14 +191,4 @@ func (h *UserHandler) VerifyFace(c *gin.Context) {
 	}
 
 	base.OK(c, dtoResult)
-}
-
-func (h *UserHandler) parseUUIDs(strs []string) []uuid.UUID {
-	var uuids []uuid.UUID
-	for _, s := range strs {
-		if u, err := uuid.Parse(s); err == nil {
-			uuids = append(uuids, u)
-		}
-	}
-	return uuids
 }

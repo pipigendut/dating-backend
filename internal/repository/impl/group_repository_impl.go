@@ -44,7 +44,7 @@ func (r *groupRepository) GetGroupByUserID(ctx context.Context, userID uuid.UUID
 		Select("groups.*").
 		Joins("JOIN group_members gm ON gm.group_id = groups.id").
 		Where("gm.user_id = ?", userID)
-	
+
 	query = ApplyFullUserPreload(query, "Members.User")
 	err := query.First(&group).Error
 	if err != nil {
@@ -71,7 +71,7 @@ func (r *groupRepository) IsMember(ctx context.Context, groupID, userID uuid.UUI
 
 func (r *groupRepository) GetMembers(ctx context.Context, groupID uuid.UUID) ([]entities.GroupMember, error) {
 	var members []entities.GroupMember
-	err := r.db.WithContext(ctx).Preload("User.Photos").Where("group_id = ?", groupID).Find(&members).Error
+	err := r.db.WithContext(ctx).Preload("User.Photos").Preload("User.Photos.Media").Where("group_id = ?", groupID).Find(&members).Error
 	return members, err
 }
 
@@ -101,7 +101,7 @@ func (r *groupRepository) MarkInviteUsed(ctx context.Context, token string) erro
 func (r *groupRepository) RemoveUserFromGroupConversations(ctx context.Context, groupEntityID uuid.UUID, userID uuid.UUID) error {
 	// Find all conversations tied to this groupEntityID (for when the group entity itself was given a direct conv id)
 	subQuery1 := r.db.Model(&entities.Conversation{}).Select("id").Where("entity_id = ?", groupEntityID)
-	
+
 	// Also delete from any conversation where this group matched someone else
 	subQuery2 := r.db.Model(&entities.Conversation{}).
 		Joins("JOIN matches m ON m.id = conversations.entity_id").

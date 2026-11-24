@@ -20,12 +20,12 @@ func NewManager(redisRepo repository.RedisRepository, rdb *redis.Client) *Manage
 	m := &Manager{
 		chatHub: NewHub(redisRepo),
 	}
-	
+
 	// Pre-start the chat hub
 	ctx := context.Background()
 	go m.chatHub.Run(ctx)
 	go m.chatHub.ListenToRedisPubSub(ctx, rdb)
-	
+
 	return m
 }
 

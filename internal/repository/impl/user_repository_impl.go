@@ -2,6 +2,7 @@ package impl
 
 import (
 	"context"
+
 	"github.com/google/uuid"
 	"github.com/pipigendut/dating-backend/internal/entities"
 	"github.com/pipigendut/dating-backend/internal/repository"
@@ -15,7 +16,6 @@ type userRepo struct {
 func NewUserRepo(db *gorm.DB) repository.UserRepository {
 	return &userRepo{db: db}
 }
-
 
 func (r *userRepo) Create(user *entities.User) error {
 	// Map entity to model here if needed, or use tags if standard enough
@@ -106,7 +106,7 @@ func (r *userRepo) Update(user *entities.User) error {
 			for i := range user.Photos {
 				user.Photos[i].UserID = user.ID
 				// Save performs UPSERT: Updates if ID exists, Creates otherwise
-				if err := tx.Omit("CreatedAt").Save(&user.Photos[i]).Error; err != nil {
+				if err := tx.Omit("CreatedAt", "Media").Save(&user.Photos[i]).Error; err != nil {
 					return err
 				}
 			}
@@ -173,7 +173,7 @@ func (r *userRepo) CreateWithRelations(user *entities.User) error {
 		if len(user.Photos) > 0 {
 			for i := range user.Photos {
 				user.Photos[i].UserID = user.ID
-				if err := tx.Create(&user.Photos[i]).Error; err != nil {
+				if err := tx.Omit("Media").Create(&user.Photos[i]).Error; err != nil {
 					return err
 				}
 			}
@@ -192,7 +192,6 @@ func (r *userRepo) CreateWithRelations(user *entities.User) error {
 	})
 }
 
-
 func (r *userRepo) UpdatePremiumStatus(id uuid.UUID, isPremium bool) error {
 	return r.db.Model(&entities.User{}).Where("id = ?", id).Update("is_premium", isPremium).Error
 }
@@ -206,4 +205,3 @@ func (r *userRepo) Delete(id uuid.UUID) error {
 func (r *userRepo) DeletePhoto(photoID uuid.UUID) error {
 	return r.db.Delete(&entities.Photo{}, "id = ?", photoID).Error
 }
-

@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"os"
 	"strconv"
@@ -27,28 +28,81 @@ func getRefreshTokenExpiry() time.Duration {
 }
 
 type AuthService struct {
-	repo           repository.UserRepository
-	sessionRepo    repository.SessionRepository
-	entityRepo     repository.EntityRepository
-	storageService   *StorageService
+	repo             repository.UserRepository
+	sessionRepo      repository.SessionRepository
+	entityRepo       repository.EntityRepository
+	mediaService     *MediaService
 	promotionService PromotionService
 }
 
-func NewAuthService(repo repository.UserRepository, sessionRepo repository.SessionRepository, entityRepo repository.EntityRepository, storageService *StorageService, promotionService PromotionService) *AuthService {
+func NewAuthService(repo repository.UserRepository, sessionRepo repository.SessionRepository, entityRepo repository.EntityRepository, mediaService *MediaService, promotionService PromotionService) *AuthService {
 	return &AuthService{
 		repo:             repo,
 		sessionRepo:      sessionRepo,
 		entityRepo:       entityRepo,
-		storageService:   storageService,
+		mediaService:     mediaService,
 		promotionService: promotionService,
 	}
 }
 
+// PhotoDTO is one entry of a user's photo list. ID references an existing
+// photo; MediaID references media from the upload flow for a new one.
 type PhotoDTO struct {
 	ID      *string `json:"id,omitempty"`
-	URL     string  `json:"url"`
+	MediaID *string `json:"media_id,omitempty"`
 	IsMain  bool    `json:"is_main"`
 	Destroy *bool   `json:"destroy,omitempty"`
+}
+
+// registrationPhotos builds the photo rows of a user being registered. Each
+// requested photo must reference ready profile-photo media; when none is given,
+// externalURL (a social account picture) becomes the main photo. The media is
+// claimed by claimPhotos once the user row exists.
+func (u *AuthService) registrationPhotos(ctx context.Context, userID uuid.UUID, photos *[]PhotoDTO, externalURL string) ([]entities.Photo, error) {
+	var result []entities.Photo
+
+	if photos != nil && len(*photos) > 0 {
+		for i, p := range *photos {
+			if p.MediaID == nil || *p.MediaID == "" {
+				return nil, errors.New("media_id is required for every photo")
+			}
+			mediaID, err := uuid.Parse(*p.MediaID)
+			if err != nil {
+				return nil, errors.New("invalid media_id")
+			}
+			media, err := u.mediaService.Validate(ctx, mediaID, userID, entities.MediaPurposeProfilePhoto)
+			if err != nil {
+				return nil, fmt.Errorf("photo rejected: %w", err)
+			}
+			result = append(result, entities.Photo{
+				UserID:    userID,
+				MediaID:   media.ID,
+				IsMain:    p.IsMain,
+				SortOrder: i,
+			})
+		}
+		return result, nil
+	}
+
+	if externalURL != "" {
+		media, err := u.mediaService.CreateExternal(ctx, nil, entities.MediaPurposeProfilePhoto, externalURL)
+		if err != nil {
+			// A bad picture URL must not block the login itself.
+			log.Printf("[AuthService] Skipping external profile picture: %v", err)
+			return nil, nil
+		}
+		result = append(result, entities.Photo{UserID: userID, MediaID: media.ID, IsMain: true})
+	}
+	return result, nil
+}
+
+// claimPhotos marks the media behind a new user's photos as owned and in use.
+func (u *AuthService) claimPhotos(ctx context.Context, userID uuid.UUID, photos []entities.Photo) {
+	for _, photo := range photos {
+		if _, err := u.mediaService.Attach(ctx, photo.MediaID, userID, entities.MediaPurposeProfilePhoto); err != nil {
+			log.Printf("[AuthService] Failed to claim media %s for user %s: %v", photo.MediaID, userID, err)
+		}
+	}
 }
 
 type DeviceDTO struct {
@@ -178,8 +232,6 @@ func (u *AuthService) generateTokensAndDevice(userID uuid.UUID, dto DeviceDTO) (
 	return accessToken, refreshTokenStr, nil
 }
 
-
-
 func (u *AuthService) LoginWithGoogle(dto GoogleLoginDTO) (string, string, *entities.User, error) {
 	// 1. Check if this Google account is already linked
 	user, err := u.repo.GetByProvider("google", dto.GoogleID)
@@ -263,23 +315,9 @@ func (u *AuthService) LoginWithGoogle(dto GoogleLoginDTO) (string, string, *enti
 	newUser.Interests = toMasterInterests(parseStringArrayToUUIDs(dto.Interests))
 	newUser.Languages = toMasterLanguages(parseStringArrayToUUIDs(dto.Languages))
 
-	if dto.Photos != nil && len(*dto.Photos) > 0 {
-		for i, p := range *dto.Photos {
-			newUser.Photos = append(newUser.Photos, entities.Photo{
-				UserID:    userID,
-				URL:       p.URL,
-				IsMain:    p.IsMain,
-				SortOrder: i,
-			})
-		}
-	} else if dto.ProfilePicture != "" {
-		newUser.Photos = []entities.Photo{
-			{
-				UserID:    userID,
-				URL:       dto.ProfilePicture,
-				IsMain:    true,
-			},
-		}
+	newUser.Photos, err = u.registrationPhotos(context.Background(), userID, dto.Photos, dto.ProfilePicture)
+	if err != nil {
+		return "", "", nil, err
 	}
 
 	newUser.AuthProviders = []entities.AuthProvider{
@@ -304,6 +342,7 @@ func (u *AuthService) LoginWithGoogle(dto GoogleLoginDTO) (string, string, *enti
 	if err != nil {
 		return "", "", nil, err
 	}
+	u.claimPhotos(context.Background(), userID, newUser.Photos)
 
 	// 4. Fetch full user to ensure all relations (master data) are preloaded for response
 	fullUser, err := u.repo.GetWithRelations(newUser.ID)
@@ -355,20 +394,6 @@ func getInt(i *int) int {
 		return 0
 	}
 	return *i
-}
-
-func joinStrings(s *[]string) string {
-	if s == nil || len(*s) == 0 {
-		return ""
-	}
-	res := ""
-	for i, v := range *s {
-		if i > 0 {
-			res += ","
-		}
-		res += v
-	}
-	return res
 }
 
 func parseUUIDPtr(s *string) *uuid.UUID {
@@ -522,15 +547,9 @@ func (u *AuthService) RegisterEmail(dto RegisterEmailDTO) (string, string, *enti
 	user.Interests = toMasterInterests(parseStringArrayToUUIDs(dto.Interests))
 	user.Languages = toMasterLanguages(parseStringArrayToUUIDs(dto.Languages))
 
-	if dto.Photos != nil && len(*dto.Photos) > 0 {
-		for i, p := range *dto.Photos {
-			user.Photos = append(user.Photos, entities.Photo{
-				UserID:    userID,
-				URL:       p.URL,
-				IsMain:    p.IsMain,
-				SortOrder: i,
-			})
-		}
+	user.Photos, err = u.registrationPhotos(context.Background(), userID, dto.Photos, "")
+	if err != nil {
+		return "", "", nil, err
 	}
 
 	if existingUser != nil && existingUser.DeletedAt != nil && existingUser.DeletedAt.Valid {
@@ -543,6 +562,7 @@ func (u *AuthService) RegisterEmail(dto RegisterEmailDTO) (string, string, *enti
 	if err != nil {
 		return "", "", nil, err
 	}
+	u.claimPhotos(context.Background(), userID, user.Photos)
 
 	// Fetch full user to ensure all relations (master data) are preloaded for response
 	fullUser, err := u.repo.GetWithRelations(user.ID)

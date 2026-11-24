@@ -15,10 +15,10 @@ import (
 
 type AuthHandler struct {
 	svc            *services.AuthService
-	storageService *services.StorageService
+	storageService *services.MediaService
 }
 
-func NewAuthHandler(svc *services.AuthService, storageService *services.StorageService) *AuthHandler {
+func NewAuthHandler(svc *services.AuthService, storageService *services.MediaService) *AuthHandler {
 	return &AuthHandler{svc: svc, storageService: storageService}
 }
 
@@ -69,7 +69,7 @@ func (h *AuthHandler) Register(c *gin.Context) {
 	if req.Photos != nil {
 		mapped := make([]services.PhotoDTO, len(*req.Photos))
 		for i, p := range *req.Photos {
-			mapped[i] = services.PhotoDTO{URL: p.URL, IsMain: p.IsMain}
+			mapped[i] = services.PhotoDTO{MediaID: p.MediaID, IsMain: p.IsMain}
 		}
 		photosDTO = &mapped
 	}
@@ -173,7 +173,7 @@ func (h *AuthHandler) GoogleLogin(c *gin.Context) {
 	if req.Photos != nil {
 		mapped := make([]services.PhotoDTO, len(*req.Photos))
 		for i, p := range *req.Photos {
-			mapped[i] = services.PhotoDTO{URL: p.URL, IsMain: p.IsMain}
+			mapped[i] = services.PhotoDTO{MediaID: p.MediaID, IsMain: p.IsMain}
 		}
 		photosDTO = &mapped
 	}

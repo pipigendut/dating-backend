@@ -33,6 +33,9 @@ DROP TABLE IF EXISTS messages;
 DROP TABLE IF EXISTS conversation_participants;
 DROP TABLE IF EXISTS conversations;
 
+-- Drop Media (after photos and messages, which reference it)
+DROP TABLE IF EXISTS media;
+
 -- Drop Interaction Tables
 DROP TABLE IF EXISTS entity_unmatches;
 DROP TABLE IF EXISTS entity_impressions;

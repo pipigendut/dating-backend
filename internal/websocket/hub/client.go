@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"net/url"
+	"os"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -15,7 +18,7 @@ import (
 
 // ChatServiceInterface defines the methods the WS client needs from the chat service
 type ChatServiceInterface interface {
-	SendMessage(ctx context.Context, senderID, conversationID uuid.UUID, messageType entities.MessageType, content string, metadata *entities.MessageMetadata) error
+	SendMessage(ctx context.Context, senderID, conversationID uuid.UUID, messageType entities.MessageType, content string, metadata *entities.MessageMetadata, mediaID *uuid.UUID) error
 	SendTypingEvent(ctx context.Context, userID, conversationID uuid.UUID, isTyping bool) error
 	SendReadReceipt(ctx context.Context, userID, conversationID, messageID uuid.UUID) error
 }
@@ -30,9 +33,38 @@ const (
 var upgrader = websocket.Upgrader{
 	ReadBufferSize:  1024,
 	WriteBufferSize: 1024,
-	CheckOrigin: func(r *http.Request) bool {
-		return true // Allow all origins (configure for production)
-	},
+	CheckOrigin:     checkOrigin,
+}
+
+// checkOrigin decides whether a WebSocket handshake may proceed based on its
+// Origin header. Requests without an Origin, or whose Origin is the server's
+// own host (what native mobile clients send), are always allowed. Other
+// origins must be listed in WS_ALLOWED_ORIGINS (comma-separated, "*" allows
+// any). Outside production an unset WS_ALLOWED_ORIGINS allows any origin.
+func checkOrigin(r *http.Request) bool {
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return true
+	}
+	u, err := url.Parse(origin)
+	if err != nil {
+		return false
+	}
+	if strings.EqualFold(u.Host, r.Host) {
+		return true
+	}
+
+	allowed := strings.TrimSpace(os.Getenv("WS_ALLOWED_ORIGINS"))
+	if allowed == "" {
+		return os.Getenv("APP_ENV") != "production"
+	}
+	for _, a := range strings.Split(allowed, ",") {
+		a = strings.TrimSpace(a)
+		if a == "*" || strings.EqualFold(a, origin) {
+			return true
+		}
+	}
+	return false
 }
 
 // Upgrade upgrades an HTTP connection to a WebSocket connection.
@@ -67,13 +99,18 @@ type Client struct {
 // readPump pumps messages from the WebSocket connection to the hub
 func (c *Client) readPump() {
 	defer func() {
+		// A panic while handling one client's message must not take the
+		// whole server down.
+		if r := recover(); r != nil {
+			log.Printf("[WebSocket] recovered from panic for userID %s: %v", c.userID, r)
+		}
 		c.hub.unregister <- c
-		c.conn.Close()
+		_ = c.conn.Close()
 	}()
 	c.conn.SetReadLimit(maxMessageSize)
-	c.conn.SetReadDeadline(time.Now().Add(pongWait))
+	_ = c.conn.SetReadDeadline(time.Now().Add(pongWait))
 	c.conn.SetPongHandler(func(string) error {
-		c.conn.SetReadDeadline(time.Now().Add(pongWait))
+		_ = c.conn.SetReadDeadline(time.Now().Add(pongWait))
 		return nil
 	})
 
@@ -91,24 +128,34 @@ func (c *Client) readPump() {
 			continue
 		}
 
+		// Connections without a chat service (notifications, presence) only
+		// receive, and every chat event must name its conversation.
+		if c.chatService == nil || event.ConversationID == nil {
+			continue
+		}
+
 		ctx := context.Background()
+		var handleErr error
 		switch event.Type {
 		case message.EventSendMessage:
 			var payload message.SendMessagePayload
 			payloadBytes, _ := json.Marshal(event.Payload)
 			if err := json.Unmarshal(payloadBytes, &payload); err == nil {
-				c.chatService.SendMessage(ctx, c.userID, *event.ConversationID, entities.MessageType(payload.MessageType), payload.Content, nil)
+				handleErr = c.chatService.SendMessage(ctx, c.userID, *event.ConversationID, entities.MessageType(payload.MessageType), payload.Content, nil, payload.MediaID)
 			}
 		case message.EventTypingStart:
-			c.chatService.SendTypingEvent(ctx, c.userID, *event.ConversationID, true)
+			handleErr = c.chatService.SendTypingEvent(ctx, c.userID, *event.ConversationID, true)
 		case message.EventTypingStop:
-			c.chatService.SendTypingEvent(ctx, c.userID, *event.ConversationID, false)
+			handleErr = c.chatService.SendTypingEvent(ctx, c.userID, *event.ConversationID, false)
 		case message.EventMessageRead:
 			var payload message.ReadPayload
 			payloadBytes, _ := json.Marshal(event.Payload)
 			if err := json.Unmarshal(payloadBytes, &payload); err == nil {
-				c.chatService.SendReadReceipt(ctx, c.userID, *event.ConversationID, payload.MessageID)
+				handleErr = c.chatService.SendReadReceipt(ctx, c.userID, *event.ConversationID, payload.MessageID)
 			}
+		}
+		if handleErr != nil {
+			log.Printf("[WebSocket] failed to handle %s event for userID %s: %v", event.Type, c.userID, handleErr)
 		}
 	}
 }
@@ -118,27 +165,29 @@ func (c *Client) writePump() {
 	ticker := time.NewTicker(pingPeriod)
 	defer func() {
 		ticker.Stop()
-		c.conn.Close()
+		_ = c.conn.Close()
 	}()
 
 	for {
 		select {
 		case msg, ok := <-c.send:
-			c.conn.SetWriteDeadline(time.Now().Add(writeWait))
+			_ = c.conn.SetWriteDeadline(time.Now().Add(writeWait))
 			if !ok {
-				c.conn.WriteMessage(websocket.CloseMessage, []byte{})
+				_ = c.conn.WriteMessage(websocket.CloseMessage, []byte{})
 				return
 			}
 			w, err := c.conn.NextWriter(websocket.TextMessage)
 			if err != nil {
 				return
 			}
-			w.Write(msg)
+			if _, err := w.Write(msg); err != nil {
+				return
+			}
 			if err := w.Close(); err != nil {
 				return
 			}
 		case <-ticker.C:
-			c.conn.SetWriteDeadline(time.Now().Add(writeWait))
+			_ = c.conn.SetWriteDeadline(time.Now().Add(writeWait))
 			if err := c.conn.WriteMessage(websocket.PingMessage, nil); err != nil {
 				return
 			}

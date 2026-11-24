@@ -1,8 +1,9 @@
 package v1
 
 import (
-dtov1 "github.com/pipigendut/dating-backend/internal/delivery/http/dto/v1"
 	"net/http"
+
+	dtov1 "github.com/pipigendut/dating-backend/internal/delivery/http/dto/v1"
 
 	"github.com/gin-gonic/gin"
 	base "github.com/pipigendut/dating-backend/internal/delivery/http/dto"

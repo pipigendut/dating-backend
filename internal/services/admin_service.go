@@ -44,7 +44,7 @@ func (s *adminService) SubscribeUser(ctx context.Context, userID uuid.UUID, plan
 	if err := s.userRepo.UpdatePremiumStatus(userID, true); err != nil {
 		return nil, err
 	}
-	
+
 	return s.GetFullUser(ctx, userID)
 }
 
