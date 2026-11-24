@@ -2,6 +2,7 @@ package impl
 
 import (
 	"context"
+	"database/sql"
 	"time"
 
 	"github.com/google/uuid"
@@ -44,6 +45,31 @@ func (r *chatRepository) BlockStatus(ctx context.Context, userID uuid.UUID, conv
 		out[row.ID] = entities.ConversationBlock{Blocked: row.Blocked, ByMe: row.Blocked && row.ByMe}
 	}
 	return out, nil
+}
+
+func (r *chatRepository) ConversationsAffectedByBlock(ctx context.Context, userID, entityID uuid.UUID) ([]uuid.UUID, error) {
+	var ids []uuid.UUID
+	err := r.db.WithContext(ctx).Raw(`
+		WITH mine AS (
+			SELECT u.entity_id AS id FROM users u WHERE u.id = @user
+			UNION
+			SELECT g.entity_id FROM groups g JOIN group_members gm ON gm.group_id = g.id WHERE gm.user_id = @user
+		), theirs AS (
+			SELECT CAST(@entity AS uuid) AS id
+			UNION
+			SELECT g.entity_id FROM groups g
+			JOIN group_members gm ON gm.group_id = g.id
+			JOIN users u ON u.id = gm.user_id
+			WHERE u.entity_id = @entity
+		)
+		SELECT c.id
+		FROM conversations c
+		JOIN matches m ON m.id = c.entity_id
+		WHERE c.deleted_at IS NULL
+		  AND ((m.entity1_id IN (SELECT id FROM mine) AND m.entity2_id IN (SELECT id FROM theirs))
+		    OR (m.entity2_id IN (SELECT id FROM mine) AND m.entity1_id IN (SELECT id FROM theirs)))`,
+		sql.Named("user", userID), sql.Named("entity", entityID)).Scan(&ids).Error
+	return ids, err
 }
 
 func (r *chatRepository) CreateConversation(ctx context.Context, conversation *entities.Conversation) error {

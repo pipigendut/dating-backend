@@ -87,6 +87,40 @@ func (h *Handler) GetUser(c *gin.Context) {
 	base.OK(c, h.toUserDetail(user))
 }
 
+// GetUserBlocks godoc
+// @Summary  Who a user blocked, and who blocked them
+// @Tags     admin-users
+// @Security AdminBearer
+// @Param    id path string true "User ID"
+// @Success  200 {object} base.BaseResponse{data=admindto.UserBlocksResponse}
+// @Router   /users/{id}/blocks [get]
+func (h *Handler) GetUserBlocks(c *gin.Context) {
+	id, ok := pathID(c, "id")
+	if !ok {
+		return
+	}
+	blocks, err := h.svc.Users.Blocks(c.Request.Context(), id)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	resp := admindto.UserBlocksResponse{
+		Blocked:   make([]admindto.BlockedItem, 0, len(blocks.Blocked)),
+		BlockedBy: make([]admindto.BlockerItem, 0, len(blocks.BlockedBy)),
+	}
+	for _, b := range blocks.Blocked {
+		resp.Blocked = append(resp.Blocked, admindto.BlockedItem{
+			EntityID: b.EntityID, EntityType: b.EntityType, UserID: b.UserID, Name: b.Name, CreatedAt: b.CreatedAt,
+		})
+	}
+	for _, b := range blocks.BlockedBy {
+		resp.BlockedBy = append(resp.BlockedBy, admindto.BlockerItem{
+			UserID: b.UserID, Name: b.Name, GroupName: b.GroupName, CreatedAt: b.CreatedAt,
+		})
+	}
+	base.OK(c, resp)
+}
+
 // BanUser godoc
 // @Summary  Ban a user (signs them out and blocks sign-in)
 // @Tags     admin-users

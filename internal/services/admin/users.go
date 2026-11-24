@@ -50,6 +50,15 @@ func (s *UserService) Get(ctx context.Context, id uuid.UUID) (*entities.User, er
 	return user, err
 }
 
+// Blocks returns the block activity around a user: who they blocked and who
+// blocked them. Many people blocking someone is a signal worth reviewing.
+func (s *UserService) Blocks(ctx context.Context, id uuid.UUID) (repository.UserBlocks, error) {
+	if _, err := s.Get(ctx, id); err != nil {
+		return repository.UserBlocks{}, err
+	}
+	return s.backoffice.UserBlocks(ctx, id)
+}
+
 // Ban blocks a user: their sessions are revoked, live sockets closed, and they
 // cannot sign in again until unbanned. An access token already issued stays
 // valid until it expires (at most 15 minutes) but cannot be renewed.

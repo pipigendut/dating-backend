@@ -122,7 +122,7 @@ func initServices(infra *Infrastructure, repos *Repositories, asynqClient *asynq
 		Media:              mediaSvc,
 		Notification:       notifySvc,
 		Config:             configSvc,
-		Block:              services.NewBlockService(repos.Block, repos.Entity),
+		Block:              services.NewBlockService(repos.Block, repos.Entity, chatSvc),
 	}
 }
 

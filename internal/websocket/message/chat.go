@@ -8,7 +8,18 @@ const (
 	EventTypingStart    EventType = "TYPING_START"
 	EventTypingStop     EventType = "TYPING_STOP"
 	EventMessageRead    EventType = "MESSAGE_READ"
+	// EventConversationBlock tells a participant that a block locked or
+	// unlocked a conversation (server → client).
+	EventConversationBlock EventType = "CONVERSATION_BLOCK"
 )
+
+// ConversationBlockPayload is the payload for CONVERSATION_BLOCK events. It is
+// computed per recipient: BlockedByMe is true only for whoever made the block.
+type ConversationBlockPayload struct {
+	ConversationID uuid.UUID `json:"conversation_id"`
+	IsBlocked      bool      `json:"is_blocked"`
+	BlockedByMe    bool      `json:"blocked_by_me"`
+}
 
 // SendMessagePayload is the payload for SEND_MESSAGE events (client → server)
 type SendMessagePayload struct {

@@ -24,15 +24,24 @@ type fakeChatRepo struct {
 	markedRead  int
 	lastMessage *entities.Message
 	blocked     bool
+	blockedBy   uuid.UUID
 }
 
-// blocked locks the conversation, as a block between its two sides would.
-func (r *fakeChatRepo) BlockStatus(_ context.Context, _ uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]entities.ConversationBlock, error) {
+// blocked locks the conversation, as a block between its two sides would;
+// blockedBy is who made it.
+func (r *fakeChatRepo) BlockStatus(_ context.Context, userID uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]entities.ConversationBlock, error) {
 	out := map[uuid.UUID]entities.ConversationBlock{}
 	for _, id := range ids {
-		out[id] = entities.ConversationBlock{Blocked: r.blocked}
+		out[id] = entities.ConversationBlock{Blocked: r.blocked, ByMe: r.blocked && userID == r.blockedBy}
 	}
 	return out, nil
+}
+
+func (r *fakeChatRepo) ConversationsAffectedByBlock(context.Context, uuid.UUID, uuid.UUID) ([]uuid.UUID, error) {
+	if r.conv == nil {
+		return nil, nil
+	}
+	return []uuid.UUID{r.conv.ID}, nil
 }
 
 func (r *fakeChatRepo) GetParticipantIDs(_ context.Context, conversationID uuid.UUID) ([]uuid.UUID, error) {
@@ -89,6 +98,7 @@ type fakeRedisRepo struct {
 	typingSet  int
 	published  int
 	publishErr error
+	events     []interface{}
 }
 
 func (r *fakeRedisRepo) SetTyping(context.Context, uuid.UUID, uuid.UUID, bool) error {
@@ -99,8 +109,9 @@ func (r *fakeRedisRepo) IncrementUnreadCount(context.Context, uuid.UUID, uuid.UU
 	return 1, nil
 }
 func (r *fakeRedisRepo) ResetUnreadCount(context.Context, uuid.UUID, uuid.UUID) error { return nil }
-func (r *fakeRedisRepo) PublishEvent(context.Context, string, interface{}) error {
+func (r *fakeRedisRepo) PublishEvent(_ context.Context, _ string, event interface{}) error {
 	r.published++
+	r.events = append(r.events, event)
 	return r.publishErr
 }
 
@@ -420,5 +431,39 @@ func TestDeliveryFallsBackToTheLocalHub(t *testing.T) {
 				t.Fatalf("delivered to %s, want the other participant %s", f.hub.sent[0], other)
 			}
 		})
+	}
+}
+
+func TestNotifyBlockChangeGivesEachParticipantTheirView(t *testing.T) {
+	f := newChatFixture() // f.member and one other participant
+	f.repo.blocked, f.repo.blockedBy = true, f.member
+
+	f.svc.NotifyBlockChange(context.Background(), f.member, uuid.New())
+
+	if len(f.redis.events) != 2 {
+		t.Fatalf("published %d events, want one per participant (2)", len(f.redis.events))
+	}
+	byMe := 0
+	for _, raw := range f.redis.events {
+		env := raw.(struct {
+			TargetUserID uuid.UUID     `json:"target_user_id"`
+			Event        wsmsg.WSEvent `json:"event"`
+		})
+		if env.Event.Type != wsmsg.EventConversationBlock {
+			t.Fatalf("event type = %s", env.Event.Type)
+		}
+		p := env.Event.Payload.(wsmsg.ConversationBlockPayload)
+		if !p.IsBlocked || p.ConversationID != f.convID {
+			t.Fatalf("payload = %+v, want the conversation locked", p)
+		}
+		if p.BlockedByMe != (env.TargetUserID == f.member) {
+			t.Fatalf("blocked_by_me = %v for %s; only the blocker may unblock", p.BlockedByMe, env.TargetUserID)
+		}
+		if p.BlockedByMe {
+			byMe++
+		}
+	}
+	if byMe != 1 {
+		t.Fatalf("%d recipients were told they made the block, want 1", byMe)
 	}
 }

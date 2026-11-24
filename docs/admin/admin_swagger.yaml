@@ -67,6 +67,33 @@ definitions:
     required:
     - reason
     type: object
+  admindto.BlockedItem:
+    properties:
+      created_at:
+        type: string
+      entity_id:
+        type: string
+      entity_type:
+        enum:
+        - user
+        - group
+        type: string
+      name:
+        type: string
+      user_id:
+        type: string
+    type: object
+  admindto.BlockerItem:
+    properties:
+      created_at:
+        type: string
+      group_name:
+        type: string
+      name:
+        type: string
+      user_id:
+        type: string
+    type: object
   admindto.ChangePasswordRequest:
     properties:
       current_password:
@@ -565,6 +592,17 @@ definitions:
         type: string
       upload_url:
         type: string
+    type: object
+  admindto.UserBlocksResponse:
+    properties:
+      blocked:
+        items:
+          $ref: '#/definitions/admindto.BlockedItem'
+        type: array
+      blocked_by:
+        items:
+          $ref: '#/definitions/admindto.BlockerItem'
+        type: array
     type: object
   admindto.UserDetail:
     properties:
@@ -2002,6 +2040,29 @@ paths:
       security:
       - AdminBearer: []
       summary: Ban a user (signs them out and blocks sign-in)
+      tags:
+      - admin-users
+  /users/{id}/blocks:
+    get:
+      parameters:
+      - description: User ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.UserBlocksResponse'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Who a user blocked, and who blocked them
       tags:
       - admin-users
   /users/{id}/consumables:

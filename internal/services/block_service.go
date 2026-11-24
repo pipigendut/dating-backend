@@ -20,10 +20,22 @@ import (
 type BlockService struct {
 	blocks   repository.BlockRepository
 	entities repository.EntityRepository
+	notify   blockNotifier // may be nil
 }
 
-func NewBlockService(blocks repository.BlockRepository, entityRepo repository.EntityRepository) *BlockService {
-	return &BlockService{blocks: blocks, entities: entityRepo}
+// blockNotifier tells participants of affected chats about a block change.
+type blockNotifier interface {
+	NotifyBlockChange(ctx context.Context, userID, entityID uuid.UUID)
+}
+
+func NewBlockService(blocks repository.BlockRepository, entityRepo repository.EntityRepository, notify blockNotifier) *BlockService {
+	return &BlockService{blocks: blocks, entities: entityRepo, notify: notify}
+}
+
+func (s *BlockService) changed(ctx context.Context, userID, entityID uuid.UUID) {
+	if s.notify != nil {
+		s.notify.NotifyBlockChange(ctx, userID, entityID)
+	}
 }
 
 // Block blocks an entity (a user or a group) for userID.
@@ -41,7 +53,11 @@ func (s *BlockService) Block(ctx context.Context, userID, entityID uuid.UUID) er
 	if own {
 		return ErrCannotBlockSelf
 	}
-	return s.blocks.Create(ctx, userID, entityID)
+	if err := s.blocks.Create(ctx, userID, entityID); err != nil {
+		return err
+	}
+	s.changed(ctx, userID, entityID)
+	return nil
 }
 
 // Unblock lifts a block userID made. Matches and chats come back as they
@@ -54,6 +70,7 @@ func (s *BlockService) Unblock(ctx context.Context, userID, entityID uuid.UUID) 
 	if !removed {
 		return ErrBlockNotFound
 	}
+	s.changed(ctx, userID, entityID)
 	return nil
 }
 

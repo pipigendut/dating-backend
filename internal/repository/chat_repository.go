@@ -12,6 +12,10 @@ type ChatRepository interface {
 	// BlockStatus reports, for each conversation, whether its two sides are
 	// blocked and whether userID made the block.
 	BlockStatus(ctx context.Context, userID uuid.UUID, conversationIDs []uuid.UUID) (map[uuid.UUID]entities.ConversationBlock, error)
+	// ConversationsAffectedByBlock returns the conversations whose lock can
+	// change when userID blocks or unblocks entityID: between the user (or a
+	// group they are in) and the entity (or, for a user, a group they are in).
+	ConversationsAffectedByBlock(ctx context.Context, userID, entityID uuid.UUID) ([]uuid.UUID, error)
 
 	// Conversations
 	CreateConversation(ctx context.Context, conversation *entities.Conversation) error

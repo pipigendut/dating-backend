@@ -3,6 +3,7 @@ package hub
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
 	"net/url"
@@ -13,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
 	"github.com/pipigendut/dating-backend/internal/entities"
+	"github.com/pipigendut/dating-backend/internal/services"
 	"github.com/pipigendut/dating-backend/internal/websocket/message"
 )
 
@@ -156,8 +158,47 @@ func (c *Client) readPump() {
 		}
 		if handleErr != nil {
 			log.Printf("[WebSocket] failed to handle %s event for userID %s: %v", event.Type, c.userID, handleErr)
+			// A refused message would otherwise just never appear.
+			if event.Type == message.EventSendMessage {
+				c.reply(message.WSEvent{
+					Type:           message.EventError,
+					ConversationID: event.ConversationID,
+					Payload:        sendErrorPayload(handleErr),
+				})
+			}
 		}
 	}
+}
+
+// reply sends an event to this connection only, without blocking the read
+// loop if its buffer is full.
+func (c *Client) reply(event message.WSEvent) {
+	data, err := json.Marshal(event)
+	if err != nil {
+		return
+	}
+	select {
+	case c.send <- data:
+	default:
+	}
+}
+
+// sendErrorPayload describes why a message was refused, without leaking
+// internal errors.
+func sendErrorPayload(err error) message.ErrorPayload {
+	p := message.ErrorPayload{Request: message.EventSendMessage, Code: http.StatusInternalServerError, Message: "Message could not be sent"}
+	switch {
+	case errors.Is(err, services.ErrBlocked):
+		p.Code, p.Reason, p.Message = http.StatusForbidden, "blocked", err.Error()
+	case errors.Is(err, services.ErrNotConversationParticipant):
+		p.Code, p.Message = http.StatusForbidden, err.Error()
+	case errors.Is(err, services.ErrConversationNotFound):
+		p.Code, p.Message = http.StatusNotFound, err.Error()
+	case errors.Is(err, services.ErrInvalidMessage), errors.Is(err, services.ErrMediaNotFound),
+		errors.Is(err, services.ErrMediaForbidden), errors.Is(err, services.ErrMediaNotReady):
+		p.Code, p.Message = http.StatusBadRequest, err.Error()
+	}
+	return p
 }
 
 // writePump pumps messages from the hub to the WebSocket connection

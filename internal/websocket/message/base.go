@@ -18,8 +18,14 @@ type WSEvent struct {
 	Payload        interface{} `json:"payload"`
 }
 
-// ErrorPayload is the payload for ERROR events
+// ErrorPayload is the payload for ERROR events: a request the client sent
+// over the socket was refused.
 type ErrorPayload struct {
 	Message string `json:"message"`
 	Code    int    `json:"code,omitempty"`
+	// Reason is a machine-readable cause, e.g. "blocked" when the
+	// conversation is locked by a block.
+	Reason string `json:"reason,omitempty"`
+	// Request is the event type that failed, e.g. SEND_MESSAGE.
+	Request EventType `json:"request,omitempty"`
 }

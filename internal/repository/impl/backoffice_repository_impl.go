@@ -2,6 +2,7 @@ package impl
 
 import (
 	"context"
+	"database/sql"
 	"strings"
 	"time"
 
@@ -274,4 +275,31 @@ func (r *catalogRepository) SavePackage(ctx context.Context, pkg *entities.Consu
 
 func (r *catalogRepository) DeletePackage(ctx context.Context, id uuid.UUID) error {
 	return r.db.WithContext(ctx).Delete(&entities.ConsumablePackage{}, "id = ?", id).Error
+}
+
+func (r *backofficeRepository) UserBlocks(ctx context.Context, userID uuid.UUID) (repository.UserBlocks, error) {
+	var out repository.UserBlocks
+	db := r.db.WithContext(ctx)
+	err := db.Raw(`
+		SELECT b.blocked_entity_id AS entity_id, e.type AS entity_type, u.id AS user_id,
+		       COALESCE(u.full_name, g.name, '') AS name, b.created_at
+		FROM user_blocks b
+		JOIN entities e ON e.id = b.blocked_entity_id
+		LEFT JOIN users u ON u.entity_id = e.id
+		LEFT JOIN groups g ON g.entity_id = e.id
+		WHERE b.blocker_user_id = ?
+		ORDER BY b.created_at DESC`, userID).Scan(&out.Blocked).Error
+	if err != nil {
+		return out, err
+	}
+	err = db.Raw(`
+		SELECT b.blocker_user_id AS user_id, bu.full_name AS name, COALESCE(g.name, '') AS group_name, b.created_at
+		FROM user_blocks b
+		JOIN users bu ON bu.id = b.blocker_user_id
+		LEFT JOIN users u ON u.entity_id = b.blocked_entity_id
+		LEFT JOIN groups g ON g.entity_id = b.blocked_entity_id
+		WHERE u.id = @user
+		   OR g.id IN (SELECT gm.group_id FROM group_members gm WHERE gm.user_id = @user)
+		ORDER BY b.created_at DESC`, sql.Named("user", userID)).Scan(&out.BlockedBy).Error
+	return out, err
 }

@@ -27,6 +27,10 @@ type ChatService interface {
 	IsTyping(ctx context.Context, conversationID, userID uuid.UUID) (bool, error)
 	GetMessages(ctx context.Context, userID, conversationID uuid.UUID, limit, offset int) ([]entities.Message, error)
 	GetConversationByMatchID(ctx context.Context, userID, matchID uuid.UUID) (*entities.Conversation, error)
+
+	// NotifyBlockChange pushes the new lock state of the affected
+	// conversations to their participants.
+	NotifyBlockChange(ctx context.Context, userID, entityID uuid.UUID)
 }
 
 // chatMedia is what the chat needs from the media service: claiming an
@@ -328,6 +332,41 @@ func (s *chatService) attachBlocks(ctx context.Context, userID uuid.UUID, convs 
 		convs[i].Block = status[convs[i].ID]
 	}
 	return nil
+}
+
+// NotifyBlockChange tells everyone in the conversations a block (or unblock)
+// between userID and entityID affects, so open chats lock or unlock at once.
+// Each participant gets their own view (only the blocker can unblock).
+func (s *chatService) NotifyBlockChange(ctx context.Context, userID, entityID uuid.UUID) {
+	ids, err := s.repo.ConversationsAffectedByBlock(ctx, userID, entityID)
+	if err != nil {
+		log.Printf("[ChatService] finding conversations affected by a block: %v", err)
+		return
+	}
+	for _, convID := range ids {
+		participants, err := s.repo.GetParticipantIDs(ctx, convID)
+		if err != nil {
+			log.Printf("[ChatService] participants of %s: %v", convID, err)
+			continue
+		}
+		for _, p := range participants {
+			status, err := s.repo.BlockStatus(ctx, p, []uuid.UUID{convID})
+			if err != nil {
+				log.Printf("[ChatService] block status of %s for %s: %v", convID, p, err)
+				continue
+			}
+			id := convID
+			s.deliver(ctx, p, wsmsg.WSEvent{
+				Type:           wsmsg.EventConversationBlock,
+				ConversationID: &id,
+				Payload: wsmsg.ConversationBlockPayload{
+					ConversationID: convID,
+					IsBlocked:      status[convID].Blocked,
+					BlockedByMe:    status[convID].ByMe,
+				},
+			})
+		}
+	}
 }
 
 // requireNotBlocked refuses new activity in a conversation locked by a block.

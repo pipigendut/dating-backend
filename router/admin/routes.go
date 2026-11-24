@@ -54,6 +54,7 @@ func Register(r *gin.Engine, cfg Config) {
 	users := secured.Group("/users")
 	users.GET("", can(rbac.UsersView), h.ListUsers)
 	users.GET("/:id", can(rbac.UsersView), h.GetUser)
+	users.GET("/:id/blocks", can(rbac.UsersView), h.GetUserBlocks)
 	users.POST("/:id/ban", can(rbac.UsersManage), h.BanUser)
 	users.POST("/:id/unban", can(rbac.UsersManage), h.UnbanUser)
 	users.POST("/:id/subscription", can(rbac.UsersGrant), h.GrantSubscription)

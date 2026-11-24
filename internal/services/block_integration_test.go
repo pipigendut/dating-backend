@@ -11,7 +11,7 @@ import (
 )
 
 func (f *swipeFixture) blocks() *BlockService {
-	return NewBlockService(impl.NewBlockRepository(f.db), impl.NewEntityRepository(f.db))
+	return NewBlockService(impl.NewBlockRepository(f.db), impl.NewEntityRepository(f.db), nil)
 }
 
 // userCandidates returns the entity IDs alice would be shown.
@@ -167,6 +167,15 @@ func TestBlockFiltersLikesAndLocksChat(t *testing.T) {
 	status, _ := chats.BlockStatus(ctx, alice.ID, []uuid.UUID{conv.ID})
 	if status[conv.ID].Blocked {
 		t.Fatal("the chat is locked before any block")
+	}
+
+	// The conversation is one a block between alice and bob can affect, and
+	// unrelated users' blocks do not reach it.
+	if ids, err := chats.ConversationsAffectedByBlock(ctx, alice.ID, bob.EntityID); err != nil || len(ids) != 1 || ids[0] != conv.ID {
+		t.Fatalf("affected conversations = %v, %v; want [%s]", ids, err, conv.ID)
+	}
+	if ids, _ := chats.ConversationsAffectedByBlock(ctx, f.user("zoe").ID, bob.EntityID); len(ids) != 0 {
+		t.Fatalf("a stranger's block reaches %v", ids)
 	}
 
 	if err := f.blocks().Block(ctx, alice.ID, bob.EntityID); err != nil {

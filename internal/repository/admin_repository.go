@@ -120,6 +120,33 @@ type BackofficeRepository interface {
 	// DetachMedia removes every reference to a media file (profile photo,
 	// message attachment, advertisement image) ahead of deleting it.
 	DetachMedia(ctx context.Context, mediaID uuid.UUID) error
+
+	// UserBlocks returns who a user blocked, and who blocked them (directly or
+	// through a group they are in), newest first.
+	UserBlocks(ctx context.Context, userID uuid.UUID) (UserBlocks, error)
+}
+
+// UserBlocks is the block activity around one user, for moderation.
+type UserBlocks struct {
+	Blocked   []BlockedByUser
+	BlockedBy []BlockerOfUser
+}
+
+// BlockedByUser is a user or group the user blocked.
+type BlockedByUser struct {
+	EntityID   uuid.UUID
+	EntityType string     // user or group
+	UserID     *uuid.UUID // set for a user
+	Name       string     // the user's name or the group's name
+	CreatedAt  time.Time
+}
+
+// BlockerOfUser is someone who blocked the user, or a group the user is in.
+type BlockerOfUser struct {
+	UserID    uuid.UUID
+	Name      string
+	GroupName string // set when the block was on a group the user is in
+	CreatedAt time.Time
 }
 
 // CatalogRepository manages what is for sale: subscription plans and
