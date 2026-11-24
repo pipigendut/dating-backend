@@ -45,7 +45,7 @@ func (r *swipeRepository) GetLikesSent(ctx context.Context, entityIDs []uuid.UUI
 		Where("swiper_entity_id IN ? AND direction IN ?", entityIDs, []entities.SwipeDirection{entities.SwipeDirectionLike, entities.SwipeDirectionCrush}).
 		Where("updated_at > NOW() - CAST(? AS FLOAT) * INTERVAL '1 hour'", expiryHours).
 		Where("NOT EXISTS (SELECT 1 FROM matches m WHERE (m.entity1_id = swipes.swiper_entity_id AND m.entity2_id = swipes.swiped_entity_id) OR (m.entity1_id = swipes.swiped_entity_id AND m.entity2_id = swipes.swiper_entity_id))").
-		Where("NOT entities_blocked(swipes.swiper_entity_id, swipes.swiped_entity_id)").
+		Where("(swiper_entity_id, swiped_entity_id) NOT IN (?)", blockedPairs(r.db, entityIDs)).
 		Order("updated_at DESC").
 		Limit(limit).Offset(offset).
 		Find(&swipes).Error
@@ -58,7 +58,7 @@ func (r *swipeRepository) GetLikesYou(ctx context.Context, entityIDs []uuid.UUID
 		Where("swiped_entity_id IN ? AND direction IN ?", entityIDs, []entities.SwipeDirection{entities.SwipeDirectionLike, entities.SwipeDirectionCrush}).
 		Where("updated_at > NOW() - CAST(? AS FLOAT) * INTERVAL '1 hour'", expiryHours).
 		Where("NOT EXISTS (SELECT 1 FROM matches m WHERE (m.entity1_id = swipes.swiper_entity_id AND m.entity2_id = swipes.swiped_entity_id) OR (m.entity1_id = swipes.swiped_entity_id AND m.entity2_id = swipes.swiper_entity_id))").
-		Where("NOT entities_blocked(swipes.swiper_entity_id, swipes.swiped_entity_id)").
+		Where("(swiped_entity_id, swiper_entity_id) NOT IN (?)", blockedPairs(r.db, entityIDs)).
 		Order("updated_at DESC").
 		Limit(limit).Offset(offset).
 		Find(&swipes).Error
@@ -72,7 +72,7 @@ func (r *swipeRepository) CountLikesYou(ctx context.Context, entityIDs []uuid.UU
 		Where("swiped_entity_id IN ? AND direction IN ?", entityIDs, []entities.SwipeDirection{entities.SwipeDirectionLike, entities.SwipeDirectionCrush}).
 		Where("created_at > NOW() - CAST(? AS FLOAT) * INTERVAL '1 hour'", expiryHours).
 		Where("NOT EXISTS (SELECT 1 FROM matches m WHERE (m.entity1_id = swipes.swiper_entity_id AND m.entity2_id = swipes.swiped_entity_id) OR (m.entity1_id = swipes.swiped_entity_id AND m.entity2_id = swipes.swiper_entity_id))").
-		Where("NOT entities_blocked(swipes.swiper_entity_id, swipes.swiped_entity_id)").
+		Where("(swiped_entity_id, swiper_entity_id) NOT IN (?)", blockedPairs(r.db, entityIDs)).
 		Count(&count).Error
 	return count, err
 }
@@ -114,4 +114,10 @@ func (r *swipeRepository) DeleteSwipe(ctx context.Context, swiperEntityID, targe
 	return r.db.WithContext(ctx).
 		Where("swiper_entity_id = ? AND swiped_entity_id = ?", swiperEntityID, targetEntityID).
 		Delete(&entities.Swipe{}).Error
+}
+
+// blockedPairs is a subquery of (own entity, entity hidden from it) pairs for
+// the given entities. It runs once per query, not once per swipe row.
+func blockedPairs(db *gorm.DB, entityIDs []uuid.UUID) *gorm.DB {
+	return db.Raw("SELECT me.id, b.entity_id FROM entities me CROSS JOIN LATERAL blocked_entity_ids(me.id) b WHERE me.id IN ?", entityIDs)
 }

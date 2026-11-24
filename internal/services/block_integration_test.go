@@ -2,7 +2,10 @@ package services
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"fmt"
+	"math/rand/v2"
 	"testing"
 
 	"github.com/google/uuid"
@@ -201,4 +204,177 @@ func (f *swipeFixture) matchID(a, b uuid.UUID) uuid.UUID {
 		f.t.Fatal(err)
 	}
 	return m.ID
+}
+
+// The like lists drop a like once either side blocks the other, and keep
+// every other like. No one matches here, so only blocks can filter.
+func TestBlockFiltersLikeLists(t *testing.T) {
+	ctx := context.Background()
+	f := newSwipeFixture(t, 100)
+	alice, bob, carol, dave := f.user("alice"), f.user("bob"), f.user("carol"), f.user("dave")
+	swipes := impl.NewSwipeRepository(f.db)
+	for _, s := range [][2]*entities.User{{bob, alice}, {carol, alice}, {dave, alice}, {bob, carol}} {
+		if _, err := f.swipe(s[0], s[0].EntityID, s[1].EntityID, entities.SwipeDirectionLike); err != nil {
+			t.Fatal(err)
+		}
+	}
+	likers := func(u *entities.User) map[uuid.UUID]bool {
+		t.Helper()
+		got, err := swipes.GetLikesYou(ctx, []uuid.UUID{u.EntityID}, 50, 0, 24)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n, err := swipes.CountLikesYou(ctx, []uuid.UUID{u.EntityID}, 24)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if int(n) != len(got) {
+			t.Fatalf("count = %d but the list has %d", n, len(got))
+		}
+		ids := map[uuid.UUID]bool{}
+		for _, s := range got {
+			ids[s.SwiperEntityID] = true
+		}
+		return ids
+	}
+	liked := func(u *entities.User) map[uuid.UUID]bool {
+		t.Helper()
+		got, err := swipes.GetLikesSent(ctx, []uuid.UUID{u.EntityID}, 50, 0, 24)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids := map[uuid.UUID]bool{}
+		for _, s := range got {
+			ids[s.SwipedEntityID] = true
+		}
+		return ids
+	}
+
+	if l := likers(alice); len(l) != 3 {
+		t.Fatalf("alice has %d likes before any block, want 3", len(l))
+	}
+	if l := liked(bob); !l[alice.EntityID] || !l[carol.EntityID] {
+		t.Fatalf("bob's sent likes before any block = %v", l)
+	}
+
+	// alice blocks bob, and dave blocks alice.
+	if err := f.blocks().Block(ctx, alice.ID, bob.EntityID); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.blocks().Block(ctx, dave.ID, alice.EntityID); err != nil {
+		t.Fatal(err)
+	}
+	if l := likers(alice); len(l) != 1 || !l[carol.EntityID] {
+		t.Fatalf("alice's likes after blocking = %v, want only carol", l)
+	}
+	if l := liked(bob); len(l) != 1 || !l[carol.EntityID] {
+		t.Fatalf("bob's sent likes after alice blocked him = %v, want only carol", l)
+	}
+	if l := likers(carol); len(l) != 1 || !l[bob.EntityID] {
+		t.Fatalf("carol's likes = %v; a block between others must not touch them", l)
+	}
+}
+
+// blocked_entity_ids (and entities_blocked, built on it) must give exactly the
+// answers of the original per-pair rule from migration 000008, kept here as
+// the reference. Random users, groups and blocks; every pair is compared.
+func TestBlockedEntityIDsMatchesPairRule(t *testing.T) {
+	for seed := range uint64(4) {
+		t.Run(fmt.Sprintf("seed %d", seed), func(t *testing.T) { checkBlockRuleEquivalence(t, seed) })
+	}
+}
+
+func checkBlockRuleEquivalence(t *testing.T, seed uint64) {
+	f := newSwipeFixture(t, 100)
+	rng := rand.New(rand.NewPCG(seed, 11))
+
+	var users []*entities.User
+	for i := range 14 {
+		users = append(users, f.user(fmt.Sprintf("u%d", i)))
+	}
+	all := []uuid.UUID{}
+	for _, u := range users {
+		all = append(all, u.EntityID)
+	}
+	for i := range 6 {
+		a, b := users[rng.IntN(len(users))], users[rng.IntN(len(users))]
+		if a == b {
+			continue
+		}
+		all = append(all, f.group(fmt.Sprintf("g%d", i), a, b).EntityID)
+	}
+	for range 18 {
+		blocker, target := users[rng.IntN(len(users))], all[rng.IntN(len(all))]
+		if target == blocker.EntityID {
+			continue
+		}
+		f.db.Exec("INSERT INTO user_blocks (id, blocker_user_id, blocked_entity_id) VALUES (?, ?, ?) ON CONFLICT DO NOTHING", uuid.New(), blocker.ID, target)
+	}
+
+	const reference = `SELECT EXISTS (
+		SELECT 1 FROM user_blocks b
+		WHERE (
+			b.blocker_user_id IN (SELECT user_id FROM entity_user_ids(@p))
+			AND (b.blocked_entity_id = @q
+			     OR b.blocked_entity_id IN (SELECT u.entity_id FROM users u WHERE u.id IN (SELECT user_id FROM entity_user_ids(@q))))
+		) OR (
+			b.blocker_user_id IN (SELECT user_id FROM entity_user_ids(@q))
+			AND (b.blocked_entity_id = @p
+			     OR b.blocked_entity_id IN (SELECT u.entity_id FROM users u WHERE u.id IN (SELECT user_id FROM entity_user_ids(@p))))
+		))`
+
+	blockedPairs := 0
+	for _, p := range all {
+		var set []uuid.UUID
+		if err := f.db.Raw("SELECT entity_id FROM blocked_entity_ids(?)", p).Scan(&set).Error; err != nil {
+			t.Fatal(err)
+		}
+		inSet := map[uuid.UUID]bool{}
+		for _, id := range set {
+			inSet[id] = true
+		}
+		for _, q := range all {
+			var want, got bool
+			if err := f.db.Raw(reference, sql.Named("p", p), sql.Named("q", q)).Scan(&want).Error; err != nil {
+				t.Fatal(err)
+			}
+			if err := f.db.Raw("SELECT entities_blocked(?, ?)", p, q).Scan(&got).Error; err != nil {
+				t.Fatal(err)
+			}
+			if got != want || inSet[q] != want {
+				t.Errorf("p=%s q=%s: reference %v, entities_blocked %v, in blocked_entity_ids %v", p, q, want, got, inSet[q])
+			}
+			if want {
+				blockedPairs++
+			}
+		}
+	}
+	// Guard against a vacuous pass: the random graph must block some pairs and not others.
+	if blockedPairs == 0 || blockedPairs == len(all)*len(all) {
+		t.Fatalf("%d of %d pairs blocked; the random graph is degenerate", blockedPairs, len(all)*len(all))
+	}
+	t.Logf("%d entities, %d of %d pairs blocked, all match", len(all), blockedPairs, len(all)*len(all))
+}
+
+// A function not marked PARALLEL SAFE takes the whole discovery query off
+// parallel workers, which made it three times slower on 200k users.
+func TestBlockFunctionsAreParallelSafe(t *testing.T) {
+	f := newSwipeFixture(t, 100)
+	var rows []struct {
+		Proname     string
+		Proparallel string
+	}
+	if err := f.db.Raw(`SELECT proname, proparallel::text FROM pg_proc
+		WHERE proname IN ('entity_user_ids', 'blocked_entity_ids', 'entities_blocked')
+		  AND pronamespace = current_schema()::regnamespace`).Scan(&rows).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 3 {
+		t.Fatalf("found %d of the 3 block functions: %+v", len(rows), rows)
+	}
+	for _, r := range rows {
+		if r.Proparallel != "s" {
+			t.Errorf("%s is not PARALLEL SAFE (proparallel=%q)", r.Proname, r.Proparallel)
+		}
+	}
 }

@@ -176,7 +176,7 @@ func (s *swipeService) GetSwipeUserCandidates(ctx context.Context, userID uuid.U
 				   OR (m.entity1_id = e.id AND m.entity2_id = ?)
 			)
 			-- Blocked either way, including through a group member.
-			AND NOT entities_blocked(?, e.id)
+			AND NOT EXISTS (SELECT 1 FROM blocked_entity_ids(?) b WHERE b.entity_id = e.id)
 	`
 
 	args := []interface{}{
@@ -189,7 +189,7 @@ func (s *swipeService) GetSwipeUserCandidates(ctx context.Context, userID uuid.U
 		recycleMinutes,                           // recycle duration
 		filter.SwiperEntityID,                    // NOT EXISTS matches side 1
 		filter.SwiperEntityID,                    // NOT EXISTS matches side 2
-		filter.SwiperEntityID,                    // NOT entities_blocked
+		filter.SwiperEntityID,                    // blocked_entity_ids
 	}
 
 	// Location filter
@@ -406,7 +406,7 @@ func (s *swipeService) GetSwipeGroupCandidates(ctx context.Context, userID uuid.
 				   OR (m.entity1_id = e.id AND m.entity2_id = ?)
 			)
 			-- Blocked either way, including through a group member.
-			AND NOT entities_blocked(?, e.id)
+			AND NOT EXISTS (SELECT 1 FROM blocked_entity_ids(?) b WHERE b.entity_id = e.id)
 	`
 
 	args := []interface{}{
@@ -418,7 +418,7 @@ func (s *swipeService) GetSwipeGroupCandidates(ctx context.Context, userID uuid.
 		recycleMinutes,
 		filter.SwiperEntityID,
 		filter.SwiperEntityID,
-		filter.SwiperEntityID, // NOT entities_blocked
+		filter.SwiperEntityID, // blocked_entity_ids
 	}
 
 	// Exclude group members from user results and exclude own group from group results

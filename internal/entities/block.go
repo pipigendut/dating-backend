@@ -7,7 +7,7 @@ import (
 )
 
 // UserBlock is a user blocking an entity: another user or a group. The effect
-// is mutual; see the entities_blocked SQL function (migration 000007) for the
+// is mutual; see the blocked_entity_ids SQL function (migration 000010) for the
 // exact rule.
 type UserBlock struct {
 	ID              uuid.UUID `gorm:"type:uuid;primaryKey"`
