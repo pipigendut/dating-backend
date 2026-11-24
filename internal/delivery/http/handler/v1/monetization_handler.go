@@ -1,6 +1,7 @@
 package v1
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -180,8 +181,12 @@ func (h *MonetizationHandler) GetBoostAvailability(c *gin.Context) {
 		return
 	}
 
-	isBoosted, expiresAt, err := h.subService.IsBoosted(c.Request.Context(), entityID)
+	isBoosted, expiresAt, err := h.subService.BoostStatus(c.Request.Context(), userID, entityID)
 	if err != nil {
+		if errors.Is(err, services.ErrNotEntityOwner) {
+			base.Error(c, http.StatusForbidden, "Failed to check boost status", err.Error())
+			return
+		}
 		base.Error(c, http.StatusInternalServerError, "Failed to check boost status", err.Error())
 		return
 	}
@@ -219,6 +224,10 @@ func (h *MonetizationHandler) ActivateBoost(c *gin.Context) {
 
 	boost, err := h.subService.ActivateBoost(c.Request.Context(), userID, req.EntityID)
 	if err != nil {
+		if errors.Is(err, services.ErrNotEntityOwner) {
+			base.Error(c, http.StatusForbidden, "Failed to activate boost", err.Error())
+			return
+		}
 		base.Error(c, http.StatusBadRequest, "Failed to activate boost", err.Error())
 		return
 	}

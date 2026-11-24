@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/pipigendut/dating-backend/internal/delivery/http/middleware"
 	"github.com/pipigendut/dating-backend/internal/services"
 	wshub "github.com/pipigendut/dating-backend/internal/websocket/hub"
+	"github.com/pipigendut/dating-backend/pkg/auth"
 	"github.com/pipigendut/dating-backend/router"
 	v1 "github.com/pipigendut/dating-backend/router/api/v1"
 )
@@ -47,27 +49,22 @@ func NewApp() *App {
 	svcs := initServices(infra, repos, asynqClient, chatHub, mediaSvc)
 	handlersV1 := initHandlersV1(infra, repos, svcs)
 
+	if err := auth.ValidateConfig(infra.AppEnv); err != nil {
+		log.Fatalf("Refusing to start: %v", err)
+	}
+
 	r := gin.Default()
+	configureTrustedProxies(r)
 
 	// Middleware setup
 	authMiddleware := middleware.AuthMiddleware()
 
 	// Basic Auth Middleware for public-ish endpoints
-	basicAuthUser := os.Getenv("BASIC_AUTH_USER")
-	basicAuthPass := os.Getenv("BASIC_AUTH_PASS")
-	if basicAuthUser == "" {
-		basicAuthUser = "swipee-app"
-	}
-	if basicAuthPass == "" {
-		basicAuthPass = "swipee-secret-2026"
-	}
+	basicAuthUser, basicAuthPass := basicAuthCredentials(infra.AppEnv)
 	basicAuthMiddleware := middleware.BasicAuthMiddleware(basicAuthUser, basicAuthPass)
 
-	if infra.Redis != nil {
-		_ = middleware.NewCacheMiddleware(infra.Redis)
-		acm := middleware.NewAntiCheatMiddleware(infra.Redis)
-		_ = acm.RateLimitSwipe()
-	}
+	// Without Redis this is nil and the limits become pass-through.
+	rateLimiter := middleware.NewRateLimiter(infra.Redis)
 
 	// Setup Global and Versioned Router
 	router.SetupRouter(r, &router.GlobalHandlers{
@@ -81,6 +78,7 @@ func NewApp() *App {
 			ChatService:         svcs.Chat,
 			AuthMiddleware:      authMiddleware,
 			BasicAuthMiddleware: basicAuthMiddleware,
+			RateLimiter:         rateLimiter,
 		},
 	})
 
@@ -168,5 +166,60 @@ func purgeAbandonedMedia(mediaSvc *services.MediaService) {
 		if removed > 0 {
 			log.Printf("[Media] purged %d unused file(s)", removed)
 		}
+	}
+}
+
+const (
+	exampleBasicAuthUser = "swipee-app"
+	exampleBasicAuthPass = "swipee-secret-2026"
+)
+
+// basicAuthCredentials returns the credentials protecting the pre-login
+// endpoints. Development falls back to the documented example values;
+// production must set them explicitly.
+func basicAuthCredentials(appEnv string) (user, pass string) {
+	user, pass = os.Getenv("BASIC_AUTH_USER"), os.Getenv("BASIC_AUTH_PASS")
+	if appEnv == "production" {
+		if user == "" || pass == "" {
+			log.Fatalf("Refusing to start: BASIC_AUTH_USER and BASIC_AUTH_PASS must be set in production")
+		}
+		if pass == exampleBasicAuthPass {
+			log.Printf("Warning: BASIC_AUTH_PASS is the example value from .env.example, which is public")
+		}
+		return user, pass
+	}
+	if user == "" {
+		user = exampleBasicAuthUser
+	}
+	if pass == "" {
+		pass = exampleBasicAuthPass
+	}
+	return user, pass
+}
+
+// configureTrustedProxies decides whose X-Forwarded-For header is believed
+// when working out a client's address, which rate limits are keyed on.
+//
+// By default only private and loopback peers are trusted: that covers a reverse
+// proxy on the same host or network, while a client connecting directly from
+// the internet cannot pick its own address by sending the header.
+// TRUSTED_PROXIES (comma-separated IPs or CIDRs) overrides the list; "none"
+// trusts nobody.
+func configureTrustedProxies(r *gin.Engine) {
+	proxies := []string{"127.0.0.0/8", "::1/128", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"}
+
+	if raw := strings.TrimSpace(os.Getenv("TRUSTED_PROXIES")); raw != "" {
+		proxies = nil
+		if !strings.EqualFold(raw, "none") {
+			for _, p := range strings.Split(raw, ",") {
+				if p = strings.TrimSpace(p); p != "" {
+					proxies = append(proxies, p)
+				}
+			}
+		}
+	}
+
+	if err := r.SetTrustedProxies(proxies); err != nil {
+		log.Fatalf("Refusing to start: invalid TRUSTED_PROXIES: %v", err)
 	}
 }

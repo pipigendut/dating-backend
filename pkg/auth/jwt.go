@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"os"
 	"strconv"
 	"time"
@@ -13,14 +14,42 @@ import (
 	"github.com/google/uuid"
 )
 
-// getSecretKey reads JWT_SECRET from env. Falls back to a dev placeholder —
-// the server will panic if this default is used in production (set JWT_SECRET!).
+// devSecret signs tokens when JWT_SECRET is unset. It is public (it is in this
+// repository), so it is only acceptable for local development; ValidateConfig
+// makes the server refuse to start in production without a real secret.
+const devSecret = "dev-insecure-secret-change-me"
+
+// minSecretLength is the shortest JWT_SECRET accepted in production: 32 bytes,
+// the size of the HS256 hash.
+const minSecretLength = 32
+
+// getSecretKey reads JWT_SECRET from env, falling back to devSecret.
 func getSecretKey() []byte {
 	secret := os.Getenv("JWT_SECRET")
 	if secret == "" {
-		secret = "dev-insecure-secret-change-me" // acceptable only during local dev
+		secret = devSecret
 	}
 	return []byte(secret)
+}
+
+// ValidateConfig checks that tokens will be signed with a usable secret. Call
+// it once at startup, after the environment is loaded. Anyone who knows the
+// secret can mint a token for any user, so production must not run on a
+// missing, default or short one.
+func ValidateConfig(appEnv string) error {
+	if appEnv != "production" {
+		return nil
+	}
+	secret := os.Getenv("JWT_SECRET")
+	switch {
+	case secret == "":
+		return errors.New("JWT_SECRET must be set in production")
+	case secret == devSecret:
+		return errors.New("JWT_SECRET is the development placeholder; set a real secret")
+	case len(secret) < minSecretLength:
+		return fmt.Errorf("JWT_SECRET is too short (%d characters); use at least %d, e.g. `openssl rand -hex 32`", len(secret), minSecretLength)
+	}
+	return nil
 }
 
 // getAccessTokenExpiry reads JWT_ACCESS_TOKEN_EXPIRY_MINUTES from env (default: 15)
@@ -54,7 +83,7 @@ func GenerateToken(userID uuid.UUID) (string, error) {
 func ValidateToken(tokenString string) (*Claims, error) {
 	token, err := jwt.ParseWithClaims(tokenString, &Claims{}, func(token *jwt.Token) (interface{}, error) {
 		return getSecretKey(), nil
-	})
+	}, jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}))
 
 	if err != nil {
 		return nil, err

@@ -34,3 +34,16 @@ func (r *entityRepository) GetByID(ctx context.Context, id uuid.UUID) (*entities
 func (r *entityRepository) Delete(ctx context.Context, id uuid.UUID) error {
 	return r.db.WithContext(ctx).Delete(&entities.Entity{}, "id = ?", id).Error
 }
+
+func (r *entityRepository) IsOwnedBy(ctx context.Context, entityID, userID uuid.UUID) (bool, error) {
+	var owned bool
+	err := r.db.WithContext(ctx).Raw(`
+		SELECT EXISTS (
+			SELECT 1 FROM users WHERE entity_id = ? AND id = ? AND deleted_at IS NULL
+		) OR EXISTS (
+			SELECT 1 FROM group_members gm
+			JOIN groups g ON g.id = gm.group_id
+			WHERE g.entity_id = ? AND gm.user_id = ?
+		)`, entityID, userID, entityID, userID).Scan(&owned).Error
+	return owned, err
+}

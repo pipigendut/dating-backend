@@ -16,6 +16,8 @@ type SubscriptionService interface {
 	GetConsumables(ctx context.Context, userID uuid.UUID) (map[string]int, error)
 	UseConsumable(ctx context.Context, userID uuid.UUID, consumableType string) (bool, error)
 	IsBoosted(ctx context.Context, entityID uuid.UUID) (bool, *time.Time, error)
+	// BoostStatus is IsBoosted for an entity the user may act as.
+	BoostStatus(ctx context.Context, userID, entityID uuid.UUID) (bool, *time.Time, error)
 	GetPlans(ctx context.Context) ([]entities.SubscriptionPlan, error)
 	GetConsumableItems(ctx context.Context) ([]entities.ConsumablePackage, error)
 	PurchaseConsumable(ctx context.Context, userID uuid.UUID, itemID uuid.UUID) error
@@ -36,6 +38,7 @@ type subscriptionService struct {
 	userRepo  repository.UserRepository
 	redisRepo repository.RedisRepository
 	configSvc ConfigService
+	entities  repository.EntityRepository
 }
 
 func NewSubscriptionService(
@@ -43,12 +46,14 @@ func NewSubscriptionService(
 	userRepo repository.UserRepository,
 	redisRepo repository.RedisRepository,
 	configSvc ConfigService,
+	entityRepo repository.EntityRepository,
 ) SubscriptionService {
 	return &subscriptionService{
 		repo:      repo,
 		userRepo:  userRepo,
 		redisRepo: redisRepo,
 		configSvc: configSvc,
+		entities:  entityRepo,
 	}
 }
 
@@ -193,7 +198,30 @@ func (s *subscriptionService) GetStatus(ctx context.Context, userID uuid.UUID) (
 	return status, nil
 }
 
+// requireEntityOwner verifies that userID may act as entityID. The entity ID
+// comes from the client, so it must never be trusted on its own.
+func (s *subscriptionService) requireEntityOwner(ctx context.Context, userID, entityID uuid.UUID) error {
+	owned, err := s.entities.IsOwnedBy(ctx, entityID, userID)
+	if err != nil {
+		return err
+	}
+	if !owned {
+		return ErrNotEntityOwner
+	}
+	return nil
+}
+
+func (s *subscriptionService) BoostStatus(ctx context.Context, userID, entityID uuid.UUID) (bool, *time.Time, error) {
+	if err := s.requireEntityOwner(ctx, userID, entityID); err != nil {
+		return false, nil, err
+	}
+	return s.IsBoosted(ctx, entityID)
+}
+
 func (s *subscriptionService) ActivateBoost(ctx context.Context, userID, entityID uuid.UUID) (*entities.EntityBoost, error) {
+	if err := s.requireEntityOwner(ctx, userID, entityID); err != nil {
+		return nil, err
+	}
 
 	active, err := s.repo.GetActiveBoost(ctx, entityID)
 	if err != nil {

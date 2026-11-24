@@ -1,13 +1,18 @@
 package v1
 
-import "github.com/gin-gonic/gin"
+import (
+	"time"
+
+	"github.com/gin-gonic/gin"
+)
 
 func registerSwipeRoutes(v1 *gin.RouterGroup, h *Handlers, cfg RouterConfig) {
 	swipe := v1.Group("/swipe")
 	swipe.Use(cfg.AuthMiddleware)
 	{
 		swipe.GET("/candidates", h.Swipe.GetCandidates)
-		swipe.POST("/", h.Swipe.Swipe)
+		// Faster than a person can swipe: a script, not a user.
+		swipe.POST("/", cfg.RateLimiter.PerUser("swipe", 60, time.Minute), h.Swipe.Swipe)
 		swipe.GET("/likes", h.Swipe.GetIncomingLikes)
 		swipe.GET("/likes/sent", h.Swipe.GetLikesSent)
 		swipe.POST("/unmatch/:entity_id", h.Swipe.Unmatch)

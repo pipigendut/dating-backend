@@ -3,6 +3,7 @@ package v1
 import (
 	"github.com/gin-gonic/gin"
 	handlerv1 "github.com/pipigendut/dating-backend/internal/delivery/http/handler/v1"
+	"github.com/pipigendut/dating-backend/internal/delivery/http/middleware"
 	"github.com/pipigendut/dating-backend/internal/services"
 	wshub "github.com/pipigendut/dating-backend/internal/websocket/hub"
 )
@@ -29,6 +30,8 @@ type RouterConfig struct {
 	ChatService         services.ChatService
 	AuthMiddleware      gin.HandlerFunc
 	BasicAuthMiddleware gin.HandlerFunc
+	// RateLimiter may be nil (no Redis); its methods then return pass-through middleware.
+	RateLimiter *middleware.RateLimiter
 }
 
 func RegisterRoutes(r *gin.Engine, h *Handlers, cfg RouterConfig) {

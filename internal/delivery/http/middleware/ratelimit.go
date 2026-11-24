@@ -1,0 +1,104 @@
+package middleware
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+	base "github.com/pipigendut/dating-backend/internal/delivery/http/dto"
+	"github.com/redis/go-redis/v9"
+)
+
+// windowCounter counts hits per key within a fixed time window.
+type windowCounter interface {
+	// Hit records one hit and returns how many the key has in the current window.
+	Hit(ctx context.Context, key string, window time.Duration) (int64, error)
+}
+
+// redisCounter shares the counts between all instances of the app.
+type redisCounter struct {
+	redis *redis.Client
+}
+
+func (c redisCounter) Hit(ctx context.Context, key string, window time.Duration) (int64, error) {
+	count, err := c.redis.Incr(ctx, key).Result()
+	if err != nil {
+		return 0, err
+	}
+	if count == 1 {
+		// First hit of the window: let the key expire with it.
+		if err := c.redis.Expire(ctx, key, window).Err(); err != nil {
+			return count, err
+		}
+	}
+	return count, nil
+}
+
+// RateLimiter builds per-route rate limits. A nil *RateLimiter, or one without
+// Redis, yields pass-through middleware, so routes can be wired unconditionally.
+type RateLimiter struct {
+	counter windowCounter
+	now     func() time.Time
+}
+
+func NewRateLimiter(rdb *redis.Client) *RateLimiter {
+	if rdb == nil {
+		return nil
+	}
+	return &RateLimiter{counter: redisCounter{redis: rdb}, now: time.Now}
+}
+
+// PerIP limits requests by client address. Use it on routes that are reachable
+// without logging in (login, registration, anonymous uploads).
+func (l *RateLimiter) PerIP(scope string, max int, window time.Duration) gin.HandlerFunc {
+	return l.limit(scope, max, window, func(c *gin.Context) string { return "ip:" + c.ClientIP() })
+}
+
+// PerUser limits requests by authenticated user and must run after the auth
+// middleware. Without a user it falls back to the client address.
+func (l *RateLimiter) PerUser(scope string, max int, window time.Duration) gin.HandlerFunc {
+	return l.limit(scope, max, window, func(c *gin.Context) string {
+		if v, ok := c.Get("userID"); ok {
+			if id, ok := v.(uuid.UUID); ok {
+				return "user:" + id.String()
+			}
+		}
+		return "ip:" + c.ClientIP()
+	})
+}
+
+func (l *RateLimiter) limit(scope string, max int, window time.Duration, subject func(*gin.Context) string) gin.HandlerFunc {
+	if l == nil || l.counter == nil {
+		return func(c *gin.Context) { c.Next() }
+	}
+
+	return func(c *gin.Context) {
+		// Fixed window: every key is bound to the window it was created in.
+		now := l.now()
+		windowStart := now.Truncate(window)
+		key := fmt.Sprintf("ratelimit:%s:%s:%d", scope, subject(c), windowStart.Unix())
+
+		count, err := l.counter.Hit(c.Request.Context(), key, window)
+		if err != nil {
+			// A Redis hiccup must not take the API down with it.
+			log.Printf("[RateLimit] counter unavailable for %s, letting the request through: %v", scope, err)
+			c.Next()
+			return
+		}
+
+		if count > int64(max) {
+			retryAfter := int(windowStart.Add(window).Sub(now).Seconds()) + 1
+			c.Header("Retry-After", strconv.Itoa(retryAfter))
+			base.Error(c, http.StatusTooManyRequests, "Too many requests, please slow down", nil)
+			c.Abort()
+			return
+		}
+
+		c.Next()
+	}
+}
