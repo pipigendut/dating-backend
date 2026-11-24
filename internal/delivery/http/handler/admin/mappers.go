@@ -10,6 +10,7 @@ func toAdmin(a *entities.Admin) admindto.AdminResponse {
 	resp := admindto.AdminResponse{
 		ID: a.ID, Email: a.Email, Name: a.Name, IsActive: a.IsActive,
 		LastLoginAt: a.LastLoginAt, CreatedAt: a.CreatedAt,
+		TwoFactorEnabled: a.HasTwoFactor(),
 	}
 	if a.Role != nil {
 		resp.Role = &admindto.RoleSummary{ID: a.Role.ID, Name: a.Role.Name, IsSuper: a.Role.IsSuper}

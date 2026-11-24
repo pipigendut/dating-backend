@@ -31,6 +31,9 @@ const (
 	ActionAdminResetPassword  = "admin.reset_password"
 	ActionSessionRevoke       = "admin.revoke_session"
 	ActionSessionRevokeAll    = "admin.revoke_all_sessions"
+	ActionTwoFactorEnable     = "admin.2fa_enable"
+	ActionTwoFactorReset      = "admin.2fa_reset"
+	ActionRecoveryCodesNew    = "admin.2fa_recovery_codes"
 	ActionRoleSave            = "role.save"
 	ActionRoleDelete          = "role.delete"
 )

@@ -27,6 +27,48 @@ type fixture struct {
 	db       *gorm.DB
 	auth     *AuthService
 	accounts *AccountService
+
+	// secrets are the admins' 2FA secrets, kept to produce codes.
+	secrets map[uuid.UUID]string
+}
+
+// code returns the admin's current 2FA code. A code works once per 30-second
+// step and tests sign in many times in a row, so the record of the last step
+// used is cleared first; replay protection has its own test.
+func (f *fixture) code(adminID uuid.UUID) string {
+	f.t.Helper()
+	if err := f.db.Exec("UPDATE admins SET totp_last_step = NULL WHERE id = ?", adminID).Error; err != nil {
+		f.t.Fatal(err)
+	}
+	c, err := auth.TOTPCode(f.secrets[adminID], time.Now())
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return c
+}
+
+// login signs in with both factors, setting 2FA up on the first sign-in.
+// Errors from the password step come back unchanged.
+func (f *fixture) login(ctx context.Context, email, password string, meta ClientMeta) (*Tokens, *Principal, error) {
+	f.t.Helper()
+	challenge, err := f.auth.Login(ctx, email, password, meta)
+	if err != nil {
+		return nil, nil, err
+	}
+	adminID, _, err := auth.ValidateAdminMFAToken(challenge.Token)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	if challenge.SetupRequired {
+		enrollment, err := f.auth.SetupTwoFactor(ctx, challenge.Token)
+		if err != nil {
+			f.t.Fatalf("2FA setup: %v", err)
+		}
+		f.secrets[adminID] = enrollment.Secret
+		tokens, principal, _, err := f.auth.ActivateTwoFactor(ctx, challenge.Token, f.code(adminID), meta)
+		return tokens, principal, err
+	}
+	return f.auth.VerifyTwoFactor(ctx, challenge.Token, f.code(adminID), "", meta)
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -36,7 +78,8 @@ func newFixture(t *testing.T) *fixture {
 	admins, roles := impl.NewAdminRepository(db), impl.NewRoleRepository(db)
 	auditor := NewAuditor(impl.NewAuditRepository(db))
 	authSvc := NewAuthService(admins, auditor)
-	return &fixture{t: t, db: db, auth: authSvc, accounts: NewAccountService(admins, roles, authSvc, auditor)}
+	f := &fixture{t: t, db: db, auth: authSvc, accounts: NewAccountService(admins, roles, authSvc, auditor), secrets: map[uuid.UUID]string{}}
+	return f
 }
 
 func (f *fixture) role(super bool, perms ...rbac.Permission) *entities.Role {
@@ -68,7 +111,7 @@ func (f *fixture) admin(role *entities.Role) *entities.Admin {
 // actorFor signs the admin in and returns them as an Actor.
 func (f *fixture) actorFor(a *entities.Admin) Actor {
 	f.t.Helper()
-	_, principal, err := f.auth.Login(context.Background(), a.Email, testPassword, ClientMeta{IP: "127.0.0.1"})
+	_, principal, err := f.login(context.Background(), a.Email, testPassword, ClientMeta{IP: "127.0.0.1"})
 	if err != nil {
 		f.t.Fatalf("login %s: %v", a.Email, err)
 	}
@@ -80,7 +123,7 @@ func TestLoginAndAuthenticate(t *testing.T) {
 	f := newFixture(t)
 	a := f.admin(f.role(false, rbac.UsersView))
 
-	tokens, principal, err := f.auth.Login(ctx, strings.ToUpper(a.Email), testPassword, ClientMeta{})
+	tokens, principal, err := f.login(ctx, strings.ToUpper(a.Email), testPassword, ClientMeta{})
 	if err != nil {
 		t.Fatalf("login with the email in another case: %v", err)
 	}
@@ -93,10 +136,10 @@ func TestLoginAndAuthenticate(t *testing.T) {
 		t.Fatalf("authenticate: %v", err)
 	}
 
-	if _, _, err := f.auth.Login(ctx, a.Email, "wrong-password", ClientMeta{}); !errors.Is(err, ErrInvalidCredentials) {
+	if _, _, err := f.login(ctx, a.Email, "wrong-password", ClientMeta{}); !errors.Is(err, ErrInvalidCredentials) {
 		t.Fatalf("wrong password: err = %v", err)
 	}
-	if _, _, err := f.auth.Login(ctx, "nobody@example.test", testPassword, ClientMeta{}); !errors.Is(err, ErrInvalidCredentials) {
+	if _, _, err := f.login(ctx, "nobody@example.test", testPassword, ClientMeta{}); !errors.Is(err, ErrInvalidCredentials) {
 		t.Fatalf("unknown email: err = %v, want the same error as a wrong password", err)
 	}
 }
@@ -107,22 +150,22 @@ func TestLoginLocksAfterRepeatedFailures(t *testing.T) {
 	a := f.admin(f.role(false))
 
 	for i := 1; i < maxFailedLogins; i++ {
-		if _, _, err := f.auth.Login(ctx, a.Email, "wrong", ClientMeta{}); !errors.Is(err, ErrInvalidCredentials) {
+		if _, _, err := f.login(ctx, a.Email, "wrong", ClientMeta{}); !errors.Is(err, ErrInvalidCredentials) {
 			t.Fatalf("attempt %d: err = %v", i, err)
 		}
 	}
-	if _, _, err := f.auth.Login(ctx, a.Email, "wrong", ClientMeta{}); !errors.Is(err, ErrAccountLocked) {
+	if _, _, err := f.login(ctx, a.Email, "wrong", ClientMeta{}); !errors.Is(err, ErrAccountLocked) {
 		t.Fatalf("attempt %d: err = %v, want the account locked", maxFailedLogins, err)
 	}
 	// Even the right password is refused while locked.
-	if _, _, err := f.auth.Login(ctx, a.Email, testPassword, ClientMeta{}); !errors.Is(err, ErrAccountLocked) {
+	if _, _, err := f.login(ctx, a.Email, testPassword, ClientMeta{}); !errors.Is(err, ErrAccountLocked) {
 		t.Fatalf("right password while locked: err = %v", err)
 	}
 
 	// Once the lock has passed, the right password works again.
 	past := time.Now().Add(-time.Minute)
 	f.db.Model(&entities.Admin{}).Where("id = ?", a.ID).Update("locked_until", past)
-	if _, _, err := f.auth.Login(ctx, a.Email, testPassword, ClientMeta{}); err != nil {
+	if _, _, err := f.login(ctx, a.Email, testPassword, ClientMeta{}); err != nil {
 		t.Fatalf("after the lock expired: %v", err)
 	}
 }
@@ -132,7 +175,7 @@ func TestRefreshRotatesAndDetectsReuse(t *testing.T) {
 	f := newFixture(t)
 	a := f.admin(f.role(false))
 
-	first, _, err := f.auth.Login(ctx, a.Email, testPassword, ClientMeta{})
+	first, _, err := f.login(ctx, a.Email, testPassword, ClientMeta{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +202,7 @@ func TestDeactivatedAdminIsLockedOut(t *testing.T) {
 	superActor := f.actorFor(f.admin(f.role(true)))
 	target := f.admin(f.role(false, rbac.UsersView))
 
-	tokens, _, err := f.auth.Login(ctx, target.Email, testPassword, ClientMeta{})
+	tokens, _, err := f.login(ctx, target.Email, testPassword, ClientMeta{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,7 +218,7 @@ func TestDeactivatedAdminIsLockedOut(t *testing.T) {
 	if _, err := f.auth.Refresh(ctx, tokens.RefreshToken, ClientMeta{}); err == nil {
 		t.Fatal("a deactivated admin could refresh")
 	}
-	if _, _, err := f.auth.Login(ctx, target.Email, testPassword, ClientMeta{}); !errors.Is(err, ErrAccountInactive) {
+	if _, _, err := f.login(ctx, target.Email, testPassword, ClientMeta{}); !errors.Is(err, ErrAccountInactive) {
 		t.Fatalf("login of a deactivated admin: err = %v", err)
 	}
 }

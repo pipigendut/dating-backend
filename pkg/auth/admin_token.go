@@ -63,7 +63,7 @@ func ValidateAdminConfig(appEnv string) error {
 	case secret == os.Getenv("JWT_SECRET"):
 		return errors.New("ADMIN_JWT_SECRET must differ from JWT_SECRET")
 	}
-	return nil
+	return validateTOTPKey(appEnv)
 }
 
 // GenerateAdminAccessToken issues a short-lived access token for an admin.

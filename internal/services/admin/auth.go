@@ -3,6 +3,8 @@ package adminsvc
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -51,59 +53,291 @@ func NewAuthService(admins repository.AdminRepository, auditor *Auditor) *AuthSe
 	return &AuthService{admins: admins, auditor: auditor, now: time.Now}
 }
 
-// Login checks the credentials and opens a session.
-func (s *AuthService) Login(ctx context.Context, email, password string, meta ClientMeta) (*Tokens, *Principal, error) {
+// recoveryCodeCount is how many recovery codes an admin gets at a time.
+const recoveryCodeCount = 10
+
+// MFAChallenge is the second sign-in step: two-factor authentication is
+// mandatory, so a correct password never opens a session by itself.
+type MFAChallenge struct {
+	Token     string
+	ExpiresAt time.Time
+	// SetupRequired: the admin has no 2FA yet and must set it up now.
+	SetupRequired bool
+}
+
+// Login checks the credentials and returns the second step.
+//
+// The failed-attempt counter is only reset by a complete sign-in: otherwise
+// someone who knows the password could reset it at will and keep guessing
+// codes.
+func (s *AuthService) Login(ctx context.Context, email, password string, meta ClientMeta) (*MFAChallenge, error) {
 	admin, err := s.admins.GetByEmail(ctx, email)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		auth.CheckPasswordHash(password, dummyHash)
-		return nil, nil, ErrInvalidCredentials
+		return nil, ErrInvalidCredentials
 	}
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 
 	now := s.now()
 	if admin.LockedUntil != nil && admin.LockedUntil.After(now) {
-		return nil, nil, ErrAccountLocked
+		return nil, ErrAccountLocked
 	}
 
 	if !auth.CheckPasswordHash(password, admin.PasswordHash) {
-		admin.FailedLoginCount++
-		if admin.FailedLoginCount >= maxFailedLogins {
-			until := now.Add(lockDuration)
-			admin.LockedUntil = &until
-			admin.FailedLoginCount = 0
+		if locked, err := s.recordFailure(ctx, admin); err != nil {
+			return nil, err
+		} else if locked {
+			return nil, ErrAccountLocked
 		}
-		if err := s.admins.Update(ctx, admin); err != nil {
-			return nil, nil, err
-		}
-		if admin.LockedUntil != nil && admin.LockedUntil.After(now) {
-			return nil, nil, ErrAccountLocked
-		}
-		return nil, nil, ErrInvalidCredentials
+		return nil, ErrInvalidCredentials
 	}
 
 	// Checked after the password so an inactive account is not revealed to
 	// someone who does not know its password.
 	if !admin.IsActive {
-		return nil, nil, ErrAccountInactive
+		return nil, ErrAccountInactive
 	}
 
+	purpose := auth.MFAVerify
+	if !admin.HasTwoFactor() {
+		purpose = auth.MFASetup
+	}
+	token, exp, err := auth.GenerateAdminMFAToken(admin.ID, purpose, now)
+	if err != nil {
+		return nil, err
+	}
+	return &MFAChallenge{Token: token, ExpiresAt: exp, SetupRequired: purpose == auth.MFASetup}, nil
+}
+
+// SetupTwoFactor starts 2FA setup for an admin who has none: it returns the
+// secret to scan. Until setup is confirmed, every call returns the same
+// secret: a page that asks twice (a double click, a reload) must not end up
+// showing a different QR code from the one stored.
+func (s *AuthService) SetupTwoFactor(ctx context.Context, mfaToken string) (*auth.TOTPEnrollment, error) {
+	admin, err := s.mfaAdmin(ctx, mfaToken, auth.MFASetup)
+	if err != nil {
+		return nil, err
+	}
+	if admin.HasTwoFactor() {
+		return nil, ErrInvalidMFAToken
+	}
+	if admin.TOTPSecret != "" {
+		pending, err := auth.DecryptTOTPSecret(admin.TOTPSecret)
+		if err == nil {
+			return auth.NewTOTPEnrollment(admin.Email, pending)
+		}
+		// Unreadable (e.g. ADMIN_TOTP_KEY changed): start over below.
+	}
+	enrollment, err := auth.NewTOTPEnrollment(admin.Email, "")
+	if err != nil {
+		return nil, err
+	}
+	sealed, err := auth.EncryptTOTPSecret(enrollment.Secret)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.admins.SetPendingTOTP(ctx, admin.ID, sealed); err != nil {
+		return nil, err
+	}
+	return enrollment, nil
+}
+
+// ActivateTwoFactor confirms setup with a code from the authenticator, turns
+// 2FA on and signs the admin in. The recovery codes are shown once.
+func (s *AuthService) ActivateTwoFactor(ctx context.Context, mfaToken, code string, meta ClientMeta) (*Tokens, *Principal, []string, error) {
+	admin, err := s.mfaAdmin(ctx, mfaToken, auth.MFASetup)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if admin.HasTwoFactor() || admin.TOTPSecret == "" {
+		return nil, nil, nil, fmt.Errorf("%w: start the setup first", ErrValidation)
+	}
+	if err := s.checkCode(ctx, admin, code); err != nil {
+		return nil, nil, nil, err
+	}
+
+	codes, err := auth.NewRecoveryCodes(recoveryCodeCount)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if err := s.admins.EnableTOTP(ctx, admin.ID, s.now(), hashCodes(codes)); err != nil {
+		return nil, nil, nil, err
+	}
+	tokens, principal, err := s.completeLogin(ctx, admin, meta, "totp_setup")
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	s.auditor.Record(ctx, Actor{Principal: principal, IP: meta.IP}, ActionTwoFactorEnable, "admin", admin.ID.String(), nil)
+	return tokens, principal, codes, nil
+}
+
+// VerifyTwoFactor finishes a sign-in with a code from the authenticator or a
+// recovery code. Wrong codes count towards the account lock, like passwords.
+func (s *AuthService) VerifyTwoFactor(ctx context.Context, mfaToken, code, recoveryCode string, meta ClientMeta) (*Tokens, *Principal, error) {
+	admin, err := s.mfaAdmin(ctx, mfaToken, auth.MFAVerify)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !admin.HasTwoFactor() {
+		// 2FA was reset after this step began.
+		return nil, nil, ErrInvalidMFAToken
+	}
+
+	method := "totp"
+	if strings.TrimSpace(recoveryCode) != "" {
+		method = "recovery_code"
+		ok, err := s.admins.UseRecoveryCode(ctx, admin.ID, auth.HashRecoveryCode(recoveryCode), s.now())
+		if err != nil {
+			return nil, nil, err
+		}
+		if !ok {
+			return nil, nil, s.codeFailure(ctx, admin)
+		}
+	} else if err := s.checkCode(ctx, admin, code); err != nil {
+		return nil, nil, err
+	}
+	return s.completeLogin(ctx, admin, meta, method)
+}
+
+// TwoFactorStatus is what the account page shows about 2FA.
+type TwoFactorStatus struct {
+	EnabledAt         *time.Time
+	RecoveryCodesLeft int64
+}
+
+func (s *AuthService) TwoFactorStatus(ctx context.Context, adminID uuid.UUID) (*TwoFactorStatus, error) {
+	admin, err := s.admins.GetByID(ctx, adminID)
+	if err != nil {
+		return nil, err
+	}
+	left, err := s.admins.CountUnusedRecoveryCodes(ctx, adminID)
+	if err != nil {
+		return nil, err
+	}
+	return &TwoFactorStatus{EnabledAt: admin.TOTPEnabledAt, RecoveryCodesLeft: left}, nil
+}
+
+// RegenerateRecoveryCodes replaces the signed-in admin's recovery codes. A
+// current code from the authenticator is required, so a stolen session alone
+// cannot mint new ones.
+func (s *AuthService) RegenerateRecoveryCodes(ctx context.Context, actor Actor, code string) ([]string, error) {
+	if actor.Principal == nil {
+		return nil, ErrUnauthenticated
+	}
+	admin, err := s.admins.GetByID(ctx, actor.Principal.Admin.ID)
+	if err != nil {
+		return nil, err
+	}
+	if !admin.HasTwoFactor() {
+		return nil, fmt.Errorf("%w: two-factor authentication is not set up", ErrValidation)
+	}
+	if err := s.checkCode(ctx, admin, code); err != nil {
+		return nil, err
+	}
+	codes, err := auth.NewRecoveryCodes(recoveryCodeCount)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.admins.ReplaceRecoveryCodes(ctx, admin.ID, hashCodes(codes)); err != nil {
+		return nil, err
+	}
+	s.auditor.Record(ctx, actor, ActionRecoveryCodesNew, "admin", admin.ID.String(), nil)
+	return codes, nil
+}
+
+// mfaAdmin resolves the admin of an MFA token and checks they may still sign in.
+func (s *AuthService) mfaAdmin(ctx context.Context, mfaToken string, purpose auth.MFAPurpose) (*entities.Admin, error) {
+	id, got, err := auth.ValidateAdminMFAToken(mfaToken)
+	if err != nil || got != purpose {
+		return nil, ErrInvalidMFAToken
+	}
+	admin, err := s.admins.GetByID(ctx, id)
+	if err != nil {
+		return nil, ErrInvalidMFAToken
+	}
+	if !admin.IsActive {
+		return nil, ErrAccountInactive
+	}
+	if admin.LockedUntil != nil && admin.LockedUntil.After(s.now()) {
+		return nil, ErrAccountLocked
+	}
+	return admin, nil
+}
+
+// checkCode verifies a code against the admin's secret and spends its time
+// step, so the same code cannot be used twice.
+func (s *AuthService) checkCode(ctx context.Context, admin *entities.Admin, code string) error {
+	secret, err := auth.DecryptTOTPSecret(admin.TOTPSecret)
+	if err != nil {
+		return err
+	}
+	step, ok := auth.MatchTOTP(secret, code, s.now())
+	if !ok {
+		return s.codeFailure(ctx, admin)
+	}
+	fresh, err := s.admins.ClaimTOTPStep(ctx, admin.ID, step)
+	if err != nil {
+		return err
+	}
+	if !fresh {
+		return s.codeFailure(ctx, admin)
+	}
+	return nil
+}
+
+func (s *AuthService) codeFailure(ctx context.Context, admin *entities.Admin) error {
+	locked, err := s.recordFailure(ctx, admin)
+	if err != nil {
+		return err
+	}
+	if locked {
+		return ErrAccountLocked
+	}
+	return ErrInvalidMFACode
+}
+
+// recordFailure counts a wrong password or code and locks the account after
+// maxFailedLogins in a row. It reports whether the account is now locked.
+func (s *AuthService) recordFailure(ctx context.Context, admin *entities.Admin) (bool, error) {
+	admin.FailedLoginCount++
+	if admin.FailedLoginCount >= maxFailedLogins {
+		until := s.now().Add(lockDuration)
+		admin.LockedUntil = &until
+		admin.FailedLoginCount = 0
+	}
+	if err := s.admins.Update(ctx, admin); err != nil {
+		return false, err
+	}
+	return admin.LockedUntil != nil && admin.LockedUntil.After(s.now()), nil
+}
+
+// completeLogin opens a session once both factors are verified.
+func (s *AuthService) completeLogin(ctx context.Context, admin *entities.Admin, meta ClientMeta, method string) (*Tokens, *Principal, error) {
+	now := s.now()
 	admin.FailedLoginCount = 0
 	admin.LockedUntil = nil
 	admin.LastLoginAt = &now
 	if err := s.admins.Update(ctx, admin); err != nil {
 		return nil, nil, err
 	}
-
 	tokens, familyID, err := s.openSession(ctx, admin.ID, uuid.Nil, time.Time{}, meta)
 	if err != nil {
 		return nil, nil, err
 	}
 	principal := principalOf(admin)
 	principal.SessionID = familyID
-	s.auditor.Record(ctx, Actor{Principal: principal, IP: meta.IP}, ActionLogin, "admin", admin.ID.String(), nil)
+	s.auditor.Record(ctx, Actor{Principal: principal, IP: meta.IP}, ActionLogin, "admin", admin.ID.String(), map[string]any{"method": method})
 	return tokens, principal, nil
+}
+
+func hashCodes(codes []string) []string {
+	out := make([]string, len(codes))
+	for i, c := range codes {
+		out[i] = auth.HashRecoveryCode(c)
+	}
+	return out
 }
 
 // Refresh exchanges a refresh token for new tokens.

@@ -53,7 +53,8 @@ func fail(c *gin.Context, err error) {
 		errors.Is(err, services.ErrInvalidMedia), errors.Is(err, services.ErrUnknownMediaPurpose):
 		status, message = http.StatusBadRequest, err.Error()
 	case errors.Is(err, adminsvc.ErrInvalidCredentials), errors.Is(err, adminsvc.ErrInvalidRefreshToken),
-		errors.Is(err, adminsvc.ErrUnauthenticated), errors.Is(err, adminsvc.ErrAccountInactive):
+		errors.Is(err, adminsvc.ErrUnauthenticated), errors.Is(err, adminsvc.ErrAccountInactive),
+		errors.Is(err, adminsvc.ErrInvalidMFAToken), errors.Is(err, adminsvc.ErrInvalidMFACode):
 		status, message = http.StatusUnauthorized, err.Error()
 	case errors.Is(err, adminsvc.ErrAccountLocked):
 		status, message = http.StatusTooManyRequests, err.Error()

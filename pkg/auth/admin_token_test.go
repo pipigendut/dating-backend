@@ -81,6 +81,8 @@ func TestValidateAdminConfig(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("ADMIN_JWT_SECRET", tc.secret)
 			t.Setenv("JWT_SECRET", tc.userSecret)
+			// The 2FA key is checked separately (TestProductionNeedsATOTPKey).
+			t.Setenv("ADMIN_TOTP_KEY", strings.Repeat("t", 32))
 			if err := ValidateAdminConfig(tc.env); (err != nil) != tc.wantErr {
 				t.Fatalf("err = %v, wantErr %v", err, tc.wantErr)
 			}

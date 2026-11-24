@@ -35,6 +35,12 @@ func Register(r *gin.Engine, cfg Config) {
 	auth.POST("/login", limit.PerIP("admin-login", 10, time.Minute), h.Login)
 	auth.POST("/refresh", limit.PerIP("admin-refresh", 60, time.Minute), h.Refresh)
 	auth.POST("/logout", h.Logout)
+	// The second sign-in step. Each code guess also counts towards the
+	// account lock.
+	twoFactor := limit.PerIP("admin-2fa", 30, time.Minute)
+	auth.POST("/2fa/setup", twoFactor, h.SetupTwoFactor)
+	auth.POST("/2fa/activate", twoFactor, h.ActivateTwoFactor)
+	auth.POST("/2fa/verify", twoFactor, h.VerifyTwoFactor)
 
 	// Everything below requires a signed-in admin.
 	secured := api.Group("")
@@ -43,6 +49,8 @@ func Register(r *gin.Engine, cfg Config) {
 
 	secured.GET("/auth/me", h.Me)
 	secured.POST("/auth/password", h.ChangePassword)
+	secured.GET("/auth/2fa", h.TwoFactorStatus)
+	secured.POST("/auth/2fa/recovery-codes", h.RegenerateRecoveryCodes)
 	// Your own sessions need no permission.
 	secured.GET("/auth/sessions", h.ListMySessions)
 	secured.DELETE("/auth/sessions/:sid", h.RevokeMySession)
@@ -104,6 +112,7 @@ func Register(r *gin.Engine, cfg Config) {
 	admins.POST("", can(rbac.AdminsManage), h.CreateAdmin)
 	admins.PATCH("/:id", can(rbac.AdminsManage), h.UpdateAdmin)
 	admins.POST("/:id/password", can(rbac.AdminsManage), h.ResetAdminPassword)
+	admins.POST("/:id/2fa/reset", can(rbac.AdminsManage), h.ResetAdminTwoFactor) // super admins only (service)
 	admins.GET("/:id/sessions", can(rbac.AdminsView), h.ListAdminSessions)
 	admins.DELETE("/:id/sessions/:sid", can(rbac.AdminsManage), h.RevokeAdminSession)
 	admins.POST("/:id/sessions/revoke-all", can(rbac.AdminsManage), h.RevokeAllAdminSessions)

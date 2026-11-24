@@ -12,7 +12,7 @@ import (
 // signIn opens a session for a and returns its tokens and acting identity.
 func (f *fixture) signIn(a *entities.Admin, userAgent string) (*Tokens, Actor) {
 	f.t.Helper()
-	tokens, principal, err := f.auth.Login(context.Background(), a.Email, testPassword, ClientMeta{IP: "10.0.0.1", UserAgent: userAgent})
+	tokens, principal, err := f.login(context.Background(), a.Email, testPassword, ClientMeta{IP: "10.0.0.1", UserAgent: userAgent})
 	if err != nil {
 		f.t.Fatalf("login: %v", err)
 	}

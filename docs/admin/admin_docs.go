@@ -163,6 +163,37 @@ const docTemplateadmin = `{
                 }
             }
         },
+        "/admins/{id}/2fa/reset": {
+            "post": {
+                "security": [
+                    {
+                        "AdminBearer": []
+                    }
+                ],
+                "description": "For an admin who lost their authenticator and recovery codes. They are signed out everywhere and set 2FA up again on their next sign-in.",
+                "tags": [
+                    "admin-accounts"
+                ],
+                "summary": "Reset an admin's 2FA (super admins only)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Admin ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/admins/{id}/password": {
             "post": {
                 "security": [
@@ -615,7 +646,130 @@ const docTemplateadmin = `{
                 }
             }
         },
-        "/auth/login": {
+        "/auth/2fa": {
+            "get": {
+                "security": [
+                    {
+                        "AdminBearer": []
+                    }
+                ],
+                "tags": [
+                    "admin-auth"
+                ],
+                "summary": "The signed-in admin's 2FA status",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/admindto.TwoFactorStatusResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/auth/2fa/activate": {
+            "post": {
+                "description": "Turns 2FA on, signs in, and returns the recovery codes (shown once).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-auth"
+                ],
+                "summary": "Sign in, step 3 (first time): confirm 2FA with a code",
+                "parameters": [
+                    {
+                        "description": "MFA token and code",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/admindto.TwoFactorActivateRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/admindto.TwoFactorActivateResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/auth/2fa/recovery-codes": {
+            "post": {
+                "security": [
+                    {
+                        "AdminBearer": []
+                    }
+                ],
+                "tags": [
+                    "admin-auth"
+                ],
+                "summary": "Replace your recovery codes (needs a current 2FA code)",
+                "parameters": [
+                    {
+                        "description": "Current code",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/admindto.RecoveryCodesRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/admindto.RecoveryCodesResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/auth/2fa/setup": {
             "post": {
                 "consumes": [
                     "application/json"
@@ -626,7 +780,98 @@ const docTemplateadmin = `{
                 "tags": [
                     "admin-auth"
                 ],
-                "summary": "Sign in to the admin dashboard",
+                "summary": "Sign in, step 2 (first time): get a 2FA secret to scan",
+                "parameters": [
+                    {
+                        "description": "MFA token from /auth/login",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/admindto.TwoFactorSetupRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/admindto.TwoFactorSetupResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/auth/2fa/verify": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-auth"
+                ],
+                "summary": "Sign in, step 2: a code from the authenticator, or a recovery code",
+                "parameters": [
+                    {
+                        "description": "MFA token and code",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/admindto.TwoFactorVerifyRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/admindto.LoginResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/auth/login": {
+            "post": {
+                "description": "Two-factor authentication is mandatory, so a correct password returns an MFA token for step 2: /auth/2fa/verify, or /auth/2fa/setup and /auth/2fa/activate when setup_required.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-auth"
+                ],
+                "summary": "Sign in, step 1: the password",
                 "parameters": [
                     {
                         "description": "Credentials",
@@ -650,7 +895,7 @@ const docTemplateadmin = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/admindto.LoginResponse"
+                                            "$ref": "#/definitions/admindto.MFAChallengeResponse"
                                         }
                                     }
                                 }
@@ -2479,6 +2724,10 @@ const docTemplateadmin = `{
                 },
                 "role": {
                     "$ref": "#/definitions/admindto.RoleSummary"
+                },
+                "two_factor_enabled": {
+                    "description": "TwoFactorEnabled: 2FA is set up (it is mandatory, so false means the\nadmin will be asked to set it up on their next sign-in).",
+                    "type": "boolean"
                 }
             }
         },
@@ -2730,6 +2979,21 @@ const docTemplateadmin = `{
                 }
             }
         },
+        "admindto.MFAChallengeResponse": {
+            "type": "object",
+            "properties": {
+                "expires_at": {
+                    "type": "string"
+                },
+                "mfa_token": {
+                    "type": "string"
+                },
+                "setup_required": {
+                    "description": "SetupRequired: the admin has no 2FA yet and sets it up now.",
+                    "type": "boolean"
+                }
+            }
+        },
         "admindto.MeResponse": {
             "type": "object",
             "properties": {
@@ -2762,6 +3026,10 @@ const docTemplateadmin = `{
                 },
                 "role": {
                     "$ref": "#/definitions/admindto.RoleSummary"
+                },
+                "two_factor_enabled": {
+                    "description": "TwoFactorEnabled: 2FA is set up (it is mandatory, so false means the\nadmin will be asked to set it up on their next sign-in).",
+                    "type": "boolean"
                 }
             }
         },
@@ -3019,6 +3287,29 @@ const docTemplateadmin = `{
                 }
             }
         },
+        "admindto.RecoveryCodesRequest": {
+            "type": "object",
+            "required": [
+                "code"
+            ],
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "example": "123456"
+                }
+            }
+        },
+        "admindto.RecoveryCodesResponse": {
+            "type": "object",
+            "properties": {
+                "recovery_codes": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
         "admindto.RefreshRequest": {
             "type": "object",
             "required": [
@@ -3270,6 +3561,106 @@ const docTemplateadmin = `{
                 },
                 "refresh_token": {
                     "type": "string"
+                }
+            }
+        },
+        "admindto.TwoFactorActivateRequest": {
+            "type": "object",
+            "required": [
+                "code",
+                "mfa_token"
+            ],
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "example": "123456"
+                },
+                "mfa_token": {
+                    "type": "string"
+                }
+            }
+        },
+        "admindto.TwoFactorActivateResponse": {
+            "type": "object",
+            "properties": {
+                "access_expires_at": {
+                    "type": "string"
+                },
+                "access_token": {
+                    "type": "string"
+                },
+                "admin": {
+                    "$ref": "#/definitions/admindto.MeResponse"
+                },
+                "recovery_codes": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "refresh_expires_at": {
+                    "type": "string"
+                },
+                "refresh_token": {
+                    "type": "string"
+                }
+            }
+        },
+        "admindto.TwoFactorSetupRequest": {
+            "type": "object",
+            "required": [
+                "mfa_token"
+            ],
+            "properties": {
+                "mfa_token": {
+                    "type": "string"
+                }
+            }
+        },
+        "admindto.TwoFactorSetupResponse": {
+            "type": "object",
+            "properties": {
+                "otpauth_url": {
+                    "description": "what the QR code encodes",
+                    "type": "string"
+                },
+                "qr_code": {
+                    "description": "data:image/png;base64,...",
+                    "type": "string"
+                },
+                "secret": {
+                    "description": "for typing in by hand",
+                    "type": "string"
+                }
+            }
+        },
+        "admindto.TwoFactorStatusResponse": {
+            "type": "object",
+            "properties": {
+                "enabled_at": {
+                    "type": "string"
+                },
+                "recovery_codes_left": {
+                    "type": "integer"
+                }
+            }
+        },
+        "admindto.TwoFactorVerifyRequest": {
+            "type": "object",
+            "required": [
+                "mfa_token"
+            ],
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "example": "123456"
+                },
+                "mfa_token": {
+                    "type": "string"
+                },
+                "recovery_code": {
+                    "type": "string",
+                    "example": "K7QM-2XRA-PZ4D"
                 }
             }
         },

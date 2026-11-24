@@ -54,6 +54,14 @@ elif [ "${#admin_secret}" -lt 32 ]; then
 elif [ "$admin_secret" = "$secret" ]; then
     fail "ADMIN_JWT_SECRET must differ from JWT_SECRET"
 fi
+totp_key="$(value ADMIN_TOTP_KEY)"
+if [ -z "$totp_key" ]; then
+    fail "ADMIN_TOTP_KEY is required: it encrypts admins' 2FA secrets (generate one with: openssl rand -hex 32)"
+elif [ "${#totp_key}" -lt 32 ]; then
+    fail "ADMIN_TOTP_KEY is too short (${#totp_key} characters, need at least 32)"
+elif [ "$totp_key" = "$admin_secret" ]; then
+    fail "ADMIN_TOTP_KEY must differ from ADMIN_JWT_SECRET"
+fi
 require BASIC_AUTH_USER
 require BASIC_AUTH_PASS
 [ "$(value BASIC_AUTH_PASS)" = "swipee-secret-2026" ] && warn "BASIC_AUTH_PASS is the public example value from .env.example"

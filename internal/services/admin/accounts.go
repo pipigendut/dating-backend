@@ -181,6 +181,29 @@ func (s *AccountService) ResetPassword(ctx context.Context, actor Actor, id uuid
 	return nil
 }
 
+// ResetTwoFactor turns off another admin's 2FA, for when they lost both
+// their authenticator and their recovery codes. Only a super admin may do it.
+// The admin is signed out everywhere and sets 2FA up again on their next
+// sign-in.
+func (s *AccountService) ResetTwoFactor(ctx context.Context, actor Actor, id uuid.UUID) error {
+	if !actor.isSuper() {
+		return fmt.Errorf("%w: only a super admin can reset two-factor authentication", ErrForbidden)
+	}
+	if actor.Principal.Admin.ID == id {
+		return fmt.Errorf("%w: you cannot reset your own two-factor authentication; use your recovery codes", ErrForbidden)
+	}
+	admin, err := s.GetAdmin(ctx, id)
+	if err != nil {
+		return err
+	}
+	if err := s.admins.ResetTOTP(ctx, admin.ID); err != nil {
+		return err
+	}
+	_ = s.auth.RevokeAll(ctx, admin.ID)
+	s.auditor.Record(ctx, actor, ActionTwoFactorReset, "admin", admin.ID.String(), map[string]any{"email": admin.Email})
+	return nil
+}
+
 // ChangeOwnPassword lets an admin change their password, given the current one.
 func (s *AccountService) ChangeOwnPassword(ctx context.Context, actor Actor, current, next string) error {
 	id := actor.adminID()

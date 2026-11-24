@@ -61,7 +61,8 @@ func (r *adminRepository) Create(ctx context.Context, admin *entities.Admin) err
 }
 
 func (r *adminRepository) Update(ctx context.Context, admin *entities.Admin) error {
-	return r.db.WithContext(ctx).Omit("Role", "CreatedAt").Save(admin).Error
+	// The 2FA columns are only written by the methods below.
+	return r.db.WithContext(ctx).Omit("Role", "CreatedAt", "TOTPSecret", "TOTPEnabledAt", "TOTPLastStep").Save(admin).Error
 }
 
 func (r *adminRepository) CountActiveSuper(ctx context.Context) (int64, error) {
@@ -140,6 +141,71 @@ func (r *adminRepository) IsSessionEnded(ctx context.Context, familyID uuid.UUID
 		"SELECT EXISTS (SELECT 1 FROM admin_sessions WHERE family_id = ? AND ended_at IS NOT NULL)", familyID,
 	).Scan(&ended).Error
 	return ended, err
+}
+
+func (r *adminRepository) SetPendingTOTP(ctx context.Context, adminID uuid.UUID, encryptedSecret string) error {
+	return r.db.WithContext(ctx).Model(&entities.Admin{}).Where("id = ?", adminID).
+		Updates(map[string]any{"totp_secret": encryptedSecret, "totp_enabled_at": nil, "totp_last_step": nil}).Error
+}
+
+func (r *adminRepository) EnableTOTP(ctx context.Context, adminID uuid.UUID, at time.Time, recoveryCodeHashes []string) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&entities.Admin{}).Where("id = ?", adminID).Update("totp_enabled_at", at).Error; err != nil {
+			return err
+		}
+		return replaceRecoveryCodes(tx, adminID, recoveryCodeHashes)
+	})
+}
+
+func (r *adminRepository) ClaimTOTPStep(ctx context.Context, adminID uuid.UUID, step int64) (bool, error) {
+	res := r.db.WithContext(ctx).Model(&entities.Admin{}).
+		Where("id = ? AND (totp_last_step IS NULL OR totp_last_step < ?)", adminID, step).
+		Update("totp_last_step", step)
+	return res.RowsAffected > 0, res.Error
+}
+
+func (r *adminRepository) UseRecoveryCode(ctx context.Context, adminID uuid.UUID, codeHash string, at time.Time) (bool, error) {
+	res := r.db.WithContext(ctx).Model(&entities.AdminRecoveryCode{}).
+		Where("admin_id = ? AND code_hash = ? AND used_at IS NULL", adminID, codeHash).
+		Update("used_at", at)
+	return res.RowsAffected > 0, res.Error
+}
+
+func (r *adminRepository) ReplaceRecoveryCodes(ctx context.Context, adminID uuid.UUID, codeHashes []string) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		return replaceRecoveryCodes(tx, adminID, codeHashes)
+	})
+}
+
+func replaceRecoveryCodes(tx *gorm.DB, adminID uuid.UUID, codeHashes []string) error {
+	if err := tx.Where("admin_id = ?", adminID).Delete(&entities.AdminRecoveryCode{}).Error; err != nil {
+		return err
+	}
+	if len(codeHashes) == 0 {
+		return nil
+	}
+	rows := make([]entities.AdminRecoveryCode, len(codeHashes))
+	for i, h := range codeHashes {
+		rows[i] = entities.AdminRecoveryCode{ID: uuid.New(), AdminID: adminID, CodeHash: h}
+	}
+	return tx.Create(&rows).Error
+}
+
+func (r *adminRepository) CountUnusedRecoveryCodes(ctx context.Context, adminID uuid.UUID) (int64, error) {
+	var n int64
+	err := r.db.WithContext(ctx).Model(&entities.AdminRecoveryCode{}).
+		Where("admin_id = ? AND used_at IS NULL", adminID).Count(&n).Error
+	return n, err
+}
+
+func (r *adminRepository) ResetTOTP(ctx context.Context, adminID uuid.UUID) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&entities.Admin{}).Where("id = ?", adminID).
+			Updates(map[string]any{"totp_secret": nil, "totp_enabled_at": nil, "totp_last_step": nil}).Error; err != nil {
+			return err
+		}
+		return replaceRecoveryCodes(tx, adminID, nil)
+	})
 }
 
 // ---------------------------------------------------------------------------

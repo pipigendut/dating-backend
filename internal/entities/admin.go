@@ -40,8 +40,30 @@ type Admin struct {
 	FailedLoginCount int        `gorm:"default:0" json:"-"`
 	LockedUntil      *time.Time `json:"-"`
 
+	// Two-factor authentication (TOTP). TOTPSecret is encrypted; it is set
+	// during setup, and TOTPEnabledAt once the admin confirmed a code. These
+	// are only written through the dedicated repository methods.
+	TOTPSecret    string     `gorm:"column:totp_secret" json:"-"`
+	TOTPEnabledAt *time.Time `gorm:"column:totp_enabled_at" json:"-"`
+	TOTPLastStep  *int64     `gorm:"column:totp_last_step" json:"-"`
+
 	Role *Role `gorm:"foreignKey:RoleID" json:"role,omitempty"`
 }
+
+// HasTwoFactor reports whether the admin finished setting up 2FA.
+func (a *Admin) HasTwoFactor() bool { return a.TOTPEnabledAt != nil && a.TOTPSecret != "" }
+
+// AdminRecoveryCode is a single-use code for signing in without the
+// authenticator. Only its hash is stored.
+type AdminRecoveryCode struct {
+	ID        uuid.UUID `gorm:"type:uuid;primaryKey"`
+	CreatedAt time.Time
+	AdminID   uuid.UUID `gorm:"type:uuid;not null;index"`
+	CodeHash  string    `gorm:"not null"`
+	UsedAt    *time.Time
+}
+
+func (AdminRecoveryCode) TableName() string { return "admin_recovery_codes" }
 
 // AdminSession is a refresh token of an admin. Only its hash is stored.
 //

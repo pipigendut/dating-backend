@@ -25,6 +25,25 @@ type AdminRepository interface {
 	// RevokeSession revokes a session that is still active and reports
 	// whether it did; a session can be used for one refresh only.
 	RevokeSession(ctx context.Context, id uuid.UUID, at time.Time) (bool, error)
+
+	// Two-factor authentication. Update never touches these columns, so a
+	// stale copy of the admin cannot undo them.
+
+	// SetPendingTOTP stores a new (encrypted) secret that is not enabled yet.
+	SetPendingTOTP(ctx context.Context, adminID uuid.UUID, encryptedSecret string) error
+	// EnableTOTP turns 2FA on and replaces the recovery codes, in one go.
+	EnableTOTP(ctx context.Context, adminID uuid.UUID, at time.Time, recoveryCodeHashes []string) error
+	// ClaimTOTPStep records that the code of step was used. It reports false
+	// if that step or a later one was already used (a replayed code).
+	ClaimTOTPStep(ctx context.Context, adminID uuid.UUID, step int64) (bool, error)
+	// UseRecoveryCode spends an unused recovery code and reports whether
+	// there was one with this hash.
+	UseRecoveryCode(ctx context.Context, adminID uuid.UUID, codeHash string, at time.Time) (bool, error)
+	ReplaceRecoveryCodes(ctx context.Context, adminID uuid.UUID, codeHashes []string) error
+	CountUnusedRecoveryCodes(ctx context.Context, adminID uuid.UUID) (int64, error)
+	// ResetTOTP turns 2FA off and deletes the recovery codes; the admin sets
+	// it up again on their next sign-in.
+	ResetTOTP(ctx context.Context, adminID uuid.UUID) error
 	// ListActiveSessions returns the current row of every session of an admin
 	// that is neither ended nor expired, most recently used first.
 	ListActiveSessions(ctx context.Context, adminID uuid.UUID, now time.Time) ([]entities.AdminSession, error)

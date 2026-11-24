@@ -10,6 +10,9 @@ var (
 	ErrAccountInactive     = errors.New("this admin account is deactivated")
 	ErrInvalidRefreshToken = errors.New("session expired; sign in again")
 	ErrUnauthenticated     = errors.New("authentication required")
+	// ErrInvalidMFAToken: the second sign-in step expired or does not fit.
+	ErrInvalidMFAToken = errors.New("this sign-in step has expired; sign in again")
+	ErrInvalidMFACode  = errors.New("the code is incorrect")
 
 	ErrNotFound   = errors.New("not found")
 	ErrValidation = errors.New("validation failed")
