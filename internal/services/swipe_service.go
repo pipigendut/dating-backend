@@ -609,9 +609,12 @@ func (s *swipeService) CreateSwipe(ctx context.Context, swiperUserID, swiperEnti
 
 		// 3. Update User stats and limits
 		now := time.Now()
-		// Reset daily swipe count if it's a new day
-		if user.LastActiveAt.Year() != now.Year() || user.LastActiveAt.Month() != now.Month() || user.LastActiveAt.Day() != now.Day() {
+		// Reset the daily swipe count on a new day. last_active_at cannot
+		// tell: signing in and token refreshes move it too.
+		today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+		if user.SwipeCountDate == nil || user.SwipeCountDate.Format(time.DateOnly) != today.Format(time.DateOnly) {
 			user.SwipeCountToday = 0
+			user.SwipeCountDate = &today
 		}
 		user.LastActiveAt = now
 

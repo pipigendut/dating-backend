@@ -195,9 +195,11 @@ func TestSwipeDailyLimitForFreeUsers(t *testing.T) {
 		t.Fatal("the refused swipe was recorded anyway")
 	}
 
-	t.Run("resets the next day", func(t *testing.T) {
+	t.Run("resets the next day, even after signing in that day", func(t *testing.T) {
+		// The count is from yesterday, but alice already opened the app today,
+		// which moves last_active_at to now.
 		yesterday := time.Now().AddDate(0, 0, -1)
-		if err := f.db.Exec(`UPDATE users SET last_active_at = ? WHERE id = ?`, yesterday, alice.ID).Error; err != nil {
+		if err := f.db.Exec(`UPDATE users SET swipe_count_date = ?, last_active_at = NOW() WHERE id = ?`, yesterday, alice.ID).Error; err != nil {
 			t.Fatal(err)
 		}
 		if _, err := f.swipe(alice, alice.EntityID, extra.EntityID, entities.SwipeDirectionLike); err != nil {
