@@ -1,3 +1,4 @@
+// Package fcm implements push.Sender with Firebase Cloud Messaging.
 package fcm
 
 import (
@@ -8,6 +9,8 @@ import (
 	firebase "firebase.google.com/go/v4"
 	"firebase.google.com/go/v4/messaging"
 	"google.golang.org/api/option"
+
+	"github.com/pipigendut/dating-backend/internal/providers/push"
 )
 
 type Client struct {
@@ -127,3 +130,5 @@ func (c *Client) SendMulticast(ctx context.Context, tokens []string, title, body
 
 	return nil
 }
+
+var _ push.Sender = (*Client)(nil)

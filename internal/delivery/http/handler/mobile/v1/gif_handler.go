@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	base "github.com/pipigendut/dating-backend/internal/delivery/http/dto"
+	dtov1 "github.com/pipigendut/dating-backend/internal/delivery/http/dto/mobile/v1"
 	"github.com/pipigendut/dating-backend/internal/entities"
 	"github.com/pipigendut/dating-backend/internal/services"
 )
@@ -54,17 +55,10 @@ func (h *GifHandler) Trending(c *gin.Context) {
 	base.OK(c, gifs)
 }
 
-type SendGifRequest struct {
-	ConversationID uuid.UUID `json:"conversation_id" binding:"required"`
-	URL            string    `json:"url" binding:"required"`
-	Width          int       `json:"width"`
-	Height         int       `json:"height"`
-}
-
 func (h *GifHandler) SendGifMessage(c *gin.Context) {
 	userID := c.MustGet("userID").(uuid.UUID)
 
-	var req SendGifRequest
+	var req dtov1.SendGifRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		base.Error(c, http.StatusBadRequest, "Invalid request body", err.Error())
 		return

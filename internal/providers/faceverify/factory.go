@@ -1,12 +1,12 @@
-package ml
+package faceverify
 
 import (
 	"fmt"
 	"os"
 )
 
-// FaceVerificationFactory returns the configured provider based on an environment variable
-func NewProvider() (FaceVerificationProvider, error) {
+// NewProvider returns the configured provider based on an environment variable
+func NewProvider() (Provider, error) {
 	providerType := os.Getenv("FACE_VERIFICATION_PROVIDER")
 	if providerType == "" {
 		providerType = "mock" // Default to mock for development
@@ -24,7 +24,11 @@ func NewProvider() (FaceVerificationProvider, error) {
 			modelPath = "./lib/face-verification/models/arcface_resnet50.onnx"
 		}
 		libPath := os.Getenv("ONNXRUNTIME_SHARED_LIBRARY_PATH")
-		return NewONNXProvider(modelPath, libPath)
+		p, err := NewONNXProvider(modelPath, libPath)
+		if err != nil {
+			return nil, err // a nil interface, not a nil *ONNXProvider inside one
+		}
+		return p, nil
 	default:
 		return NewMockProvider(), nil
 	}

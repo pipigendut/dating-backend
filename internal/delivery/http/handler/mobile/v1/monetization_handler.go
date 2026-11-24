@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	base "github.com/pipigendut/dating-backend/internal/delivery/http/dto"
+	dtov1 "github.com/pipigendut/dating-backend/internal/delivery/http/dto/mobile/v1"
 	"github.com/pipigendut/dating-backend/internal/delivery/http/mapper"
 	"github.com/pipigendut/dating-backend/internal/repository"
 	"github.com/pipigendut/dating-backend/internal/services"
@@ -60,23 +61,17 @@ func (h *MonetizationHandler) GetConsumableItems(c *gin.Context) {
 	base.OK(c, items)
 }
 
-type PurchaseRequest struct {
-	ItemID  string `json:"item_id"`
-	PlanID  string `json:"plan_id"`
-	PriceID string `json:"price_id"`
-}
-
 // PurchaseConsumable godoc
 // @Summary Purchase a consumable item
 // @Tags Monetization
 // @Accept json
 // @Produce json
 // @Security BearerAuth
-// @Param request body PurchaseRequest true "Purchase Request"
+// @Param request body dtov1.PurchaseRequest true "Purchase Request"
 // @Success 200 {object} base.BaseResponse
 // @Router /monetization/purchase/consumable [post]
 func (h *MonetizationHandler) PurchaseConsumable(c *gin.Context) {
-	var req PurchaseRequest
+	var req dtov1.PurchaseRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		base.Error(c, http.StatusBadRequest, "Invalid request", err.Error())
 		return
@@ -102,11 +97,11 @@ func (h *MonetizationHandler) PurchaseConsumable(c *gin.Context) {
 // @Accept json
 // @Produce json
 // @Security BearerAuth
-// @Param request body PurchaseRequest true "Purchase Request"
+// @Param request body dtov1.PurchaseRequest true "Purchase Request"
 // @Success 200 {object} base.BaseResponse
 // @Router /monetization/purchase/plan [post]
 func (h *MonetizationHandler) PurchasePlan(c *gin.Context) {
-	var req PurchaseRequest
+	var req dtov1.PurchaseRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		base.Error(c, http.StatusBadRequest, "Invalid request", err.Error())
 		return
@@ -205,7 +200,7 @@ func (h *MonetizationHandler) GetBoostAvailability(c *gin.Context) {
 // @Tags Monetization
 // @Produce json
 // @Security BearerAuth
-// @Param request body ActivateBoostRequest true "Boost activation details"
+// @Param request body dtov1.ActivateBoostRequest true "Boost activation details"
 // @Success 200 {object} base.BaseResponse
 // @Router /boosts/activate [post]
 func (h *MonetizationHandler) ActivateBoost(c *gin.Context) {
@@ -216,7 +211,7 @@ func (h *MonetizationHandler) ActivateBoost(c *gin.Context) {
 	}
 	userID := val.(uuid.UUID)
 
-	var req ActivateBoostRequest
+	var req dtov1.ActivateBoostRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		base.Error(c, http.StatusBadRequest, "Invalid request", err.Error())
 		return
@@ -236,8 +231,4 @@ func (h *MonetizationHandler) ActivateBoost(c *gin.Context) {
 		"message":    "Boost activated successfully",
 		"expires_at": boost.ExpiresAt,
 	})
-}
-
-type ActivateBoostRequest struct {
-	EntityID uuid.UUID `json:"entity_id" binding:"required"`
 }

@@ -18,6 +18,42 @@ definitions:
     required:
     - token
     type: object
+  dtov1.ActivateBoostRequest:
+    properties:
+      entity_id:
+        type: string
+    required:
+    - entity_id
+    type: object
+  dtov1.AdResponse:
+    properties:
+      active:
+        example: true
+        type: boolean
+      id:
+        example: uuid
+        type: string
+      image_url:
+        example: https://example.com/banner.jpg
+        type: string
+      link:
+        example: https://example.com/promo
+        type: string
+      order:
+        example: 1
+        type: integer
+      placement:
+        description: carousel, card_deck, popup_modal, interstitial
+        example: carousel
+        type: string
+      source:
+        description: internal, sponsor, admob
+        example: internal
+        type: string
+      sponsor:
+        example: Brand Name
+        type: string
+    type: object
   dtov1.AuthResponse:
     properties:
       refresh_token:
@@ -338,6 +374,30 @@ definitions:
       type:
         $ref: '#/definitions/entities.MessageType'
     type: object
+  dtov1.NotificationSettingRequest:
+    properties:
+      is_enable:
+        type: boolean
+      notification_setting_id:
+        type: string
+    required:
+    - notification_setting_id
+    type: object
+  dtov1.NotificationSettingResponse:
+    properties:
+      description:
+        type: string
+      id:
+        type: string
+      is_enable:
+        type: boolean
+      is_user_enable:
+        type: boolean
+      title:
+        type: string
+      type:
+        type: string
+    type: object
   dtov1.PhotoRequest:
     properties:
       _destroy:
@@ -356,6 +416,15 @@ definitions:
       is_main:
         type: boolean
       url:
+        type: string
+    type: object
+  dtov1.PurchaseRequest:
+    properties:
+      item_id:
+        type: string
+      plan_id:
+        type: string
+      price_id:
         type: string
     type: object
   dtov1.RefreshTokenRequest:
@@ -647,75 +716,6 @@ definitions:
     - UserStatusOnboarding
     - UserStatusActive
     - UserStatusBanned
-  v1.ActivateBoostRequest:
-    properties:
-      entity_id:
-        type: string
-    required:
-    - entity_id
-    type: object
-  v1.AdResponse:
-    properties:
-      active:
-        example: true
-        type: boolean
-      id:
-        example: uuid
-        type: string
-      image_url:
-        example: https://example.com/banner.jpg
-        type: string
-      link:
-        example: https://example.com/promo
-        type: string
-      order:
-        example: 1
-        type: integer
-      placement:
-        description: carousel, card_deck, popup_modal, interstitial
-        example: carousel
-        type: string
-      source:
-        description: internal, sponsor, admob
-        example: internal
-        type: string
-      sponsor:
-        example: Brand Name
-        type: string
-    type: object
-  v1.NotificationSettingRequest:
-    properties:
-      is_enable:
-        type: boolean
-      notification_setting_id:
-        type: string
-    required:
-    - notification_setting_id
-    type: object
-  v1.NotificationSettingResponse:
-    properties:
-      description:
-        type: string
-      id:
-        type: string
-      is_enable:
-        type: boolean
-      is_user_enable:
-        type: boolean
-      title:
-        type: string
-      type:
-        type: string
-    type: object
-  v1.PurchaseRequest:
-    properties:
-      item_id:
-        type: string
-      plan_id:
-        type: string
-      price_id:
-        type: string
-    type: object
 host: localhost:8080
 info:
   contact:
@@ -751,7 +751,7 @@ paths:
             - properties:
                 data:
                   items:
-                    $ref: '#/definitions/v1.AdResponse'
+                    $ref: '#/definitions/dtov1.AdResponse'
                   type: array
               type: object
         "500":
@@ -958,7 +958,7 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/v1.ActivateBoostRequest'
+          $ref: '#/definitions/dtov1.ActivateBoostRequest'
       produces:
       - application/json
       responses:
@@ -1668,7 +1668,7 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/v1.PurchaseRequest'
+          $ref: '#/definitions/dtov1.PurchaseRequest'
       produces:
       - application/json
       responses:
@@ -1691,7 +1691,7 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/v1.PurchaseRequest'
+          $ref: '#/definitions/dtov1.PurchaseRequest'
       produces:
       - application/json
       responses:
@@ -1981,7 +1981,7 @@ paths:
             - properties:
                 data:
                   items:
-                    $ref: '#/definitions/v1.NotificationSettingResponse'
+                    $ref: '#/definitions/dtov1.NotificationSettingResponse'
                   type: array
               type: object
         "401":
@@ -2008,7 +2008,7 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/v1.NotificationSettingRequest'
+          $ref: '#/definitions/dtov1.NotificationSettingRequest'
       produces:
       - application/json
       responses:

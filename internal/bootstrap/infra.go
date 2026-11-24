@@ -7,25 +7,29 @@ import (
 
 	"github.com/joho/godotenv"
 	"github.com/pipigendut/dating-backend/internal/infra"
-	"github.com/pipigendut/dating-backend/internal/infra/fcm"
-	"github.com/pipigendut/dating-backend/internal/infra/ml"
-	infraStorage "github.com/pipigendut/dating-backend/internal/infra/storage"
+	"github.com/pipigendut/dating-backend/internal/providers/faceverify"
+	"github.com/pipigendut/dating-backend/internal/providers/push"
+	"github.com/pipigendut/dating-backend/internal/providers/push/fcm"
+	"github.com/pipigendut/dating-backend/internal/providers/storage"
 	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 )
 
 // Infrastructure holds all core infrastructure dependencies
 type Infrastructure struct {
-	DB         *gorm.DB
-	Redis      *redis.Client
-	Storages   *infraStorage.Registry
-	MLProvider ml.FaceVerificationProvider
-	FCMClient  *fcm.Client
-	AppEnv     string
-	RedisHost  string
-	RedisPort  string
-	RedisPass  string
-	RedisDB    int
+	DB       *gorm.DB
+	Redis    *redis.Client
+	Storages *storage.Registry
+	// FaceVerify is built on first use; initServices loads it at startup when
+	// face_verification_mode is auto.
+	FaceVerify *faceverify.Lazy
+	// Push is nil when FIREBASE_SERVICE_ACCOUNT_PATH is unset or FCM failed to start.
+	Push      push.Sender
+	AppEnv    string
+	RedisHost string
+	RedisPort string
+	RedisPass string
+	RedisDB   int
 }
 
 // initInfra initializes all core infrastructure components
@@ -78,28 +82,28 @@ func initInfra() *Infrastructure {
 		log.Fatalf("Failed to connect to Redis: %v", err)
 	}
 
-	// 1.5 Setup object storages (see internal/infra/storage)
-	storages, err := infraStorage.LoadFromEnv(os.Getenv)
+	// 1.5 Setup object storages (see internal/providers/storage)
+	storages, err := storage.LoadFromEnv(os.Getenv)
 	if err != nil {
 		log.Printf("Warning: storage configuration is invalid, media uploads are disabled: %v", err)
-		storages = infraStorage.NewRegistry()
+		storages = storage.NewRegistry()
 	} else if len(storages.Names()) == 0 {
 		log.Printf("Warning: no STORAGES configured, media uploads are disabled")
 	}
 
-	mlProvider, err := ml.NewProvider()
-	if err != nil {
-		log.Printf("Warning: Face Verification Provider not initialized: %v", err)
-	}
+	// Not loaded here: whether the provider is needed depends on the
+	// face_verification_mode app config, which initServices reads.
+	faceVerify := faceverify.NewLazy(faceverify.NewProvider)
 
-	// 1.10 Setup FCM Client
-	var fcmClient *fcm.Client
-	svcAccountPath := os.Getenv("FIREBASE_SERVICE_ACCOUNT_PATH")
-	if svcAccountPath != "" {
-		var err error
-		fcmClient, err = fcm.NewClient(svcAccountPath)
-		if err != nil {
+	// 1.10 Setup push notifications (FCM)
+	// pushSender stays a nil interface unless the client starts, so callers can
+	// check it against nil.
+	var pushSender push.Sender
+	if svcAccountPath := os.Getenv("FIREBASE_SERVICE_ACCOUNT_PATH"); svcAccountPath != "" {
+		if fcmClient, err := fcm.NewClient(svcAccountPath); err != nil {
 			log.Printf("Warning: FCM Client not initialized: %v", err)
+		} else {
+			pushSender = fcmClient
 		}
 	}
 
@@ -107,8 +111,8 @@ func initInfra() *Infrastructure {
 		DB:         db,
 		Redis:      redisClient,
 		Storages:   storages,
-		MLProvider: mlProvider,
-		FCMClient:  fcmClient,
+		FaceVerify: faceVerify,
+		Push:       pushSender,
 		AppEnv:     appEnv,
 		RedisHost:  redisHost,
 		RedisPort:  redisPort,

@@ -6,6 +6,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	base "github.com/pipigendut/dating-backend/internal/delivery/http/dto"
+	dtov1 "github.com/pipigendut/dating-backend/internal/delivery/http/dto/mobile/v1"
 	"github.com/pipigendut/dating-backend/internal/entities"
 	"github.com/pipigendut/dating-backend/internal/repository"
 )
@@ -22,17 +23,8 @@ func NewDeviceHandler(repo repository.DeviceRepository, notifRepo repository.Not
 	}
 }
 
-type RegisterDeviceRequest struct {
-	DeviceID    string `json:"device_id" binding:"required"`
-	DeviceName  string `json:"device_name"`
-	DeviceModel string `json:"device_model"`
-	OSVersion   string `json:"os_version"`
-	AppVersion  string `json:"app_version"`
-	FCMToken    string `json:"fcm_token"`
-}
-
 func (h *DeviceHandler) RegisterDevice(c *gin.Context) {
-	var req RegisterDeviceRequest
+	var req dtov1.RegisterDeviceRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		base.Error(c, http.StatusBadRequest, "Invalid request", err.Error())
 		return
@@ -67,12 +59,8 @@ func (h *DeviceHandler) RegisterDevice(c *gin.Context) {
 	base.OK(c, gin.H{"message": "Device registered successfully"})
 }
 
-type DeactivateDeviceRequest struct {
-	DeviceID string `json:"device_id" binding:"required"`
-}
-
 func (h *DeviceHandler) DeactivateDevice(c *gin.Context) {
-	var req DeactivateDeviceRequest
+	var req dtov1.DeactivateDeviceRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		base.Error(c, http.StatusBadRequest, "Invalid request", err.Error())
 		return
@@ -95,13 +83,8 @@ func (h *DeviceHandler) DeactivateDevice(c *gin.Context) {
 	base.OK(c, gin.H{"message": "Device deactivated and all notifications disabled"})
 }
 
-type UpdateFCMTokenRequest struct {
-	DeviceID string `json:"device_id" binding:"required"`
-	FCMToken string `json:"fcm_token" binding:"required"`
-}
-
 func (h *DeviceHandler) UpdateFCMToken(c *gin.Context) {
-	var req UpdateFCMTokenRequest
+	var req dtov1.UpdateFCMTokenRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		base.Error(c, http.StatusBadRequest, "Invalid request", err.Error())
 		return

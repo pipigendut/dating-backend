@@ -64,7 +64,7 @@ type Media struct {
 	Status     MediaStatus     `gorm:"type:varchar(20);index" json:"status"`
 
 	// Where the file lives. Storage is the name of a configured storage (see
-	// infra/storage), so files stay readable when the default storage changes.
+	// providers/storage), so files stay readable when the default storage changes.
 	Storage   string `gorm:"type:varchar(50)" json:"storage"`
 	Bucket    string `json:"bucket"`
 	ObjectKey string `json:"object_key"`

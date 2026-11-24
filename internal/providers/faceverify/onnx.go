@@ -1,4 +1,4 @@
-package ml
+package faceverify
 
 import (
 	"bytes"
@@ -24,7 +24,7 @@ const (
 	arcfaceEmbeddingSize = 512
 )
 
-// ONNXProvider implements FaceVerificationProvider using a local ONNX model (ArcFace).
+// ONNXProvider implements Provider using a local ONNX model (ArcFace).
 // It compares two face images by extracting embeddings and computing cosine similarity.
 type ONNXProvider struct {
 	modelPath string

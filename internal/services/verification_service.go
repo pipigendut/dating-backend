@@ -10,7 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/pipigendut/dating-backend/internal/entities"
-	"github.com/pipigendut/dating-backend/internal/infra/ml"
+	"github.com/pipigendut/dating-backend/internal/providers/faceverify"
 	"github.com/pipigendut/dating-backend/internal/repository"
 	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
@@ -38,7 +38,7 @@ type VerificationService struct {
 	users    repository.UserRepository
 	requests repository.VerificationRepository
 	media    verificationMedia
-	ml       ml.FaceVerificationProvider
+	ml       faceverify.Provider
 	redis    *redis.Client
 	config   ConfigService
 	now      func() time.Time
@@ -48,7 +48,7 @@ func NewVerificationService(
 	users repository.UserRepository,
 	requests repository.VerificationRepository,
 	media verificationMedia,
-	faceProvider ml.FaceVerificationProvider,
+	faceProvider faceverify.Provider,
 	redis *redis.Client,
 	config ConfigService,
 ) *VerificationService {

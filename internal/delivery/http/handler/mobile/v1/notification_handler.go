@@ -6,6 +6,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	base "github.com/pipigendut/dating-backend/internal/delivery/http/dto"
+	dtov1 "github.com/pipigendut/dating-backend/internal/delivery/http/dto/mobile/v1"
 	"github.com/pipigendut/dating-backend/internal/services"
 )
 
@@ -19,20 +20,6 @@ func NewNotificationHandler(notifConfigService services.NotificationConfigServic
 	}
 }
 
-type NotificationSettingRequest struct {
-	NotificationSettingID uuid.UUID `json:"notification_setting_id" binding:"required"`
-	IsEnable              bool      `json:"is_enable"`
-}
-
-type NotificationSettingResponse struct {
-	ID           uuid.UUID `json:"id"`
-	Type         string    `json:"type"`
-	Title        string    `json:"title"`
-	Description  string    `json:"description"`
-	IsEnable     bool      `json:"is_enable"`
-	IsUserEnable bool      `json:"is_user_enable"`
-}
-
 // GetUserSettings godoc
 // @Summary      Get user notification settings
 // @Description  Fetches the list of all master notification settings with the current user's preferences.
@@ -40,7 +27,7 @@ type NotificationSettingResponse struct {
 // @Accept       json
 // @Produce      json
 // @Security     BearerAuth
-// @Success      200  {object}  base.BaseResponse{data=[]NotificationSettingResponse} "List of notification settings"
+// @Success      200  {object}  base.BaseResponse{data=[]dtov1.NotificationSettingResponse} "List of notification settings"
 // @Failure      401  {object}  base.BaseResponse "Unauthorized"
 // @Failure      500  {object}  base.BaseResponse "Internal server error"
 // @Router       /users/notifications [get]
@@ -53,9 +40,9 @@ func (h *NotificationHandler) GetUserSettings(c *gin.Context) {
 		return
 	}
 
-	var res []NotificationSettingResponse
+	var res []dtov1.NotificationSettingResponse
 	for _, s := range settings {
-		res = append(res, NotificationSettingResponse{
+		res = append(res, dtov1.NotificationSettingResponse{
 			ID:           s.NotificationSettingID,
 			Type:         s.NotificationSetting.Type,
 			Title:        s.NotificationSetting.Title,
@@ -75,7 +62,7 @@ func (h *NotificationHandler) GetUserSettings(c *gin.Context) {
 // @Accept       json
 // @Produce      json
 // @Security     BearerAuth
-// @Param        request     body      NotificationSettingRequest true "Update payload"
+// @Param        request     body      dtov1.NotificationSettingRequest true "Update payload"
 // @Success      200  {object}  base.BaseResponse "Success"
 // @Failure      400  {object}  base.BaseResponse "Invalid request"
 // @Failure      401  {object}  base.BaseResponse "Unauthorized"
@@ -84,7 +71,7 @@ func (h *NotificationHandler) GetUserSettings(c *gin.Context) {
 func (h *NotificationHandler) UpdateUserSetting(c *gin.Context) {
 	userID := c.MustGet("userID").(uuid.UUID)
 
-	var req NotificationSettingRequest
+	var req dtov1.NotificationSettingRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		base.Error(c, http.StatusBadRequest, "Invalid request body", err.Error())
 		return

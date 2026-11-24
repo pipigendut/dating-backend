@@ -1,4 +1,4 @@
-package ml
+package faceverify
 
 import (
 	"context"

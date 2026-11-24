@@ -147,8 +147,8 @@ func (a *App) Run() {
 	}
 
 	// Close ML Provider if applicable
-	if a.Infra.MLProvider != nil {
-		if err := a.Infra.MLProvider.Close(); err != nil {
+	if a.Infra.FaceVerify != nil {
+		if err := a.Infra.FaceVerify.Close(); err != nil {
 			log.Printf("Failed to close ML provider: %v", err)
 		}
 	}

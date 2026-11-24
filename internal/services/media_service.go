@@ -12,7 +12,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/pipigendut/dating-backend/internal/entities"
-	"github.com/pipigendut/dating-backend/internal/infra/storage"
+	"github.com/pipigendut/dating-backend/internal/providers/storage"
 	"github.com/pipigendut/dating-backend/internal/repository"
 	"gorm.io/gorm"
 )
@@ -80,7 +80,7 @@ var mimeExtensions = map[string]string{
 
 // MediaConfig selects where new uploads go and how long signed URLs live.
 type MediaConfig struct {
-	// PublicStorage and PrivateStorage name the storages (see infra/storage)
+	// PublicStorage and PrivateStorage name the storages (see providers/storage)
 	// that receive new public and private media.
 	PublicStorage  string
 	PrivateStorage string

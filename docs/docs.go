@@ -64,7 +64,7 @@ const docTemplate = `{
                                         "data": {
                                             "type": "array",
                                             "items": {
-                                                "$ref": "#/definitions/v1.AdResponse"
+                                                "$ref": "#/definitions/dtov1.AdResponse"
                                             }
                                         }
                                     }
@@ -407,7 +407,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/v1.ActivateBoostRequest"
+                            "$ref": "#/definitions/dtov1.ActivateBoostRequest"
                         }
                     }
                 ],
@@ -1596,7 +1596,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/v1.PurchaseRequest"
+                            "$ref": "#/definitions/dtov1.PurchaseRequest"
                         }
                     }
                 ],
@@ -1634,7 +1634,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/v1.PurchaseRequest"
+                            "$ref": "#/definitions/dtov1.PurchaseRequest"
                         }
                     }
                 ],
@@ -2108,7 +2108,7 @@ const docTemplate = `{
                                         "data": {
                                             "type": "array",
                                             "items": {
-                                                "$ref": "#/definitions/v1.NotificationSettingResponse"
+                                                "$ref": "#/definitions/dtov1.NotificationSettingResponse"
                                             }
                                         }
                                     }
@@ -2154,7 +2154,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/v1.NotificationSettingRequest"
+                            "$ref": "#/definitions/dtov1.NotificationSettingRequest"
                         }
                     }
                 ],
@@ -2431,6 +2431,56 @@ const docTemplate = `{
             "properties": {
                 "token": {
                     "type": "string"
+                }
+            }
+        },
+        "dtov1.ActivateBoostRequest": {
+            "type": "object",
+            "required": [
+                "entity_id"
+            ],
+            "properties": {
+                "entity_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "dtov1.AdResponse": {
+            "type": "object",
+            "properties": {
+                "active": {
+                    "type": "boolean",
+                    "example": true
+                },
+                "id": {
+                    "type": "string",
+                    "example": "uuid"
+                },
+                "image_url": {
+                    "type": "string",
+                    "example": "https://example.com/banner.jpg"
+                },
+                "link": {
+                    "type": "string",
+                    "example": "https://example.com/promo"
+                },
+                "order": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "placement": {
+                    "description": "carousel, card_deck, popup_modal, interstitial",
+                    "type": "string",
+                    "example": "carousel"
+                },
+                "source": {
+                    "description": "internal, sponsor, admob",
+                    "type": "string",
+                    "example": "internal"
+                },
+                "sponsor": {
+                    "type": "string",
+                    "example": "Brand Name"
                 }
             }
         },
@@ -2915,6 +2965,43 @@ const docTemplate = `{
                 }
             }
         },
+        "dtov1.NotificationSettingRequest": {
+            "type": "object",
+            "required": [
+                "notification_setting_id"
+            ],
+            "properties": {
+                "is_enable": {
+                    "type": "boolean"
+                },
+                "notification_setting_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "dtov1.NotificationSettingResponse": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "is_enable": {
+                    "type": "boolean"
+                },
+                "is_user_enable": {
+                    "type": "boolean"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
         "dtov1.PhotoRequest": {
             "type": "object",
             "properties": {
@@ -2942,6 +3029,20 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "url": {
+                    "type": "string"
+                }
+            }
+        },
+        "dtov1.PurchaseRequest": {
+            "type": "object",
+            "properties": {
+                "item_id": {
+                    "type": "string"
+                },
+                "plan_id": {
+                    "type": "string"
+                },
+                "price_id": {
                     "type": "string"
                 }
             }
@@ -3369,107 +3470,6 @@ const docTemplate = `{
                 "UserStatusActive",
                 "UserStatusBanned"
             ]
-        },
-        "v1.ActivateBoostRequest": {
-            "type": "object",
-            "required": [
-                "entity_id"
-            ],
-            "properties": {
-                "entity_id": {
-                    "type": "string"
-                }
-            }
-        },
-        "v1.AdResponse": {
-            "type": "object",
-            "properties": {
-                "active": {
-                    "type": "boolean",
-                    "example": true
-                },
-                "id": {
-                    "type": "string",
-                    "example": "uuid"
-                },
-                "image_url": {
-                    "type": "string",
-                    "example": "https://example.com/banner.jpg"
-                },
-                "link": {
-                    "type": "string",
-                    "example": "https://example.com/promo"
-                },
-                "order": {
-                    "type": "integer",
-                    "example": 1
-                },
-                "placement": {
-                    "description": "carousel, card_deck, popup_modal, interstitial",
-                    "type": "string",
-                    "example": "carousel"
-                },
-                "source": {
-                    "description": "internal, sponsor, admob",
-                    "type": "string",
-                    "example": "internal"
-                },
-                "sponsor": {
-                    "type": "string",
-                    "example": "Brand Name"
-                }
-            }
-        },
-        "v1.NotificationSettingRequest": {
-            "type": "object",
-            "required": [
-                "notification_setting_id"
-            ],
-            "properties": {
-                "is_enable": {
-                    "type": "boolean"
-                },
-                "notification_setting_id": {
-                    "type": "string"
-                }
-            }
-        },
-        "v1.NotificationSettingResponse": {
-            "type": "object",
-            "properties": {
-                "description": {
-                    "type": "string"
-                },
-                "id": {
-                    "type": "string"
-                },
-                "is_enable": {
-                    "type": "boolean"
-                },
-                "is_user_enable": {
-                    "type": "boolean"
-                },
-                "title": {
-                    "type": "string"
-                },
-                "type": {
-                    "type": "string"
-                }
-            }
-        },
-        "v1.PurchaseRequest": {
-            "type": "object",
-            "properties": {
-                "item_id": {
-                    "type": "string"
-                },
-                "plan_id": {
-                    "type": "string"
-                },
-                "price_id": {
-                    "type": "string"
-                }
-            }
         }
     },
     "securityDefinitions": {

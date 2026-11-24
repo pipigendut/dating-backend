@@ -210,7 +210,7 @@ Public media is served from the storage's `PUBLIC_URL`; private media (and publi
 
 Storages are named and configured in `.env` (see `.env.example`): `STORAGES=main,archive` plus a `STORAGE_<NAME>_*` block each. `MEDIA_PUBLIC_STORAGE` and `MEDIA_PRIVATE_STORAGE` pick where new uploads go. Each media row records the storage it lives in, so several providers can be used side by side and switching the default only affects new uploads.
 
-The `s3` driver covers AWS S3, Oracle Object Storage, Cloudflare R2, MinIO and Google Cloud Storage (interoperability HMAC keys). A provider with a different API needs a new driver: implement `storage.Driver` and register it in `internal/infra/storage/config.go`.
+The `s3` driver covers AWS S3, Oracle Object Storage, Cloudflare R2, MinIO and Google Cloud Storage (interoperability HMAC keys). A provider with a different API needs a new driver: implement `storage.Driver` and register it in `internal/providers/storage/config.go`.
 
 ## 🧪 Testing
 

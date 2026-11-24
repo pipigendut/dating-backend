@@ -9,7 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/hibiken/asynq"
 	"github.com/pipigendut/dating-backend/internal/entities"
-	"github.com/pipigendut/dating-backend/internal/infra/fcm"
+	"github.com/pipigendut/dating-backend/internal/providers/push"
 	"github.com/pipigendut/dating-backend/internal/repository"
 	"github.com/pipigendut/dating-backend/internal/services"
 )
@@ -21,10 +21,10 @@ type NotificationWorker struct {
 	deviceRepo repository.DeviceRepository
 	groupRepo  repository.GroupRepository
 	notifRepo  repository.NotificationRepository
-	fcmClient  *fcm.Client
+	push       push.Sender
 }
 
-func NewNotificationWorker(chatRepo repository.ChatRepository, userRepo repository.UserRepository, redisRepo repository.RedisRepository, deviceRepo repository.DeviceRepository, groupRepo repository.GroupRepository, notifRepo repository.NotificationRepository, fcmClient *fcm.Client) *NotificationWorker {
+func NewNotificationWorker(chatRepo repository.ChatRepository, userRepo repository.UserRepository, redisRepo repository.RedisRepository, deviceRepo repository.DeviceRepository, groupRepo repository.GroupRepository, notifRepo repository.NotificationRepository, pushSender push.Sender) *NotificationWorker {
 	return &NotificationWorker{
 		chatRepo:   chatRepo,
 		userRepo:   userRepo,
@@ -32,7 +32,7 @@ func NewNotificationWorker(chatRepo repository.ChatRepository, userRepo reposito
 		deviceRepo: deviceRepo,
 		groupRepo:  groupRepo,
 		notifRepo:  notifRepo,
-		fcmClient:  fcmClient,
+		push:       pushSender,
 	}
 }
 
@@ -127,8 +127,8 @@ func (w *NotificationWorker) HandleNotificationGroupTask(ctx context.Context, t 
 			body = fmt.Sprintf("%s: %s", sender.FullName, body)
 		}
 
-		if w.fcmClient != nil && w.canSendNotification(ctx, part.UserID, "new_message") {
-			_ = w.fcmClient.SendMulticast(ctx, tokens, title, body, data)
+		if w.push != nil && w.canSendNotification(ctx, part.UserID, "new_message") {
+			_ = w.push.SendMulticast(ctx, tokens, title, body, data)
 		}
 	}
 
@@ -163,7 +163,7 @@ func (w *NotificationWorker) HandleMatchNotificationTask(ctx context.Context, t 
 
 	log.Printf("[Worker] Processing match notification for Match %s", p.MatchID)
 
-	if w.fcmClient == nil {
+	if w.push == nil {
 		return nil
 	}
 
@@ -189,7 +189,7 @@ func (w *NotificationWorker) HandleMatchNotificationTask(ctx context.Context, t 
 
 		log.Printf("[FCM] Sending match notification to user %s", userID)
 		if w.canSendNotification(ctx, userID, "new_match") {
-			_ = w.fcmClient.SendMulticast(ctx, tokens, "💘 It's a Match!", "You have a new match! Start the conversation.", data)
+			_ = w.push.SendMulticast(ctx, tokens, "💘 It's a Match!", "You have a new match! Start the conversation.", data)
 		}
 	}
 
@@ -206,7 +206,7 @@ func (w *NotificationWorker) HandleLikeNotificationTask(ctx context.Context, t *
 	log.Printf("[Worker] Processing like notification: liker=%s target=%s isCrush=%v",
 		p.LikerEntityID, p.TargetEntityID, p.IsCrush)
 
-	if w.fcmClient == nil {
+	if w.push == nil {
 		return nil
 	}
 
@@ -236,7 +236,7 @@ func (w *NotificationWorker) HandleLikeNotificationTask(ctx context.Context, t *
 
 		log.Printf("[FCM] Sending %s notification to user %s", notifType, userID)
 		if w.canSendNotification(ctx, userID, notifType) {
-			_ = w.fcmClient.SendMulticast(ctx, tokens, title, body, data)
+			_ = w.push.SendMulticast(ctx, tokens, title, body, data)
 		}
 	}
 

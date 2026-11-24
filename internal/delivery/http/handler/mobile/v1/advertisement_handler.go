@@ -5,19 +5,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 	base "github.com/pipigendut/dating-backend/internal/delivery/http/dto"
+	dtov1 "github.com/pipigendut/dating-backend/internal/delivery/http/dto/mobile/v1"
 )
-
-// AdResponse represents the modular ad data structure
-type AdResponse struct {
-	ID        string `json:"id" example:"uuid"`
-	Source    string `json:"source" example:"internal"`    // internal, sponsor, admob
-	Placement string `json:"placement" example:"carousel"` // carousel, card_deck, popup_modal, interstitial
-	ImageURL  string `json:"image_url,omitempty" example:"https://example.com/banner.jpg"`
-	Link      string `json:"link,omitempty" example:"https://example.com/promo"`
-	Sponsor   string `json:"sponsor,omitempty" example:"Brand Name"`
-	Active    bool   `json:"active" example:"true"`
-	Order     int    `json:"order" example:"1"`
-}
 
 // GetAdvertisements godoc
 // @Summary      Get active advertisements
@@ -27,7 +16,7 @@ type AdResponse struct {
 // @Produce      json
 // @Security     BearerAuth
 // @Param        placement  query     string  false  "Placement filter (carousel, popup_modal, etc)"
-// @Success      200      {object}  base.BaseResponse{data=[]AdResponse}
+// @Success      200      {object}  base.BaseResponse{data=[]dtov1.AdResponse}
 // @Failure      500      {object}  base.BaseResponse
 // @Router       /advertisements [get]
 func (h *MasterHandler) GetAdvertisements(c *gin.Context) {
@@ -38,14 +27,14 @@ func (h *MasterHandler) GetAdvertisements(c *gin.Context) {
 		return
 	}
 
-	results := make([]AdResponse, 0, len(ads))
+	results := make([]dtov1.AdResponse, 0, len(ads))
 	for _, a := range ads {
 		// An image uploaded from the admin dashboard wins over an external URL.
 		imageURL := a.ImageURL
 		if a.Media != nil {
 			imageURL = h.media.MediaURL(a.Media)
 		}
-		results = append(results, AdResponse{
+		results = append(results, dtov1.AdResponse{
 			ID:        a.ID.String(),
 			Source:    a.Source,
 			Placement: a.Placement,

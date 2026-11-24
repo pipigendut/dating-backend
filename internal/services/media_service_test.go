@@ -11,7 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/pipigendut/dating-backend/internal/entities"
-	"github.com/pipigendut/dating-backend/internal/infra/storage"
+	"github.com/pipigendut/dating-backend/internal/providers/storage"
 	"gorm.io/gorm"
 )
 
