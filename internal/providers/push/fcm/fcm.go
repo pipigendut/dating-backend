@@ -52,6 +52,10 @@ func getChannelID(data map[string]string) string {
 			channelID = "channel_crushes"
 		case "new_message":
 			channelID = "channel_messages"
+		case "verification_result":
+			// Its own channel, so muting messages does not hide the outcome
+			// of a face verification. The app creates it (NotifeeService).
+			channelID = "channel_account"
 		}
 	}
 	return channelID
