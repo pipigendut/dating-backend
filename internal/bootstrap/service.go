@@ -8,7 +8,6 @@ import (
 
 	"github.com/hibiken/asynq"
 	adminhandler "github.com/pipigendut/dating-backend/internal/delivery/http/handler/admin"
-	"github.com/pipigendut/dating-backend/internal/entities"
 	"github.com/pipigendut/dating-backend/internal/infra/seeds"
 	"github.com/pipigendut/dating-backend/internal/providers/gif"
 	"github.com/pipigendut/dating-backend/internal/providers/gif/klipy"
@@ -84,17 +83,6 @@ func initServices(infra *Infrastructure, repos *Repositories, asynqClient *asynq
 	adSvc := services.NewAdvertisementService(repos.Ad)
 
 	verifySvc := services.NewVerificationService(repos.User, repos.Verification, mediaSvc, infra.FaceVerify, infra.Redis, configSvc, notifySvc)
-	// Automatic verification needs a working provider (for onnx: the model and
-	// the runtime library), so stop here rather than fail on the first selfie.
-	// Manual mode never uses it; if an admin switches to auto later, it loads on
-	// the first automatic verification.
-	if verifySvc.Mode() == entities.VerificationModeAuto {
-		if err := infra.FaceVerify.Load(); err != nil {
-			log.Fatalf("face_verification_mode is auto but the face verification provider failed to load: %v", err)
-		}
-	} else {
-		log.Printf("face_verification_mode is manual: face verification provider not loaded")
-	}
 
 	chatSvc := services.NewChatService(repos.Chat, repos.User, repos.Swipe, repos.Redis, notifySvc, chatHub, mediaSvc)
 

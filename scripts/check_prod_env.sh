@@ -82,8 +82,10 @@ for old in STORAGE_PROVIDER S3_ACCESS_KEY S3_SECRET_KEY S3_ENDPOINT S3_REGION S3
     has "$old" && warn "$old is no longer read; use STORAGES and STORAGE_<NAME>_* (see .env.example)"
 done
 
+has FACE_VERIFICATION_PROVIDER && warn "FACE_VERIFICATION_PROVIDER is no longer read; the engine is chosen by the face_verification_mode app config (auto_onnx | auto_mock | manual)"
+
 # Face verification assets moved under lib/face-verification/.
-if [ "$(value FACE_VERIFICATION_PROVIDER)" = "onnx" ]; then
+if has ONNX_MODEL_PATH || has ONNXRUNTIME_SHARED_LIBRARY_PATH; then
     for key in ONNX_MODEL_PATH ONNXRUNTIME_SHARED_LIBRARY_PATH; do
         path="$(value "$key")"
         if [ -n "$path" ] && ! echo "$path" | grep -q "lib/face-verification/"; then

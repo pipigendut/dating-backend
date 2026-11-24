@@ -20,9 +20,9 @@ type Infrastructure struct {
 	DB       *gorm.DB
 	Redis    *redis.Client
 	Storages *storage.Registry
-	// FaceVerify is built on first use; initServices loads it at startup when
-	// face_verification_mode is auto.
-	FaceVerify *faceverify.Lazy
+	// FaceVerify holds every face matching engine; face_verification_mode picks
+	// one per request. ONNX is loaded on first use, never at startup.
+	FaceVerify faceverify.Engines
 	// Push is nil when FIREBASE_SERVICE_ACCOUNT_PATH is unset or FCM failed to start.
 	Push      push.Sender
 	AppEnv    string
@@ -91,9 +91,9 @@ func initInfra() *Infrastructure {
 		log.Printf("Warning: no STORAGES configured, media uploads are disabled")
 	}
 
-	// Not loaded here: whether the provider is needed depends on the
-	// face_verification_mode app config, which initServices reads.
-	faceVerify := faceverify.NewLazy(faceverify.NewProvider)
+	// Face matching engines. Nothing is loaded here: the ONNX model is only
+	// needed once face_verification_mode is auto_onnx and a selfie arrives.
+	faceVerify := faceverify.NewEngines()
 
 	// 1.10 Setup push notifications (FCM)
 	// pushSender stays a nil interface unless the client starts, so callers can

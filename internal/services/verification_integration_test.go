@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/pipigendut/dating-backend/internal/entities"
+	"github.com/pipigendut/dating-backend/internal/providers/faceverify"
 	"github.com/pipigendut/dating-backend/internal/providers/storage"
 	"github.com/pipigendut/dating-backend/internal/repository/impl"
 )
@@ -63,7 +64,7 @@ func newVerificationFixture(t *testing.T, mode string) *verificationFixture {
 	cfg := &mutableConfig{mode: mode}
 	faces := &fakeFaces{score: 0.9}
 	notifier := &recordingNotifier{}
-	svc := NewVerificationService(impl.NewUserRepo(base.db), impl.NewVerificationRepository(base.db), media, faces, nil, cfg, notifier)
+	svc := NewVerificationService(impl.NewUserRepo(base.db), impl.NewVerificationRepository(base.db), media, faceverify.Engines{faceverify.EngineONNX: faces}, nil, cfg, notifier)
 	return &verificationFixture{swipeFixture: base, media: media, driver: driver, config: cfg, faces: faces, svc: svc, notifier: notifier}
 }
 
@@ -108,7 +109,7 @@ func TestVerificationAutomaticMode(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("a matching selfie verifies the user immediately", func(t *testing.T) {
-		f := newVerificationFixture(t, `"auto"`)
+		f := newVerificationFixture(t, `"auto_onnx"`)
 		u := f.userWithPhoto("auto-match")
 		selfie := f.upload(u.ID, entities.MediaPurposeVerificationSelfie)
 
@@ -131,7 +132,7 @@ func TestVerificationAutomaticMode(t *testing.T) {
 	})
 
 	t.Run("a non-matching selfie is rejected with a reason", func(t *testing.T) {
-		f := newVerificationFixture(t, "auto")
+		f := newVerificationFixture(t, "auto") // the value used before engines were named: ONNX
 		f.faces.score = 0.1
 		u := f.userWithPhoto("auto-mismatch")
 
@@ -146,6 +147,43 @@ func TestVerificationAutomaticMode(t *testing.T) {
 			t.Fatal("a rejected user was marked verified")
 		}
 	})
+}
+
+func TestVerificationMatcherUnavailable(t *testing.T) {
+	ctx := context.Background()
+	f := newVerificationFixture(t, "auto_onnx")
+	f.svc.engines[faceverify.EngineONNX] = faceverify.NewLazy(func() (faceverify.Provider, error) {
+		return nil, errors.New("ONNX model file not found")
+	})
+	u := f.userWithPhoto("no-model")
+
+	if _, err := f.svc.Submit(ctx, u.ID, f.upload(u.ID, entities.MediaPurposeVerificationSelfie).ID); !errors.Is(err, ErrFaceVerificationFailed) {
+		t.Fatalf("err = %v, want ErrFaceVerificationFailed", err)
+	}
+	latest, err := f.svc.Latest(ctx, u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if latest != nil {
+		t.Fatalf("a request was recorded although the matcher could not run: %+v", latest)
+	}
+	if f.verifiedAt(u.ID) {
+		t.Fatal("the user was marked verified")
+	}
+}
+
+func TestVerificationUnknownModeIsManual(t *testing.T) {
+	ctx := context.Background()
+	f := newVerificationFixture(t, "auto_typo")
+	u := f.userWithPhoto("typo")
+
+	req, err := f.svc.Submit(ctx, u.ID, f.upload(u.ID, entities.MediaPurposeVerificationSelfie).ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if req.Mode != entities.VerificationModeManual || req.Status != entities.VerificationStatusPending {
+		t.Fatalf("request = %+v, want pending for an admin", req)
+	}
 }
 
 func TestVerificationManualMode(t *testing.T) {

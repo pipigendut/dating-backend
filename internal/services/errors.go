@@ -24,7 +24,12 @@ var (
 	ErrVerificationNotFound          = errors.New("verification request not found")
 	ErrVerificationNotPending        = errors.New("verification request has already been decided")
 	ErrInvalidVerification           = errors.New("invalid verification request")
-	ErrUserBanned                    = errors.New("this account has been banned")
+	// ErrFaceVerificationFailed: the face matcher could not run (for example
+	// the ONNX model is missing). The cause is logged, not shown to the user,
+	// and the attempt does not count against the daily limit when the matcher
+	// is unavailable.
+	ErrFaceVerificationFailed = errors.New("face verification failed, please try again later")
+	ErrUserBanned             = errors.New("this account has been banned")
 
 	// Media
 	ErrMediaNotFound        = errors.New("media not found")

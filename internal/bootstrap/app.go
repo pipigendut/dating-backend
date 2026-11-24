@@ -146,10 +146,10 @@ func (a *App) Run() {
 		}
 	}
 
-	// Close ML Provider if applicable
+	// Close face matching engines (only loaded ones hold resources)
 	if a.Infra.FaceVerify != nil {
 		if err := a.Infra.FaceVerify.Close(); err != nil {
-			log.Printf("Failed to close ML provider: %v", err)
+			log.Printf("Failed to close face verification engines: %v", err)
 		}
 	}
 

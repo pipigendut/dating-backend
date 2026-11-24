@@ -148,7 +148,7 @@ func (h *UserHandler) DeleteAccount(c *gin.Context) {
 
 // SubmitVerification godoc
 // @Summary      Submit a selfie for face verification
-// @Description  Upload the selfie first through the media flow with purpose "verification_selfie", then send its media_id here. Depending on the face_verification_mode app config, the request is decided immediately (auto) or waits for an admin (manual).
+// @Description  Upload the selfie first through the media flow with purpose "verification_selfie", then send its media_id here. Depending on the face_verification_mode app config, the request is decided immediately (auto_onnx, auto_mock) or waits for an admin (manual). Returns 503 when the face matcher cannot run (for example the ONNX model is missing); the attempt is not counted.
 // @Tags         users
 // @Accept       json
 // @Produce      json
@@ -176,6 +176,9 @@ func (h *UserHandler) SubmitVerification(c *gin.Context) {
 			base.Error(c, http.StatusBadRequest, err.Error(), err.Error())
 		case errors.Is(err, services.ErrMediaForbidden), errors.Is(err, services.ErrMediaNotFound):
 			base.Error(c, http.StatusBadRequest, "Invalid selfie", err.Error())
+		case errors.Is(err, services.ErrFaceVerificationFailed):
+			// The cause (e.g. a missing ONNX model) is logged by the service.
+			base.Error(c, http.StatusServiceUnavailable, "Face verification failed", err.Error())
 		default:
 			base.Error(c, http.StatusInternalServerError, "Verification process failed", err.Error())
 		}

@@ -2325,7 +2325,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Upload the selfie first through the media flow with purpose \"verification_selfie\", then send its media_id here. Depending on the face_verification_mode app config, the request is decided immediately (auto) or waits for an admin (manual).",
+                "description": "Upload the selfie first through the media flow with purpose \"verification_selfie\", then send its media_id here. Depending on the face_verification_mode app config, the request is decided immediately (auto_onnx, auto_mock) or waits for an admin (manual). Returns 503 when the face matcher cannot run (for example the ONNX model is missing); the attempt is not counted.",
                 "consumes": [
                     "application/json"
                 ],

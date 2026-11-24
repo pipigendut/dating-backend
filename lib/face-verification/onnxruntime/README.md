@@ -37,8 +37,9 @@ cp onnxruntime-osx-arm64-${ORT_VERSION}/lib/libonnxruntime.${ORT_VERSION}.dylib 
 
 ## .env Configuration
 
+The model is used when the app config `face_verification_mode` is `auto_onnx`. It is loaded on the first selfie, not at startup: if these files are missing, that request fails with 503 and the cause is logged.
+
 ```env
-FACE_VERIFICATION_PROVIDER=onnx
 ONNX_MODEL_PATH=./lib/face-verification/models/arcface_resnet50.onnx
 ONNXRUNTIME_SHARED_LIBRARY_PATH=./lib/face-verification/onnxruntime/libonnxruntime.so   # or .dylib on macOS
 ```

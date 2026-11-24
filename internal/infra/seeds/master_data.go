@@ -112,8 +112,9 @@ func SeedMasterData(db *gorm.DB) error {
 			{Key: "max_limit_face_verification_per_day", Value: "5"}, // Security rate-limit default
 			{Key: "boost_duration_minutes", Value: "60"},
 			{Key: "register_promotion", Value: "true"},
-			// "auto": the face verification library decides; "manual": an admin reviews each request
-			{Key: "face_verification_mode", Value: `"auto"`},
+			// "auto_onnx": the ONNX face matcher decides; "auto_mock": every selfie
+			// is approved (development only); "manual": an admin reviews each request
+			{Key: "face_verification_mode", Value: `"manual"`},
 		}
 
 		// Only missing keys are added: values changed from the admin dashboard

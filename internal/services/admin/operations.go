@@ -138,7 +138,7 @@ type configSpec struct {
 }
 
 var configSpecs = map[string]configSpec{
-	services.ConfigFaceVerificationMode:   {"Who decides face verification requests: the library (auto) or an admin (manual)", []string{"auto", "manual"}, "string"},
+	services.ConfigFaceVerificationMode:   {"Who decides face verification requests: the ONNX face matcher (auto_onnx), the mock matcher that approves everyone, for development only (auto_mock), or an admin (manual)", services.FaceVerificationModes, "string"},
 	"max_limit_face_verification_per_day": {"Verification attempts a user may make per day", nil, "int"},
 	"max_free_swipes_per_day":             {"Swipes per day for users without a subscription", nil, "int"},
 	"max_limit_likes_free":                {"Likes a free user may send", nil, "int"},

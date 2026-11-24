@@ -6,10 +6,10 @@ import (
 )
 
 // Lazy is a Provider that builds the real provider the first time it is
-// needed. Face verification can run in manual mode, where no provider is used,
-// so the ONNX model and runtime library are only required once automatic
-// verification is actually used. A failed build is not cached: the next call
-// tries again, so restoring the files fixes it without a restart.
+// needed, so the ONNX model and runtime library are only required once
+// face_verification_mode is auto_onnx and a selfie arrives. A failed build is
+// not cached: the next call tries again, so restoring the files fixes it
+// without a restart.
 type Lazy struct {
 	build func() (Provider, error)
 
@@ -22,8 +22,7 @@ func NewLazy(build func() (Provider, error)) *Lazy {
 	return &Lazy{build: build}
 }
 
-// Load builds the provider now if it is not built yet. Call it at startup to
-// fail fast when automatic verification is on.
+// Load builds the provider now if it is not built yet.
 func (l *Lazy) Load() error {
 	_, err := l.get()
 	return err

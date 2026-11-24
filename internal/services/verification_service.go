@@ -19,9 +19,22 @@ import (
 )
 
 // ConfigFaceVerificationMode is the app config that selects how face
-// verification requests are decided: "auto" (the library, immediately) or
-// "manual" (an admin, from the dashboard).
+// verification requests are decided.
 const ConfigFaceVerificationMode = "face_verification_mode"
+
+// Values of the face_verification_mode app config.
+const (
+	// FaceVerificationAutoONNX: the ONNX face matcher decides immediately.
+	FaceVerificationAutoONNX = "auto_onnx"
+	// FaceVerificationAutoMock: the mock matcher approves every selfie.
+	// For development only.
+	FaceVerificationAutoMock = "auto_mock"
+	// FaceVerificationManual: an admin decides from the dashboard.
+	FaceVerificationManual = "manual"
+)
+
+// FaceVerificationModes lists the allowed face_verification_mode values.
+var FaceVerificationModes = []string{FaceVerificationAutoONNX, FaceVerificationAutoMock, FaceVerificationManual}
 
 // faceMatchThreshold is the ArcFace cosine similarity above which two faces
 // are taken to be the same person. Typical values are 0.45-0.50; images are
@@ -45,7 +58,7 @@ type VerificationService struct {
 	users    repository.UserRepository
 	requests repository.VerificationRepository
 	media    verificationMedia
-	ml       faceverify.Provider
+	engines  faceverify.Engines
 	redis    *redis.Client
 	config   ConfigService
 	notify   verificationNotifier // nil when background jobs are not configured
@@ -56,7 +69,7 @@ func NewVerificationService(
 	users repository.UserRepository,
 	requests repository.VerificationRepository,
 	media verificationMedia,
-	faceProvider faceverify.Provider,
+	engines faceverify.Engines,
 	redis *redis.Client,
 	config ConfigService,
 	notify verificationNotifier,
@@ -65,7 +78,7 @@ func NewVerificationService(
 		users:    users,
 		requests: requests,
 		media:    media,
-		ml:       faceProvider,
+		engines:  engines,
 		redis:    redis,
 		config:   config,
 		notify:   notify,
@@ -73,17 +86,33 @@ func NewVerificationService(
 	}
 }
 
-// Mode reports the configured verification mode. Anything other than "manual"
-// is treated as automatic, the long-standing behaviour.
+// Mode reports who decides new requests: auto (a face matcher) or manual (an
+// admin). It is what the app and the dashboard show.
 func (s *VerificationService) Mode() entities.VerificationMode {
+	mode, _ := s.setting()
+	return mode
+}
+
+// setting reads face_verification_mode: who decides and, for auto, which
+// engine. "auto" is the value used before engines were named in the config
+// and means ONNX. A missing or unknown value falls back to manual, so a typo
+// never approves selfies automatically.
+func (s *VerificationService) setting() (entities.VerificationMode, faceverify.Engine) {
 	if s.config == nil {
-		return entities.VerificationModeAuto
+		return entities.VerificationModeManual, ""
 	}
-	raw := strings.Trim(strings.TrimSpace(s.config.GetString(ConfigFaceVerificationMode, "auto")), `"`)
-	if strings.EqualFold(raw, string(entities.VerificationModeManual)) {
-		return entities.VerificationModeManual
+	raw := strings.ToLower(strings.Trim(strings.TrimSpace(s.config.GetString(ConfigFaceVerificationMode, FaceVerificationManual)), `"`))
+	switch raw {
+	case FaceVerificationAutoONNX, "auto":
+		return entities.VerificationModeAuto, faceverify.EngineONNX
+	case FaceVerificationAutoMock:
+		return entities.VerificationModeAuto, faceverify.EngineMock
+	case FaceVerificationManual:
+		return entities.VerificationModeManual, ""
+	default:
+		log.Printf("[verification] unknown %s %q, using manual", ConfigFaceVerificationMode, raw)
+		return entities.VerificationModeManual, ""
 	}
-	return entities.VerificationModeAuto
 }
 
 // Submit records a verification request for the selfie the user uploaded
@@ -110,6 +139,18 @@ func (s *VerificationService) Submit(ctx context.Context, userID, selfieMediaID 
 		return nil, ErrVerificationPending
 	}
 
+	// Resolve the face matcher before counting the attempt, so a missing ONNX
+	// model does not use up the user's daily attempts.
+	mode, engine := s.setting()
+	var matcher faceverify.Provider
+	if mode == entities.VerificationModeAuto {
+		matcher, err = s.engines.Get(engine)
+		if err != nil {
+			log.Printf("[verification] user %s: face matcher %q unavailable: %v", userID, engine, err)
+			return nil, ErrFaceVerificationFailed
+		}
+	}
+
 	if err := s.checkDailyLimit(ctx, userID); err != nil {
 		return nil, err
 	}
@@ -122,7 +163,7 @@ func (s *VerificationService) Submit(ctx context.Context, userID, selfieMediaID 
 	req := &entities.VerificationRequest{
 		UserID:        userID,
 		SelfieMediaID: selfie.ID,
-		Mode:          s.Mode(),
+		Mode:          mode,
 		Status:        entities.VerificationStatusPending,
 	}
 	req.ID = uuid.New()
@@ -134,9 +175,10 @@ func (s *VerificationService) Submit(ctx context.Context, userID, selfieMediaID 
 		return req, nil
 	}
 
-	score, err := s.compare(ctx, mainPhoto.Media, selfie)
+	score, err := s.compare(ctx, matcher, mainPhoto.Media, selfie)
 	if err != nil {
-		return nil, err
+		log.Printf("[verification] user %s: face matcher %q failed: %v", userID, engine, err)
+		return nil, ErrFaceVerificationFailed
 	}
 	now := s.now()
 	req.Score = &score
@@ -230,10 +272,7 @@ func isNilInterface(v any) bool {
 	return rv.Kind() == reflect.Pointer && rv.IsNil()
 }
 
-func (s *VerificationService) compare(ctx context.Context, profile, selfie *entities.Media) (float64, error) {
-	if s.ml == nil {
-		return 0, errors.New("face verification provider is not configured")
-	}
+func (s *VerificationService) compare(ctx context.Context, matcher faceverify.Provider, profile, selfie *entities.Media) (float64, error) {
 	profileBytes, err := s.read(ctx, profile)
 	if err != nil {
 		return 0, fmt.Errorf("failed to read profile photo: %w", err)
@@ -242,7 +281,7 @@ func (s *VerificationService) compare(ctx context.Context, profile, selfie *enti
 	if err != nil {
 		return 0, fmt.Errorf("failed to read selfie: %w", err)
 	}
-	score, err := s.ml.CompareFaces(ctx, profileBytes, selfieBytes)
+	score, err := matcher.CompareFaces(ctx, profileBytes, selfieBytes)
 	if err != nil {
 		return 0, fmt.Errorf("comparison error: %w", err)
 	}
