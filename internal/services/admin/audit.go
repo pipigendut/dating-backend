@@ -1,0 +1,64 @@
+package adminsvc
+
+import (
+	"context"
+	"log"
+
+	"github.com/pipigendut/dating-backend/internal/entities"
+	"github.com/pipigendut/dating-backend/internal/repository"
+)
+
+// Audit action names. Keep them stable: they are stored and filtered on.
+const (
+	ActionLogin               = "auth.login"
+	ActionUserBan             = "user.ban"
+	ActionUserUnban           = "user.unban"
+	ActionUserGrantSub        = "user.grant_subscription"
+	ActionUserGrantItem       = "user.grant_consumable"
+	ActionVerificationApprove = "verification.approve"
+	ActionVerificationReject  = "verification.reject"
+	ActionMediaDelete         = "media.delete"
+	ActionConfigUpdate        = "config.update"
+	ActionConfigReload        = "config.reload"
+	ActionConfigReset         = "config.reset"
+	ActionPlanSave            = "plan.save"
+	ActionPackageSave         = "package.save"
+	ActionPackageDelete       = "package.delete"
+	ActionAdSave              = "ad.save"
+	ActionAdDelete            = "ad.delete"
+	ActionAdminCreate         = "admin.create"
+	ActionAdminUpdate         = "admin.update"
+	ActionAdminResetPassword  = "admin.reset_password"
+	ActionRoleSave            = "role.save"
+	ActionRoleDelete          = "role.delete"
+)
+
+// Auditor writes the audit log.
+type Auditor struct {
+	repo repository.AuditRepository
+}
+
+func NewAuditor(repo repository.AuditRepository) *Auditor {
+	return &Auditor{repo: repo}
+}
+
+// Record logs an action. A failure to write the log is reported but does not
+// undo the action, which has already happened.
+func (a *Auditor) Record(ctx context.Context, actor Actor, action, targetType, targetID string, details map[string]any) {
+	entry := &entities.AdminAuditLog{
+		AdminID:    actor.adminID(),
+		Action:     action,
+		TargetType: targetType,
+		TargetID:   targetID,
+		Details:    details,
+		IP:         actor.IP,
+	}
+	if err := a.repo.Create(ctx, entry); err != nil {
+		log.Printf("[Audit] failed to record %s on %s/%s: %v", action, targetType, targetID, err)
+	}
+}
+
+// List returns audit entries, newest first.
+func (a *Auditor) List(ctx context.Context, filter repository.AuditFilter) ([]entities.AdminAuditLog, int64, error) {
+	return a.repo.List(ctx, filter)
+}

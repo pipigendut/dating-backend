@@ -36,6 +36,8 @@ type User struct {
 	Age                int        `gorm:"index"`
 	SwipeCountToday    int        `gorm:"default:0"`
 	VerifiedAt         *time.Time `gorm:"index"`
+	BannedAt           *time.Time
+	BanReason          string
 
 	// Associations
 	Entity           *Entity                 `gorm:"foreignKey:EntityID" json:"entity,omitempty"`

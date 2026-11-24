@@ -2,116 +2,239 @@ package services
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/pipigendut/dating-backend/internal/entities"
 	"github.com/pipigendut/dating-backend/internal/infra/ml"
 	"github.com/pipigendut/dating-backend/internal/repository"
 	"github.com/redis/go-redis/v9"
+	"gorm.io/gorm"
 )
 
+// ConfigFaceVerificationMode is the app config that selects how face
+// verification requests are decided: "auto" (the library, immediately) or
+// "manual" (an admin, from the dashboard).
+const ConfigFaceVerificationMode = "face_verification_mode"
+
+// faceMatchThreshold is the ArcFace cosine similarity above which two faces
+// are taken to be the same person. Typical values are 0.45-0.50; images are
+// only center-cropped (no landmark alignment), so the lower end is used.
+const faceMatchThreshold = 0.45
+
+// verificationMedia is what verification needs from the media service.
+type verificationMedia interface {
+	Attach(ctx context.Context, mediaID uuid.UUID, ownerID uuid.UUID, purpose entities.MediaPurpose) (*entities.Media, error)
+	Open(ctx context.Context, media *entities.Media) (io.ReadCloser, error)
+}
+
+// VerificationService handles face verification (KYC) for both sides: users
+// submit a selfie from the app, and admins review requests in manual mode.
 type VerificationService struct {
-	repo         repository.UserRepository
-	mediaService *MediaService
-	ml           ml.FaceVerificationProvider
-	redis        *redis.Client
-	config       ConfigService
+	users    repository.UserRepository
+	requests repository.VerificationRepository
+	media    verificationMedia
+	ml       ml.FaceVerificationProvider
+	redis    *redis.Client
+	config   ConfigService
+	now      func() time.Time
 }
 
 func NewVerificationService(
-	repo repository.UserRepository,
-	mediaService *MediaService,
-	ml ml.FaceVerificationProvider,
+	users repository.UserRepository,
+	requests repository.VerificationRepository,
+	media verificationMedia,
+	faceProvider ml.FaceVerificationProvider,
 	redis *redis.Client,
 	config ConfigService,
 ) *VerificationService {
 	return &VerificationService{
-		repo:         repo,
-		mediaService: mediaService,
-		ml:           ml,
-		redis:        redis,
-		config:       config,
+		users:    users,
+		requests: requests,
+		media:    media,
+		ml:       faceProvider,
+		redis:    redis,
+		config:   config,
+		now:      time.Now,
 	}
 }
 
-func (s *VerificationService) VerifyFace(ctx context.Context, userID uuid.UUID, snapshot io.Reader) (*ml.VerificationResult, error) {
-	// 0. Check Daily Face Verification Limit Rate via Redis
-	if s.redis != nil && s.config != nil {
-		today := time.Now().Format("2006-01-02")
-		redisKey := fmt.Sprintf("verify_face_limit:%s:%s", userID.String(), today)
-
-		// Attempt to get the limit from configs, default to 5 if failing
-		limitStr := s.config.GetString("max_limit_face_verification_per_day", "5")
-		var limit int64 = 5
-		// On a parse failure limit keeps its default.
-		_, _ = fmt.Sscanf(limitStr, "%d", &limit)
-
-		count, err := s.redis.Incr(ctx, redisKey).Result()
-		if err != nil {
-			return nil, fmt.Errorf("failed to check rate limit: %w", err)
-		}
-
-		if count == 1 {
-			// Set expiration to 24 hours since it's the first hit today
-			s.redis.Expire(ctx, redisKey, 24*time.Hour)
-		}
-
-		if count > limit {
-			return nil, fmt.Errorf("%w (max %d/day), please try again tomorrow", ErrFaceVerificationLimitExceeded, limit)
-		}
+// Mode reports the configured verification mode. Anything other than "manual"
+// is treated as automatic, the long-standing behaviour.
+func (s *VerificationService) Mode() entities.VerificationMode {
+	if s.config == nil {
+		return entities.VerificationModeAuto
 	}
+	raw := strings.Trim(strings.TrimSpace(s.config.GetString(ConfigFaceVerificationMode, "auto")), `"`)
+	if strings.EqualFold(raw, string(entities.VerificationModeManual)) {
+		return entities.VerificationModeManual
+	}
+	return entities.VerificationModeAuto
+}
 
-	// 1. Get user profile and main photo
-	user, err := s.repo.GetWithRelations(userID)
+// Submit records a verification request for the selfie the user uploaded
+// through the media flow (purpose verification_selfie). In automatic mode it
+// is decided immediately; in manual mode it waits for an admin.
+func (s *VerificationService) Submit(ctx context.Context, userID, selfieMediaID uuid.UUID) (*entities.VerificationRequest, error) {
+	user, err := s.users.GetWithRelations(userID)
 	if err != nil {
 		return nil, fmt.Errorf("user not found: %w", err)
 	}
-
+	if user.VerifiedAt != nil {
+		return nil, ErrAlreadyVerified
+	}
 	mainPhoto := user.GetMainPhotoProfile()
-	if mainPhoto == nil {
-		return nil, fmt.Errorf("user has no profile photos for verification")
+	if mainPhoto == nil || mainPhoto.Media == nil {
+		return nil, ErrNoProfilePhoto
 	}
 
-	// 2. Download the main photo from storage
-	mainPhotoContent, err := s.mediaService.Open(ctx, mainPhoto.Media)
+	pending, err := s.requests.HasPending(ctx, userID)
 	if err != nil {
-		return nil, fmt.Errorf("failed to fetch profile photo from storage: %w", err)
+		return nil, err
 	}
-	defer func() { _ = mainPhotoContent.Close() }()
+	if pending {
+		return nil, ErrVerificationPending
+	}
 
-	mainPhotoBytes, err := io.ReadAll(mainPhotoContent)
+	if err := s.checkDailyLimit(ctx, userID); err != nil {
+		return nil, err
+	}
+
+	selfie, err := s.media.Attach(ctx, selfieMediaID, userID, entities.MediaPurposeVerificationSelfie)
 	if err != nil {
-		return nil, fmt.Errorf("failed to read profile photo bytes: %w", err)
+		return nil, err
 	}
 
-	// 3. Read Snapshot Bytes
-	snapshotBytes, err := io.ReadAll(snapshot)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read snapshot bytes: %w", err)
+	req := &entities.VerificationRequest{
+		UserID:        userID,
+		SelfieMediaID: selfie.ID,
+		Mode:          s.Mode(),
+		Status:        entities.VerificationStatusPending,
 	}
+	req.ID = uuid.New()
 
-	// 4. Perform Comparison
-	score, err := s.ml.CompareFaces(ctx, mainPhotoBytes, snapshotBytes)
-	if err != nil {
-		return nil, fmt.Errorf("comparison error: %w", err)
-	}
-
-	// 5. Update Verification Status if score is high (threshold 0.45)
-	// Note: ArcFace cosine similarity threshold is typically ~0.45 - 0.50 for a match.
-	// Since we are doing naive center-cropping without 5-point alignment, 0.45 is a safe threshold.
-	isMatch := score > 0.45
-	if isMatch {
-		now := time.Now()
-		user.VerifiedAt = &now
-		if err := s.repo.Update(user); err != nil {
-			return nil, fmt.Errorf("failed to update user verification status: %w", err)
+	if req.Mode == entities.VerificationModeManual {
+		if err := s.requests.Create(ctx, req); err != nil {
+			return nil, err
 		}
+		return req, nil
 	}
 
-	return &ml.VerificationResult{
-		IsMatch:    isMatch,
-		Confidence: score,
-	}, nil
+	score, err := s.compare(ctx, mainPhoto.Media, selfie)
+	if err != nil {
+		return nil, err
+	}
+	now := s.now()
+	req.Score = &score
+	req.ReviewedAt = &now
+	if score > faceMatchThreshold {
+		req.Status = entities.VerificationStatusApproved
+	} else {
+		req.Status = entities.VerificationStatusRejected
+		req.ReviewNote = "The selfie did not match your main profile photo."
+	}
+	if err := s.requests.RecordAutomatic(ctx, req); err != nil {
+		return nil, err
+	}
+	return req, nil
+}
+
+// Latest returns the user's most recent request, or nil when there is none.
+func (s *VerificationService) Latest(ctx context.Context, userID uuid.UUID) (*entities.VerificationRequest, error) {
+	return s.requests.Latest(ctx, userID)
+}
+
+// List returns requests for the admin queue.
+func (s *VerificationService) List(ctx context.Context, filter repository.VerificationFilter) ([]entities.VerificationRequest, int64, error) {
+	return s.requests.List(ctx, filter)
+}
+
+// Get returns one request with everything a reviewer needs.
+func (s *VerificationService) Get(ctx context.Context, id uuid.UUID) (*entities.VerificationRequest, error) {
+	req, err := s.requests.GetByID(ctx, id)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrVerificationNotFound
+	}
+	return req, err
+}
+
+// Approve marks a pending request approved and the user verified.
+func (s *VerificationService) Approve(ctx context.Context, id, adminID uuid.UUID) (*entities.VerificationRequest, error) {
+	return s.decide(ctx, id, adminID, entities.VerificationStatusApproved, "")
+}
+
+// Reject marks a pending request rejected. The note is shown to the user.
+func (s *VerificationService) Reject(ctx context.Context, id, adminID uuid.UUID, note string) (*entities.VerificationRequest, error) {
+	note = strings.TrimSpace(note)
+	if note == "" {
+		return nil, fmt.Errorf("%w: a reason is required to reject a request", ErrInvalidVerification)
+	}
+	return s.decide(ctx, id, adminID, entities.VerificationStatusRejected, note)
+}
+
+func (s *VerificationService) decide(ctx context.Context, id, adminID uuid.UUID, status entities.VerificationStatus, note string) (*entities.VerificationRequest, error) {
+	if _, err := s.Get(ctx, id); err != nil {
+		return nil, err
+	}
+	decided, err := s.requests.Decide(ctx, id, status, &adminID, note, s.now())
+	if err != nil {
+		return nil, err
+	}
+	if !decided {
+		return nil, ErrVerificationNotPending
+	}
+	return s.Get(ctx, id)
+}
+
+func (s *VerificationService) compare(ctx context.Context, profile, selfie *entities.Media) (float64, error) {
+	if s.ml == nil {
+		return 0, errors.New("face verification provider is not configured")
+	}
+	profileBytes, err := s.read(ctx, profile)
+	if err != nil {
+		return 0, fmt.Errorf("failed to read profile photo: %w", err)
+	}
+	selfieBytes, err := s.read(ctx, selfie)
+	if err != nil {
+		return 0, fmt.Errorf("failed to read selfie: %w", err)
+	}
+	score, err := s.ml.CompareFaces(ctx, profileBytes, selfieBytes)
+	if err != nil {
+		return 0, fmt.Errorf("comparison error: %w", err)
+	}
+	return score, nil
+}
+
+func (s *VerificationService) read(ctx context.Context, media *entities.Media) ([]byte, error) {
+	body, err := s.media.Open(ctx, media)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = body.Close() }()
+	return io.ReadAll(body)
+}
+
+// checkDailyLimit caps submissions per user per day.
+func (s *VerificationService) checkDailyLimit(ctx context.Context, userID uuid.UUID) error {
+	if s.redis == nil || s.config == nil {
+		return nil
+	}
+	key := fmt.Sprintf("verify_face_limit:%s:%s", userID, s.now().Format("2006-01-02"))
+	limit := int64(s.config.GetInt("max_limit_face_verification_per_day", 5))
+
+	count, err := s.redis.Incr(ctx, key).Result()
+	if err != nil {
+		return fmt.Errorf("failed to check rate limit: %w", err)
+	}
+	if count == 1 {
+		s.redis.Expire(ctx, key, 24*time.Hour)
+	}
+	if count > limit {
+		return fmt.Errorf("%w (max %d/day), please try again tomorrow", ErrFaceVerificationLimitExceeded, limit)
+	}
+	return nil
 }

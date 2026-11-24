@@ -17,7 +17,6 @@ type Handlers struct {
 	Swipe        *handlerv1.SwipeHandler
 	Chat         *handlerv1.ChatHandler
 	Gif          *handlerv1.GifHandler
-	Admin        *handlerv1.AdminHandler
 	Entity       *handlerv1.EntityHandler
 	Group        *handlerv1.GroupHandler
 	Device       *handlerv1.DeviceHandler
@@ -47,5 +46,4 @@ func RegisterRoutes(r *gin.Engine, h *Handlers, cfg RouterConfig) {
 	registerGroupRoutes(v1, h, cfg)
 	registerDeviceRoutes(v1, h, cfg)
 	registerMediaRoutes(v1, h, cfg)
-	registerAdminRoutes(v1, h, cfg)
 }

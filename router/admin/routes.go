@@ -1,0 +1,110 @@
+// Package adminrouter registers the admin dashboard API under /api/admin.
+//
+// Every route except sign-in requires an admin access token, and each one
+// names the permission it needs, so this file is also the access map of the
+// admin API.
+package adminrouter
+
+import (
+	"time"
+
+	"github.com/gin-gonic/gin"
+	adminhandler "github.com/pipigendut/dating-backend/internal/delivery/http/handler/admin"
+	"github.com/pipigendut/dating-backend/internal/delivery/http/middleware"
+	"github.com/pipigendut/dating-backend/internal/rbac"
+	adminsvc "github.com/pipigendut/dating-backend/internal/services/admin"
+)
+
+type Config struct {
+	Handler     *adminhandler.Handler
+	Auth        *adminsvc.AuthService
+	RateLimiter *middleware.RateLimiter // may be nil
+}
+
+// Register mounts the admin API on r.
+func Register(r *gin.Engine, cfg Config) {
+	h := cfg.Handler
+	limit := cfg.RateLimiter
+	can := middleware.RequirePermission
+
+	api := r.Group("/api/admin")
+
+	// Public: signing in. Limited per address against password guessing; the
+	// account itself also locks after repeated failures.
+	auth := api.Group("/auth")
+	auth.POST("/login", limit.PerIP("admin-login", 10, time.Minute), h.Login)
+	auth.POST("/refresh", limit.PerIP("admin-refresh", 60, time.Minute), h.Refresh)
+	auth.POST("/logout", h.Logout)
+
+	// Everything below requires a signed-in admin.
+	secured := api.Group("")
+	secured.Use(middleware.AdminAuth(cfg.Auth))
+	secured.Use(limit.PerIP("admin-api", 600, time.Minute))
+
+	secured.GET("/auth/me", h.Me)
+	secured.POST("/auth/password", h.ChangePassword)
+	secured.GET("/meta", h.Meta)
+
+	secured.GET("/overview", can(rbac.DashboardView), h.Overview)
+
+	users := secured.Group("/users")
+	users.GET("", can(rbac.UsersView), h.ListUsers)
+	users.GET("/:id", can(rbac.UsersView), h.GetUser)
+	users.POST("/:id/ban", can(rbac.UsersManage), h.BanUser)
+	users.POST("/:id/unban", can(rbac.UsersManage), h.UnbanUser)
+	users.POST("/:id/subscription", can(rbac.UsersGrant), h.GrantSubscription)
+	users.POST("/:id/consumables", can(rbac.UsersGrant), h.GrantConsumable)
+
+	verifications := secured.Group("/verifications")
+	verifications.GET("", can(rbac.VerificationsView), h.ListVerifications)
+	verifications.GET("/:id", can(rbac.VerificationsView), h.GetVerification)
+	verifications.POST("/:id/approve", can(rbac.VerificationsReview), h.ApproveVerification)
+	verifications.POST("/:id/reject", can(rbac.VerificationsReview), h.RejectVerification)
+
+	media := secured.Group("/media")
+	media.GET("", can(rbac.MediaView), h.ListMedia)
+	media.DELETE("/:id", can(rbac.MediaDelete), h.DeleteMedia)
+	media.POST("/uploads", can(rbac.AdsManage), h.CreateUpload)
+	media.POST("/uploads/:id/complete", can(rbac.AdsManage), h.CompleteUpload)
+
+	configs := secured.Group("/configs")
+	configs.GET("", can(rbac.ConfigsView), h.ListConfigs)
+	configs.PUT("/:key", can(rbac.ConfigsManage), h.UpdateConfig)
+	configs.POST("/reload", can(rbac.ConfigsManage), h.ReloadConfigs)
+	configs.POST("/reset", can(rbac.ConfigsManage), h.ResetConfigs)
+
+	plans := secured.Group("/plans")
+	plans.GET("", can(rbac.SubscriptionsView), h.ListPlans)
+	plans.GET("/:id", can(rbac.SubscriptionsView), h.GetPlan)
+	plans.POST("", can(rbac.SubscriptionsManage), h.CreatePlan)
+	plans.PUT("/:id", can(rbac.SubscriptionsManage), h.UpdatePlan)
+
+	packages := secured.Group("/packages")
+	packages.GET("", can(rbac.SubscriptionsView), h.ListPackages)
+	packages.POST("", can(rbac.SubscriptionsManage), h.CreatePackage)
+	packages.PUT("/:id", can(rbac.SubscriptionsManage), h.UpdatePackage)
+	packages.DELETE("/:id", can(rbac.SubscriptionsManage), h.DeletePackage)
+
+	secured.GET("/subscriptions", can(rbac.SubscriptionsView), h.ListUserSubscriptions)
+
+	ads := secured.Group("/ads")
+	ads.GET("", can(rbac.AdsView), h.ListAds)
+	ads.GET("/:id", can(rbac.AdsView), h.GetAd)
+	ads.POST("", can(rbac.AdsManage), h.CreateAd)
+	ads.PUT("/:id", can(rbac.AdsManage), h.UpdateAd)
+	ads.DELETE("/:id", can(rbac.AdsManage), h.DeleteAd)
+
+	admins := secured.Group("/admins")
+	admins.GET("", can(rbac.AdminsView), h.ListAdmins)
+	admins.POST("", can(rbac.AdminsManage), h.CreateAdmin)
+	admins.PATCH("/:id", can(rbac.AdminsManage), h.UpdateAdmin)
+	admins.POST("/:id/password", can(rbac.AdminsManage), h.ResetAdminPassword)
+
+	roles := secured.Group("/roles")
+	roles.GET("", can(rbac.RolesView), h.ListRoles)
+	roles.POST("", can(rbac.RolesManage), h.CreateRole)
+	roles.PUT("/:id", can(rbac.RolesManage), h.UpdateRole)
+	roles.DELETE("/:id", can(rbac.RolesManage), h.DeleteRole)
+
+	secured.GET("/audit-logs", can(rbac.AuditView), h.ListAuditLogs)
+}

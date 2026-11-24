@@ -7,9 +7,12 @@ import (
 	"time"
 
 	"github.com/hibiken/asynq"
+	adminhandler "github.com/pipigendut/dating-backend/internal/delivery/http/handler/admin"
+	"github.com/pipigendut/dating-backend/internal/infra/seeds"
 	"github.com/pipigendut/dating-backend/internal/providers/gif"
 	"github.com/pipigendut/dating-backend/internal/providers/gif/klipy"
 	"github.com/pipigendut/dating-backend/internal/services"
+	adminsvc "github.com/pipigendut/dating-backend/internal/services/admin"
 	wshub "github.com/pipigendut/dating-backend/internal/websocket/hub"
 )
 
@@ -25,7 +28,6 @@ type Services struct {
 	Group              services.GroupService
 	Subscription       services.SubscriptionService
 	Swipe              services.SwipeService
-	Admin              services.AdminService
 	NotificationConfig services.NotificationConfigService
 	Gif                services.GifService
 	Media              *services.MediaService
@@ -80,7 +82,7 @@ func initServices(infra *Infrastructure, repos *Repositories, asynqClient *asynq
 	masterSvc := services.NewMasterService(repos.Master)
 	adSvc := services.NewAdvertisementService(repos.Ad)
 
-	verifySvc := services.NewVerificationService(repos.User, mediaSvc, infra.MLProvider, infra.Redis, configSvc)
+	verifySvc := services.NewVerificationService(repos.User, repos.Verification, mediaSvc, infra.MLProvider, infra.Redis, configSvc)
 
 	chatSvc := services.NewChatService(repos.Chat, repos.User, repos.Swipe, repos.Redis, notifySvc, chatHub, mediaSvc)
 
@@ -89,7 +91,6 @@ func initServices(infra *Infrastructure, repos *Repositories, asynqClient *asynq
 
 	subscriptionService := services.NewSubscriptionService(repos.Subscription, repos.User, repos.Redis, configSvc, repos.Entity)
 	swipeSvc := services.NewSwipeService(infra.DB, configSvc, chatSvc, subscriptionService, notifySvc, repos.Swipe, repos.User, repos.Entity, repos.Group)
-	adminSvc := services.NewAdminService(repos.Subscription, repos.User)
 	notifConfigSvc := services.NewNotificationConfigService(repos.Notification)
 
 	// Gif Service Setup
@@ -115,11 +116,30 @@ func initServices(infra *Infrastructure, repos *Repositories, asynqClient *asynq
 		Group:              groupSvc,
 		Subscription:       subscriptionService,
 		Swipe:              swipeSvc,
-		Admin:              adminSvc,
 		NotificationConfig: notifConfigSvc,
 		Gif:                gifSvc,
 		Media:              mediaSvc,
 		Notification:       notifySvc,
 		Config:             configSvc,
 	}
+}
+
+// initAdmin builds the admin dashboard API: its services and handler.
+func initAdmin(infra *Infrastructure, repos *Repositories, svcs *Services, chatHub *wshub.Hub) (*adminhandler.Handler, *adminsvc.AuthService) {
+	auditor := adminsvc.NewAuditor(repos.Audit)
+	authSvc := adminsvc.NewAuthService(repos.Admin, auditor)
+
+	handler := adminhandler.New(adminhandler.Services{
+		Auth:          authSvc,
+		Accounts:      adminsvc.NewAccountService(repos.Admin, repos.Role, authSvc, auditor),
+		Users:         adminsvc.NewUserService(repos.Backoffice, repos.Catalog, repos.Session, chatHub, auditor),
+		Verifications: adminsvc.NewVerificationService(svcs.Verify, auditor),
+		Media:         adminsvc.NewMediaService(repos.Backoffice, svcs.Media, auditor),
+		Configs:       adminsvc.NewConfigService(svcs.Config, func() error { return seeds.SeedMasterData(infra.DB) }, auditor),
+		Catalog:       adminsvc.NewCatalogService(repos.Catalog, repos.Backoffice, auditor),
+		Ads:           adminsvc.NewAdService(repos.Ad, svcs.Media, auditor),
+		Stats:         adminsvc.NewStatsService(repos.Backoffice, svcs.Verify),
+		Auditor:       auditor,
+	})
+	return handler, authSvc
 }

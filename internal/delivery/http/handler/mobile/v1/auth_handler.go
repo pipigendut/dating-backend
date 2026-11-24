@@ -1,6 +1,8 @@
 package v1
 
 import (
+	"errors"
+
 	dtov1 "github.com/pipigendut/dating-backend/internal/delivery/http/dto/mobile/v1"
 
 	"log"
@@ -145,7 +147,11 @@ func (h *AuthHandler) Login(c *gin.Context) {
 
 	token, refresh, user, err := h.svc.LoginEmail(dto)
 	if err != nil {
-		base.Error(c, http.StatusUnauthorized, err.Error(), nil)
+		status := http.StatusUnauthorized
+		if errors.Is(err, services.ErrUserBanned) {
+			status = http.StatusForbidden
+		}
+		base.Error(c, status, err.Error(), nil)
 		return
 	}
 
@@ -210,6 +216,10 @@ func (h *AuthHandler) GoogleLogin(c *gin.Context) {
 
 	token, refresh, user, err := h.svc.LoginWithGoogle(dto)
 	if err != nil {
+		if errors.Is(err, services.ErrUserBanned) {
+			base.Error(c, http.StatusForbidden, err.Error(), nil)
+			return
+		}
 		log.Printf("[GoogleLogin Error] %v", err)
 		base.Error(c, http.StatusInternalServerError, err.Error(), nil)
 		return

@@ -23,8 +23,10 @@ const (
 type MediaPurpose string
 
 const (
-	MediaPurposeProfilePhoto   MediaPurpose = "profile_photo"
-	MediaPurposeChatAttachment MediaPurpose = "chat_attachment"
+	MediaPurposeProfilePhoto       MediaPurpose = "profile_photo"
+	MediaPurposeChatAttachment     MediaPurpose = "chat_attachment"
+	MediaPurposeVerificationSelfie MediaPurpose = "verification_selfie"
+	MediaPurposeAdvertisement      MediaPurpose = "advertisement"
 )
 
 type MediaVisibility string

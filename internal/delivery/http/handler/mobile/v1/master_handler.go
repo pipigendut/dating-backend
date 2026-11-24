@@ -13,10 +13,11 @@ import (
 type MasterHandler struct {
 	masterService *services.MasterService
 	adService     services.AdvertisementService
+	media         storageUsecase
 }
 
-func NewMasterHandler(masterService *services.MasterService, adService services.AdvertisementService) *MasterHandler {
-	return &MasterHandler{masterService: masterService, adService: adService}
+func NewMasterHandler(masterService *services.MasterService, adService services.AdvertisementService, media storageUsecase) *MasterHandler {
+	return &MasterHandler{masterService: masterService, adService: adService, media: media}
 }
 
 // GetGenders godoc

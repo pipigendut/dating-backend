@@ -38,13 +38,18 @@ func (h *MasterHandler) GetAdvertisements(c *gin.Context) {
 		return
 	}
 
-	var results []AdResponse
+	results := make([]AdResponse, 0, len(ads))
 	for _, a := range ads {
+		// An image uploaded from the admin dashboard wins over an external URL.
+		imageURL := a.ImageURL
+		if a.Media != nil {
+			imageURL = h.media.MediaURL(a.Media)
+		}
 		results = append(results, AdResponse{
 			ID:        a.ID.String(),
 			Source:    a.Source,
 			Placement: a.Placement,
-			ImageURL:  a.ImageURL,
+			ImageURL:  imageURL,
 			Link:      a.Link,
 			Sponsor:   a.Sponsor,
 			Active:    a.IsActive,

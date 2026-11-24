@@ -1,0 +1,202 @@
+package impl
+
+import (
+	"context"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/pipigendut/dating-backend/internal/entities"
+	"github.com/pipigendut/dating-backend/internal/repository"
+	"gorm.io/gorm"
+)
+
+type adminRepository struct {
+	db *gorm.DB
+}
+
+func NewAdminRepository(db *gorm.DB) repository.AdminRepository {
+	return &adminRepository{db: db}
+}
+
+func (r *adminRepository) withRole(ctx context.Context) *gorm.DB {
+	return r.db.WithContext(ctx).Preload("Role").Preload("Role.Permissions")
+}
+
+func (r *adminRepository) GetByEmail(ctx context.Context, email string) (*entities.Admin, error) {
+	var admin entities.Admin
+	err := r.withRole(ctx).First(&admin, "lower(email) = ?", strings.ToLower(strings.TrimSpace(email))).Error
+	if err != nil {
+		return nil, err
+	}
+	return &admin, nil
+}
+
+func (r *adminRepository) GetByID(ctx context.Context, id uuid.UUID) (*entities.Admin, error) {
+	var admin entities.Admin
+	if err := r.withRole(ctx).First(&admin, "id = ?", id).Error; err != nil {
+		return nil, err
+	}
+	return &admin, nil
+}
+
+func (r *adminRepository) List(ctx context.Context, search string, page repository.Page) ([]entities.Admin, int64, error) {
+	page = page.Normalize()
+	q := r.db.WithContext(ctx).Model(&entities.Admin{})
+	if s := strings.TrimSpace(search); s != "" {
+		like := "%" + strings.ToLower(s) + "%"
+		q = q.Where("lower(email) LIKE ? OR lower(name) LIKE ?", like, like)
+	}
+	var total int64
+	if err := q.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	var admins []entities.Admin
+	err := q.Preload("Role").Order("created_at ASC").Offset(page.Offset()).Limit(page.Size).Find(&admins).Error
+	return admins, total, err
+}
+
+func (r *adminRepository) Create(ctx context.Context, admin *entities.Admin) error {
+	return r.db.WithContext(ctx).Omit("Role").Create(admin).Error
+}
+
+func (r *adminRepository) Update(ctx context.Context, admin *entities.Admin) error {
+	return r.db.WithContext(ctx).Omit("Role", "CreatedAt").Save(admin).Error
+}
+
+func (r *adminRepository) CountActiveSuper(ctx context.Context) (int64, error) {
+	var n int64
+	err := r.db.WithContext(ctx).Model(&entities.Admin{}).
+		Joins("JOIN roles ON roles.id = admins.role_id").
+		Where("admins.is_active = TRUE AND roles.is_super = TRUE").
+		Count(&n).Error
+	return n, err
+}
+
+func (r *adminRepository) CreateSession(ctx context.Context, session *entities.AdminSession) error {
+	return r.db.WithContext(ctx).Create(session).Error
+}
+
+func (r *adminRepository) GetSessionByHash(ctx context.Context, tokenHash string) (*entities.AdminSession, error) {
+	var s entities.AdminSession
+	if err := r.db.WithContext(ctx).First(&s, "token_hash = ?", tokenHash).Error; err != nil {
+		return nil, err
+	}
+	return &s, nil
+}
+
+func (r *adminRepository) RevokeSession(ctx context.Context, id uuid.UUID, at time.Time) (bool, error) {
+	res := r.db.WithContext(ctx).Model(&entities.AdminSession{}).
+		Where("id = ? AND revoked_at IS NULL", id).
+		Updates(map[string]any{"revoked_at": at, "updated_at": at})
+	return res.RowsAffected > 0, res.Error
+}
+
+func (r *adminRepository) RevokeAllSessions(ctx context.Context, adminID uuid.UUID, at time.Time) error {
+	return r.db.WithContext(ctx).Model(&entities.AdminSession{}).
+		Where("admin_id = ? AND revoked_at IS NULL", adminID).
+		Updates(map[string]any{"revoked_at": at, "updated_at": at}).Error
+}
+
+// ---------------------------------------------------------------------------
+
+type roleRepository struct {
+	db *gorm.DB
+}
+
+func NewRoleRepository(db *gorm.DB) repository.RoleRepository {
+	return &roleRepository{db: db}
+}
+
+func (r *roleRepository) List(ctx context.Context) ([]entities.Role, error) {
+	var roles []entities.Role
+	err := r.db.WithContext(ctx).Preload("Permissions").Order("is_super DESC, name ASC").Find(&roles).Error
+	return roles, err
+}
+
+func (r *roleRepository) GetByID(ctx context.Context, id uuid.UUID) (*entities.Role, error) {
+	var role entities.Role
+	if err := r.db.WithContext(ctx).Preload("Permissions").First(&role, "id = ?", id).Error; err != nil {
+		return nil, err
+	}
+	return &role, nil
+}
+
+func (r *roleRepository) GetByName(ctx context.Context, name string) (*entities.Role, error) {
+	var role entities.Role
+	if err := r.db.WithContext(ctx).Preload("Permissions").First(&role, "lower(name) = ?", strings.ToLower(strings.TrimSpace(name))).Error; err != nil {
+		return nil, err
+	}
+	return &role, nil
+}
+
+func (r *roleRepository) Save(ctx context.Context, role *entities.Role, permissions []string) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Omit("Permissions", "CreatedAt").Save(role).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("role_id = ?", role.ID).Delete(&entities.RolePermission{}).Error; err != nil {
+			return err
+		}
+		if role.IsSuper || len(permissions) == 0 {
+			// A super role holds everything; storing a list would only go stale.
+			return nil
+		}
+		rows := make([]entities.RolePermission, 0, len(permissions))
+		for _, p := range permissions {
+			rows = append(rows, entities.RolePermission{RoleID: role.ID, Permission: p})
+		}
+		return tx.Create(&rows).Error
+	})
+}
+
+func (r *roleRepository) Delete(ctx context.Context, id uuid.UUID) error {
+	return r.db.WithContext(ctx).Delete(&entities.Role{}, "id = ?", id).Error
+}
+
+func (r *roleRepository) CountAdmins(ctx context.Context, roleID uuid.UUID) (int64, error) {
+	var n int64
+	err := r.db.WithContext(ctx).Model(&entities.Admin{}).Where("role_id = ?", roleID).Count(&n).Error
+	return n, err
+}
+
+// ---------------------------------------------------------------------------
+
+type auditRepository struct {
+	db *gorm.DB
+}
+
+func NewAuditRepository(db *gorm.DB) repository.AuditRepository {
+	return &auditRepository{db: db}
+}
+
+func (r *auditRepository) Create(ctx context.Context, entry *entities.AdminAuditLog) error {
+	if entry.ID == uuid.Nil {
+		entry.ID = uuid.New()
+	}
+	return r.db.WithContext(ctx).Omit("Admin").Create(entry).Error
+}
+
+func (r *auditRepository) List(ctx context.Context, f repository.AuditFilter) ([]entities.AdminAuditLog, int64, error) {
+	page := f.Page.Normalize()
+	q := r.db.WithContext(ctx).Model(&entities.AdminAuditLog{})
+	if f.AdminID != nil {
+		q = q.Where("admin_id = ?", *f.AdminID)
+	}
+	if f.Action != "" {
+		q = q.Where("action = ?", f.Action)
+	}
+	if f.TargetType != "" {
+		q = q.Where("target_type = ?", f.TargetType)
+	}
+	if f.TargetID != "" {
+		q = q.Where("target_id = ?", f.TargetID)
+	}
+	var total int64
+	if err := q.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	var entries []entities.AdminAuditLog
+	err := q.Preload("Admin").Order("created_at DESC").Offset(page.Offset()).Limit(page.Size).Find(&entries).Error
+	return entries, total, err
+}

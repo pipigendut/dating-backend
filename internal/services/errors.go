@@ -18,6 +18,13 @@ var (
 	ErrDailySwipeLimitReached   = errors.New("Daily swipe limit reached")  //nolint:staticcheck // ST1005: user-facing text
 
 	ErrFaceVerificationLimitExceeded = errors.New("daily face verification limit exceeded")
+	ErrAlreadyVerified               = errors.New("user is already verified")
+	ErrNoProfilePhoto                = errors.New("add a main profile photo before verifying")
+	ErrVerificationPending           = errors.New("a verification request is already waiting for review")
+	ErrVerificationNotFound          = errors.New("verification request not found")
+	ErrVerificationNotPending        = errors.New("verification request has already been decided")
+	ErrInvalidVerification           = errors.New("invalid verification request")
+	ErrUserBanned                    = errors.New("this account has been banned")
 
 	// Media
 	ErrMediaNotFound        = errors.New("media not found")

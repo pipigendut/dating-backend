@@ -24,225 +24,6 @@ const docTemplate = `{
     "host": "{{.Host}}",
     "basePath": "{{.BasePath}}",
     "paths": {
-        "/admin/configs": {
-            "get": {
-                "security": [
-                    {
-                        "Bearer": []
-                    }
-                ],
-                "tags": [
-                    "admin"
-                ],
-                "summary": "Get all configs",
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/base.BaseResponse"
-                        }
-                    }
-                }
-            }
-        },
-        "/admin/configs/reload": {
-            "post": {
-                "security": [
-                    {
-                        "Bearer": []
-                    }
-                ],
-                "tags": [
-                    "admin"
-                ],
-                "summary": "Reload settings from database to RAM",
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/admin/configs/reset": {
-            "post": {
-                "security": [
-                    {
-                        "Bearer": []
-                    }
-                ],
-                "tags": [
-                    "admin"
-                ],
-                "summary": "WIPE and Reset all configs to code defaults",
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/admin/consumables/boost": {
-            "post": {
-                "security": [
-                    {
-                        "Bearer": []
-                    }
-                ],
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "admin"
-                ],
-                "summary": "Simulate adding a boost package to user",
-                "parameters": [
-                    {
-                        "description": "Boost Request",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/v1.AdminConsumableRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "allOf": [
-                                {
-                                    "$ref": "#/definitions/base.BaseResponse"
-                                },
-                                {
-                                    "type": "object",
-                                    "properties": {
-                                        "data": {
-                                            "$ref": "#/definitions/dtov1.UserResponse"
-                                        }
-                                    }
-                                }
-                            ]
-                        }
-                    }
-                }
-            }
-        },
-        "/admin/consumables/crush": {
-            "post": {
-                "security": [
-                    {
-                        "Bearer": []
-                    }
-                ],
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "admin"
-                ],
-                "summary": "Simulate adding a crush package to user",
-                "parameters": [
-                    {
-                        "description": "Crush Request",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/v1.AdminConsumableRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "allOf": [
-                                {
-                                    "$ref": "#/definitions/base.BaseResponse"
-                                },
-                                {
-                                    "type": "object",
-                                    "properties": {
-                                        "data": {
-                                            "$ref": "#/definitions/dtov1.UserResponse"
-                                        }
-                                    }
-                                }
-                            ]
-                        }
-                    }
-                }
-            }
-        },
-        "/admin/subscribe": {
-            "post": {
-                "security": [
-                    {
-                        "Bearer": []
-                    }
-                ],
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "admin"
-                ],
-                "summary": "Simulate user subscription to a plan",
-                "parameters": [
-                    {
-                        "description": "Subscribe Request",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/v1.AdminSubscribeRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "allOf": [
-                                {
-                                    "$ref": "#/definitions/base.BaseResponse"
-                                },
-                                {
-                                    "type": "object",
-                                    "properties": {
-                                        "data": {
-                                            "$ref": "#/definitions/dtov1.UserResponse"
-                                        }
-                                    }
-                                }
-                            ]
-                        }
-                    }
-                }
-            }
-        },
         "/advertisements": {
             "get": {
                 "security": [
@@ -2450,7 +2231,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/dtov2.UpdateProfileRequest"
+                            "$ref": "#/definitions/dtov1.UpdateProfileRequest"
                         }
                     }
                 ],
@@ -2466,7 +2247,7 @@ const docTemplate = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/dtov2.UserResponse"
+                                            "$ref": "#/definitions/dtov1.UserResponse"
                                         }
                                     }
                                 }
@@ -2515,7 +2296,7 @@ const docTemplate = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/dtov2.UserResponse"
+                                            "$ref": "#/definitions/dtov1.UserResponse"
                                         }
                                     }
                                 }
@@ -2537,16 +2318,16 @@ const docTemplate = `{
                 }
             }
         },
-        "/users/verify-face": {
+        "/users/verifications": {
             "post": {
                 "security": [
                     {
                         "BearerAuth": []
                     }
                 ],
-                "description": "Performs facial verification by comparing an uploaded snapshot against the user's profile photo.",
+                "description": "Upload the selfie first through the media flow with purpose \"verification_selfie\", then send its media_id here. Depending on the face_verification_mode app config, the request is decided immediately (auto) or waits for an admin (manual).",
                 "consumes": [
-                    "multipart/form-data"
+                    "application/json"
                 ],
                 "produces": [
                     "application/json"
@@ -2554,19 +2335,21 @@ const docTemplate = `{
                 "tags": [
                     "users"
                 ],
-                "summary": "Verify user face",
+                "summary": "Submit a selfie for face verification",
                 "parameters": [
                     {
-                        "type": "file",
-                        "description": "Face snapshot",
-                        "name": "photo",
-                        "in": "formData",
-                        "required": true
+                        "description": "Selfie",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dtov1.SubmitVerificationRequest"
+                        }
                     }
                 ],
                 "responses": {
                     "200": {
-                        "description": "Verification result",
+                        "description": "Verification request",
                         "schema": {
                             "allOf": [
                                 {
@@ -2576,7 +2359,44 @@ const docTemplate = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/dtov2.VerificationResult"
+                                            "$ref": "#/definitions/dtov1.VerificationResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/users/verifications/latest": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns the latest request and the current mode, or a null request when the user never submitted one.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "users"
+                ],
+                "summary": "The user's latest face verification request",
+                "responses": {
+                    "200": {
+                        "description": "Verification status",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dtov1.VerificationStatusResponse"
                                         }
                                     }
                                 }
@@ -3243,6 +3063,17 @@ const docTemplate = `{
                 }
             }
         },
+        "dtov1.SubmitVerificationRequest": {
+            "type": "object",
+            "required": [
+                "media_id"
+            ],
+            "properties": {
+                "media_id": {
+                    "type": "string"
+                }
+            }
+        },
         "dtov1.SwipeRequest": {
             "type": "object",
             "required": [
@@ -3460,267 +3291,40 @@ const docTemplate = `{
                 }
             }
         },
-        "dtov1.VerificationResult": {
-            "type": "object",
-            "properties": {
-                "confidence": {
-                    "type": "number"
-                },
-                "error": {
-                    "type": "string"
-                },
-                "is_match": {
-                    "type": "boolean"
-                }
-            }
-        },
-        "dtov2.ConsumableItemResponse": {
-            "type": "object",
-            "properties": {
-                "amount": {
-                    "type": "integer"
-                },
-                "item_type": {
-                    "type": "string"
-                }
-            }
-        },
-        "dtov2.PhotoRequest": {
-            "type": "object",
-            "properties": {
-                "destroy": {
-                    "type": "boolean"
-                },
-                "id": {
-                    "type": "string"
-                },
-                "is_main": {
-                    "type": "boolean"
-                },
-                "media_id": {
-                    "type": "string"
-                }
-            }
-        },
-        "dtov2.PhotoResponse": {
+        "dtov1.VerificationResponse": {
             "type": "object",
             "properties": {
                 "id": {
                     "type": "string"
                 },
-                "is_main": {
-                    "type": "boolean"
-                },
-                "url": {
-                    "type": "string"
-                }
-            }
-        },
-        "dtov2.UpdateProfileRequest": {
-            "type": "object",
-            "properties": {
-                "bio": {
+                "mode": {
+                    "description": "Mode is how this request was decided: auto or manual.",
                     "type": "string"
                 },
-                "date_of_birth": {
-                    "description": "YYYY-MM-DD",
+                "review_note": {
                     "type": "string"
                 },
-                "full_name": {
-                    "type": "string"
-                },
-                "gender": {
-                    "type": "string"
-                },
-                "height_cm": {
-                    "type": "integer"
-                },
-                "interested_in": {
-                    "type": "string"
-                },
-                "interests": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
-                "languages": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
-                "latitude": {
-                    "type": "number"
-                },
-                "location_city": {
-                    "type": "string"
-                },
-                "location_country": {
-                    "type": "string"
-                },
-                "longitude": {
-                    "type": "number"
-                },
-                "photos": {
-                    "description": "List of photo objects",
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/dtov2.PhotoRequest"
-                    }
-                },
-                "relationship_type": {
+                "reviewed_at": {
                     "type": "string"
                 },
                 "status": {
-                    "description": "onboarding, active",
+                    "description": "Status is pending, approved or rejected.",
+                    "type": "string"
+                },
+                "submitted_at": {
                     "type": "string"
                 }
             }
         },
-        "dtov2.UserResponse": {
+        "dtov1.VerificationStatusResponse": {
             "type": "object",
             "properties": {
-                "age": {
-                    "type": "integer"
-                },
-                "bio": {
+                "mode": {
+                    "description": "Mode is how new requests are decided right now: auto or manual.",
                     "type": "string"
                 },
-                "consumables": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/dtov2.ConsumableItemResponse"
-                    }
-                },
-                "created_at": {
-                    "type": "string"
-                },
-                "date_of_birth": {
-                    "type": "string"
-                },
-                "email": {
-                    "type": "string"
-                },
-                "entity_id": {
-                    "type": "string"
-                },
-                "full_name": {
-                    "type": "string"
-                },
-                "gender": {
-                    "$ref": "#/definitions/dtov2.V2BaseMasterItemResponse"
-                },
-                "height_cm": {
-                    "type": "integer"
-                },
-                "id": {
-                    "type": "string"
-                },
-                "interested_genders": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/dtov2.V2BaseMasterItemResponse"
-                    }
-                },
-                "interests": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/dtov2.V2BaseMasterItemResponse"
-                    }
-                },
-                "languages": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/dtov2.V2BaseMasterItemResponse"
-                    }
-                },
-                "latitude": {
-                    "type": "number"
-                },
-                "location_city": {
-                    "type": "string"
-                },
-                "location_country": {
-                    "type": "string"
-                },
-                "longitude": {
-                    "type": "number"
-                },
-                "main_photo": {
-                    "type": "string"
-                },
-                "photos": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/dtov2.PhotoResponse"
-                    }
-                },
-                "relationshipType": {
-                    "$ref": "#/definitions/dtov2.V2BaseMasterItemResponse"
-                },
-                "relationship_type": {
-                    "$ref": "#/definitions/dtov2.V2BaseMasterItemResponse"
-                },
-                "status": {
-                    "$ref": "#/definitions/entities.UserStatus"
-                },
-                "subscription": {
-                    "$ref": "#/definitions/dtov2.UserSubscriptionResponse"
-                },
-                "updated_at": {
-                    "type": "string"
-                },
-                "verified_at": {
-                    "type": "string"
-                }
-            }
-        },
-        "dtov2.UserSubscriptionResponse": {
-            "type": "object",
-            "properties": {
-                "expired_at": {
-                    "type": "string"
-                },
-                "is_active": {
-                    "type": "boolean"
-                },
-                "plan_id": {
-                    "type": "string"
-                },
-                "plan_name": {
-                    "type": "string"
-                },
-                "started_at": {
-                    "type": "string"
-                }
-            }
-        },
-        "dtov2.V2BaseMasterItemResponse": {
-            "type": "object",
-            "properties": {
-                "icon": {
-                    "type": "string"
-                },
-                "id": {
-                    "type": "string"
-                },
-                "name": {
-                    "type": "string"
-                }
-            }
-        },
-        "dtov2.VerificationResult": {
-            "type": "object",
-            "properties": {
-                "confidence": {
-                    "type": "number"
-                },
-                "error": {
-                    "type": "string"
-                },
-                "is_match": {
-                    "type": "boolean"
+                "request": {
+                    "$ref": "#/definitions/dtov1.VerificationResponse"
                 }
             }
         },
@@ -3813,36 +3417,6 @@ const docTemplate = `{
                 "sponsor": {
                     "type": "string",
                     "example": "Brand Name"
-                }
-            }
-        },
-        "v1.AdminConsumableRequest": {
-            "type": "object",
-            "required": [
-                "package_id",
-                "user_id"
-            ],
-            "properties": {
-                "package_id": {
-                    "type": "string"
-                },
-                "user_id": {
-                    "type": "string"
-                }
-            }
-        },
-        "v1.AdminSubscribeRequest": {
-            "type": "object",
-            "required": [
-                "plan_id",
-                "user_id"
-            ],
-            "properties": {
-                "plan_id": {
-                    "type": "string"
-                },
-                "user_id": {
-                    "type": "string"
                 }
             }
         },

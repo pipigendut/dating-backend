@@ -22,6 +22,14 @@ type Repositories struct {
 	Config       repository.ConfigRepository
 	Chat         repository.ChatRepository
 	Media        repository.MediaRepository
+	Verification repository.VerificationRepository
+
+	// Admin dashboard
+	Admin      repository.AdminRepository
+	Role       repository.RoleRepository
+	Audit      repository.AuditRepository
+	Backoffice repository.BackofficeRepository
+	Catalog    repository.CatalogRepository
 }
 
 // initRepositories initializes all repository implementations
@@ -42,5 +50,11 @@ func initRepositories(infra *Infrastructure) *Repositories {
 		Config:       impl.NewConfigRepository(infra.DB),
 		Chat:         impl.NewChatRepository(infra.DB),
 		Media:        impl.NewMediaRepository(infra.DB),
+		Verification: impl.NewVerificationRepository(infra.DB),
+		Admin:        impl.NewAdminRepository(infra.DB),
+		Role:         impl.NewRoleRepository(infra.DB),
+		Audit:        impl.NewAuditRepository(infra.DB),
+		Backoffice:   impl.NewBackofficeRepository(infra.DB),
+		Catalog:      impl.NewCatalogRepository(infra.DB),
 	}
 }

@@ -438,6 +438,13 @@ definitions:
       swiper_entity_id:
         type: string
     type: object
+  dtov1.SubmitVerificationRequest:
+    properties:
+      media_id:
+        type: string
+    required:
+    - media_id
+    type: object
   dtov1.SwipeRequest:
     properties:
       direction:
@@ -584,179 +591,30 @@ definitions:
       started_at:
         type: string
     type: object
-  dtov1.VerificationResult:
-    properties:
-      confidence:
-        type: number
-      error:
-        type: string
-      is_match:
-        type: boolean
-    type: object
-  dtov2.ConsumableItemResponse:
-    properties:
-      amount:
-        type: integer
-      item_type:
-        type: string
-    type: object
-  dtov2.PhotoRequest:
-    properties:
-      destroy:
-        type: boolean
-      id:
-        type: string
-      is_main:
-        type: boolean
-      media_id:
-        type: string
-    type: object
-  dtov2.PhotoResponse:
+  dtov1.VerificationResponse:
     properties:
       id:
         type: string
-      is_main:
-        type: boolean
-      url:
+      mode:
+        description: 'Mode is how this request was decided: auto or manual.'
         type: string
-    type: object
-  dtov2.UpdateProfileRequest:
-    properties:
-      bio:
+      review_note:
         type: string
-      date_of_birth:
-        description: YYYY-MM-DD
-        type: string
-      full_name:
-        type: string
-      gender:
-        type: string
-      height_cm:
-        type: integer
-      interested_in:
-        type: string
-      interests:
-        items:
-          type: string
-        type: array
-      languages:
-        items:
-          type: string
-        type: array
-      latitude:
-        type: number
-      location_city:
-        type: string
-      location_country:
-        type: string
-      longitude:
-        type: number
-      photos:
-        description: List of photo objects
-        items:
-          $ref: '#/definitions/dtov2.PhotoRequest'
-        type: array
-      relationship_type:
+      reviewed_at:
         type: string
       status:
-        description: onboarding, active
+        description: Status is pending, approved or rejected.
+        type: string
+      submitted_at:
         type: string
     type: object
-  dtov2.UserResponse:
+  dtov1.VerificationStatusResponse:
     properties:
-      age:
-        type: integer
-      bio:
+      mode:
+        description: 'Mode is how new requests are decided right now: auto or manual.'
         type: string
-      consumables:
-        items:
-          $ref: '#/definitions/dtov2.ConsumableItemResponse'
-        type: array
-      created_at:
-        type: string
-      date_of_birth:
-        type: string
-      email:
-        type: string
-      entity_id:
-        type: string
-      full_name:
-        type: string
-      gender:
-        $ref: '#/definitions/dtov2.V2BaseMasterItemResponse'
-      height_cm:
-        type: integer
-      id:
-        type: string
-      interested_genders:
-        items:
-          $ref: '#/definitions/dtov2.V2BaseMasterItemResponse'
-        type: array
-      interests:
-        items:
-          $ref: '#/definitions/dtov2.V2BaseMasterItemResponse'
-        type: array
-      languages:
-        items:
-          $ref: '#/definitions/dtov2.V2BaseMasterItemResponse'
-        type: array
-      latitude:
-        type: number
-      location_city:
-        type: string
-      location_country:
-        type: string
-      longitude:
-        type: number
-      main_photo:
-        type: string
-      photos:
-        items:
-          $ref: '#/definitions/dtov2.PhotoResponse'
-        type: array
-      relationship_type:
-        $ref: '#/definitions/dtov2.V2BaseMasterItemResponse'
-      relationshipType:
-        $ref: '#/definitions/dtov2.V2BaseMasterItemResponse'
-      status:
-        $ref: '#/definitions/entities.UserStatus'
-      subscription:
-        $ref: '#/definitions/dtov2.UserSubscriptionResponse'
-      updated_at:
-        type: string
-      verified_at:
-        type: string
-    type: object
-  dtov2.UserSubscriptionResponse:
-    properties:
-      expired_at:
-        type: string
-      is_active:
-        type: boolean
-      plan_id:
-        type: string
-      plan_name:
-        type: string
-      started_at:
-        type: string
-    type: object
-  dtov2.V2BaseMasterItemResponse:
-    properties:
-      icon:
-        type: string
-      id:
-        type: string
-      name:
-        type: string
-    type: object
-  dtov2.VerificationResult:
-    properties:
-      confidence:
-        type: number
-      error:
-        type: string
-      is_match:
-        type: boolean
+      request:
+        $ref: '#/definitions/dtov1.VerificationResponse'
     type: object
   entities.MessageMetadata:
     properties:
@@ -825,26 +683,6 @@ definitions:
         example: Brand Name
         type: string
     type: object
-  v1.AdminConsumableRequest:
-    properties:
-      package_id:
-        type: string
-      user_id:
-        type: string
-    required:
-    - package_id
-    - user_id
-    type: object
-  v1.AdminSubscribeRequest:
-    properties:
-      plan_id:
-        type: string
-      user_id:
-        type: string
-    required:
-    - plan_id
-    - user_id
-    type: object
   v1.NotificationSettingRequest:
     properties:
       is_enable:
@@ -892,130 +730,6 @@ info:
   title: Dating App API
   version: "1.0"
 paths:
-  /admin/configs:
-    get:
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/base.BaseResponse'
-      security:
-      - Bearer: []
-      summary: Get all configs
-      tags:
-      - admin
-  /admin/configs/reload:
-    post:
-      responses:
-        "200":
-          description: OK
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-      security:
-      - Bearer: []
-      summary: Reload settings from database to RAM
-      tags:
-      - admin
-  /admin/configs/reset:
-    post:
-      responses:
-        "200":
-          description: OK
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-      security:
-      - Bearer: []
-      summary: WIPE and Reset all configs to code defaults
-      tags:
-      - admin
-  /admin/consumables/boost:
-    post:
-      consumes:
-      - application/json
-      parameters:
-      - description: Boost Request
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/v1.AdminConsumableRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/base.BaseResponse'
-            - properties:
-                data:
-                  $ref: '#/definitions/dtov1.UserResponse'
-              type: object
-      security:
-      - Bearer: []
-      summary: Simulate adding a boost package to user
-      tags:
-      - admin
-  /admin/consumables/crush:
-    post:
-      consumes:
-      - application/json
-      parameters:
-      - description: Crush Request
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/v1.AdminConsumableRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/base.BaseResponse'
-            - properties:
-                data:
-                  $ref: '#/definitions/dtov1.UserResponse'
-              type: object
-      security:
-      - Bearer: []
-      summary: Simulate adding a crush package to user
-      tags:
-      - admin
-  /admin/subscribe:
-    post:
-      consumes:
-      - application/json
-      parameters:
-      - description: Subscribe Request
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/v1.AdminSubscribeRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/base.BaseResponse'
-            - properties:
-                data:
-                  $ref: '#/definitions/dtov1.UserResponse'
-              type: object
-      security:
-      - Bearer: []
-      summary: Simulate user subscription to a plan
-      tags:
-      - admin
   /advertisements:
     get:
       consumes:
@@ -2344,7 +2058,7 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/dtov2.UpdateProfileRequest'
+          $ref: '#/definitions/dtov1.UpdateProfileRequest'
       produces:
       - application/json
       responses:
@@ -2355,7 +2069,7 @@ paths:
             - $ref: '#/definitions/base.BaseResponse'
             - properties:
                 data:
-                  $ref: '#/definitions/dtov2.UserResponse'
+                  $ref: '#/definitions/dtov1.UserResponse'
               type: object
       security:
       - BearerAuth: []
@@ -2383,7 +2097,7 @@ paths:
             - $ref: '#/definitions/base.BaseResponse'
             - properties:
                 data:
-                  $ref: '#/definitions/dtov2.UserResponse'
+                  $ref: '#/definitions/dtov1.UserResponse'
               type: object
         "400":
           description: Invalid request
@@ -2398,33 +2112,56 @@ paths:
       summary: Get user profile
       tags:
       - users
-  /users/verify-face:
+  /users/verifications:
     post:
       consumes:
-      - multipart/form-data
-      description: Performs facial verification by comparing an uploaded snapshot
-        against the user's profile photo.
+      - application/json
+      description: Upload the selfie first through the media flow with purpose "verification_selfie",
+        then send its media_id here. Depending on the face_verification_mode app config,
+        the request is decided immediately (auto) or waits for an admin (manual).
       parameters:
-      - description: Face snapshot
-        in: formData
-        name: photo
+      - description: Selfie
+        in: body
+        name: request
         required: true
-        type: file
+        schema:
+          $ref: '#/definitions/dtov1.SubmitVerificationRequest'
       produces:
       - application/json
       responses:
         "200":
-          description: Verification result
+          description: Verification request
           schema:
             allOf:
             - $ref: '#/definitions/base.BaseResponse'
             - properties:
                 data:
-                  $ref: '#/definitions/dtov2.VerificationResult'
+                  $ref: '#/definitions/dtov1.VerificationResponse'
               type: object
       security:
       - BearerAuth: []
-      summary: Verify user face
+      summary: Submit a selfie for face verification
+      tags:
+      - users
+  /users/verifications/latest:
+    get:
+      description: Returns the latest request and the current mode, or a null request
+        when the user never submitted one.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Verification status
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dtov1.VerificationStatusResponse'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: The user's latest face verification request
       tags:
       - users
 securityDefinitions:

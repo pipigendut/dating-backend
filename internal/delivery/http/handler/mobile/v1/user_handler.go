@@ -146,41 +146,66 @@ func (h *UserHandler) DeleteAccount(c *gin.Context) {
 	base.OK(c, nil)
 }
 
-// VerifyFace godoc
-// @Summary      Verify user face
-// @Description  Performs facial verification by comparing an uploaded snapshot against the user's profile photo.
+// SubmitVerification godoc
+// @Summary      Submit a selfie for face verification
+// @Description  Upload the selfie first through the media flow with purpose "verification_selfie", then send its media_id here. Depending on the face_verification_mode app config, the request is decided immediately (auto) or waits for an admin (manual).
 // @Tags         users
-// @Accept       multipart/form-data
+// @Accept       json
 // @Produce      json
 // @Security     BearerAuth
-// @Param        photo formData file true "Face snapshot"
-// @Success      200  {object}  base.BaseResponse{data=dtov1.VerificationResult} "Verification result"
-// @Router       /users/verify-face [post]
-func (h *UserHandler) VerifyFace(c *gin.Context) {
+// @Param        request body dtov1.SubmitVerificationRequest true "Selfie"
+// @Success      200  {object}  base.BaseResponse{data=dtov1.VerificationResponse} "Verification request"
+// @Router       /users/verifications [post]
+func (h *UserHandler) SubmitVerification(c *gin.Context) {
 	userID := c.MustGet("userID").(uuid.UUID)
 
-	file, err := c.FormFile("photo")
-	if err != nil {
-		base.Error(c, http.StatusBadRequest, "Photo is required", err.Error())
+	var req dtov1.SubmitVerificationRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		base.Error(c, http.StatusBadRequest, "Invalid request", err.Error())
 		return
 	}
 
-	f, err := file.Open()
+	result, err := h.verifyService.Submit(c.Request.Context(), userID, req.MediaID)
 	if err != nil {
-		base.Error(c, http.StatusInternalServerError, "Failed to open photo", err.Error())
-		return
-	}
-	defer func() { _ = f.Close() }()
-
-	result, err := h.verifyService.VerifyFace(c.Request.Context(), userID, f)
-	if err != nil {
-		if errors.Is(err, services.ErrFaceVerificationLimitExceeded) {
+		switch {
+		case errors.Is(err, services.ErrFaceVerificationLimitExceeded):
 			base.Error(c, http.StatusTooManyRequests, "Daily Limit Exceeded", err.Error())
-			return
+		case errors.Is(err, services.ErrVerificationPending), errors.Is(err, services.ErrAlreadyVerified):
+			base.Error(c, http.StatusConflict, err.Error(), err.Error())
+		case errors.Is(err, services.ErrNoProfilePhoto), errors.Is(err, services.ErrInvalidMedia), errors.Is(err, services.ErrMediaNotReady):
+			base.Error(c, http.StatusBadRequest, err.Error(), err.Error())
+		case errors.Is(err, services.ErrMediaForbidden), errors.Is(err, services.ErrMediaNotFound):
+			base.Error(c, http.StatusBadRequest, "Invalid selfie", err.Error())
+		default:
+			base.Error(c, http.StatusInternalServerError, "Verification process failed", err.Error())
 		}
-		base.Error(c, http.StatusInternalServerError, "Verification process failed", err.Error())
 		return
 	}
 
-	base.OK(c, result)
+	base.OK(c, mapper.ToVerificationResponse(result, h.verifyService.Mode()))
+}
+
+// GetVerification godoc
+// @Summary      The user's latest face verification request
+// @Description  Returns the latest request and the current mode, or a null request when the user never submitted one.
+// @Tags         users
+// @Produce      json
+// @Security     BearerAuth
+// @Success      200  {object}  base.BaseResponse{data=dtov1.VerificationStatusResponse} "Verification status"
+// @Router       /users/verifications/latest [get]
+func (h *UserHandler) GetVerification(c *gin.Context) {
+	userID := c.MustGet("userID").(uuid.UUID)
+
+	latest, err := h.verifyService.Latest(c.Request.Context(), userID)
+	if err != nil {
+		base.Error(c, http.StatusInternalServerError, "Failed to load verification status", err.Error())
+		return
+	}
+
+	resp := dtov1.VerificationStatusResponse{Mode: string(h.verifyService.Mode())}
+	if latest != nil {
+		r := mapper.ToVerificationResponse(latest, h.verifyService.Mode())
+		resp.Request = &r
+	}
+	base.OK(c, resp)
 }

@@ -7,6 +7,9 @@
 //
 // The database is wiped and rebuilt on first use, so as a safety net its name
 // must end in "_test".
+//
+// `go test ./...` runs packages in parallel, so each test binary works in its
+// own schema (named after its package) and never sees another's data.
 package testdb
 
 import (
@@ -62,20 +65,38 @@ func prepare(dsn string) (*gorm.DB, error) {
 		return nil, fmt.Errorf("refusing to wipe database %q: its name must end in \"_test\"", name)
 	}
 
+	root, err := repoRoot()
+	if err != nil {
+		return nil, err
+	}
+	schema, err := schemaName(root)
+	if err != nil {
+		return nil, err
+	}
+
+	// Start from an empty schema of our own.
+	admin, err := gorm.Open(postgres.Open(dsn), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	if err != nil {
+		return nil, fmt.Errorf("connect: %w", err)
+	}
+	if err := admin.Exec(fmt.Sprintf(`DROP SCHEMA IF EXISTS %q CASCADE; CREATE SCHEMA %q;`, schema, schema)).Error; err != nil {
+		return nil, fmt.Errorf("reset schema: %w", err)
+	}
+	if sqlDB, err := admin.DB(); err == nil {
+		_ = sqlDB.Close()
+	}
+
+	// Every connection, the migrator's included, resolves tables in that schema.
+	q := u.Query()
+	q.Set("search_path", schema)
+	u.RawQuery = q.Encode()
+	dsn = u.String()
+
 	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
 	if err != nil {
 		return nil, fmt.Errorf("connect: %w", err)
 	}
 
-	// Start from nothing, then apply the real migrations.
-	if err := db.Exec("DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;").Error; err != nil {
-		return nil, fmt.Errorf("reset schema: %w", err)
-	}
-
-	root, err := repoRoot()
-	if err != nil {
-		return nil, err
-	}
 	m, err := migrate.New("file://"+filepath.ToSlash(filepath.Join(root, "migrations")), dsn)
 	if err != nil {
 		return nil, fmt.Errorf("load migrations: %w", err)
@@ -104,4 +125,31 @@ func repoRoot() (string, error) {
 		}
 		dir = parent
 	}
+}
+
+// schemaName derives a schema from the package under test, e.g.
+// internal/services/admin -> test_internal_services_admin.
+func schemaName(root string) (string, error) {
+	wd, err := os.Getwd()
+	if err != nil {
+		return "", err
+	}
+	rel, err := filepath.Rel(root, wd)
+	if err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	b.WriteString("test_")
+	for _, r := range strings.ToLower(rel) {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			b.WriteRune(r)
+		} else {
+			b.WriteRune('_')
+		}
+	}
+	name := b.String()
+	if len(name) > 63 { // PostgreSQL identifier limit
+		name = name[:63]
+	}
+	return name, nil
 }

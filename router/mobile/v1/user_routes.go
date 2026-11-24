@@ -10,7 +10,8 @@ func registerUserRoutes(v1 *gin.RouterGroup, h *Handlers, cfg RouterConfig) {
 		users.GET("/profile/:id", h.User.GetProfile)
 		users.PATCH("/profile", h.User.UpdateProfile)
 		users.DELETE("/profile", h.User.DeleteAccount)
-		users.POST("/verify-face", h.User.VerifyFace)
+		users.POST("/verifications", h.User.SubmitVerification)
+		users.GET("/verifications/latest", h.User.GetVerification)
 
 		// Notifications
 		notif := users.Group("/notifications")

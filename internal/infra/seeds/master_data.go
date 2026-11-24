@@ -110,15 +110,18 @@ func SeedMasterData(db *gorm.DB) error {
 			// {Key: "like_expiry_hours", Value: "72"}, // 3 days default
 			{Key: "like_expiry_hours", Value: "1"},
 			{Key: "max_limit_face_verification_per_day", Value: "5"}, // Security rate-limit default
-			{Key: "whitelist_emails", Value: `["akbar.maulana090895@gmail.com"]`},
 			{Key: "boost_duration_minutes", Value: "60"},
 			{Key: "register_promotion", Value: "true"},
+			// "auto": the face verification library decides; "manual": an admin reviews each request
+			{Key: "face_verification_mode", Value: `"auto"`},
 		}
 
+		// Only missing keys are added: values changed from the admin dashboard
+		// survive re-seeding. (Resetting configs deletes them first.)
 		for _, c := range configs {
 			if err := tx.Clauses(clause.OnConflict{
 				Columns:   []clause.Column{{Name: "key"}},
-				DoUpdates: clause.AssignmentColumns([]string{"value", "updated_at"}),
+				DoNothing: true,
 			}).Create(&c).Error; err != nil {
 				return err
 			}

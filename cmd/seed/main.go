@@ -35,5 +35,10 @@ func main() {
 	if err := seeds.SeedMasterData(db); err != nil {
 		log.Fatalf("Failed to execute master data seeders: %v", err)
 	}
+
+	log.Println("Seeding admin roles and the super admin...")
+	if err := seeds.SeedAdmins(db); err != nil {
+		log.Fatalf("Failed to seed admins: %v", err)
+	}
 	log.Println("Seeding successful.")
 }

@@ -46,6 +46,14 @@ elif [ "$secret" = "dev-insecure-secret-change-me" ]; then
 elif [ "${#secret}" -lt 32 ]; then
     fail "JWT_SECRET is too short (${#secret} characters, need at least 32)"
 fi
+admin_secret="$(value ADMIN_JWT_SECRET)"
+if [ -z "$admin_secret" ]; then
+    fail "ADMIN_JWT_SECRET is required (generate one with: openssl rand -hex 32)"
+elif [ "${#admin_secret}" -lt 32 ]; then
+    fail "ADMIN_JWT_SECRET is too short (${#admin_secret} characters, need at least 32)"
+elif [ "$admin_secret" = "$secret" ]; then
+    fail "ADMIN_JWT_SECRET must differ from JWT_SECRET"
+fi
 require BASIC_AUTH_USER
 require BASIC_AUTH_PASS
 [ "$(value BASIC_AUTH_PASS)" = "swipee-secret-2026" ] && warn "BASIC_AUTH_PASS is the public example value from .env.example"

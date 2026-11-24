@@ -77,8 +77,26 @@ type GroupResponse struct {
 	MainPhotos []string       `json:"main_photos,omitempty"`
 }
 
-type VerificationResult struct {
-	IsMatch    bool    `json:"is_match"`
-	Confidence float64 `json:"confidence"`
-	Error      string  `json:"error,omitempty"`
+// SubmitVerificationRequest references a selfie uploaded with purpose "verification_selfie".
+type SubmitVerificationRequest struct {
+	MediaID uuid.UUID `json:"media_id" binding:"required"`
+}
+
+// VerificationResponse is a face verification request as the user sees it.
+type VerificationResponse struct {
+	ID string `json:"id"`
+	// Status is pending, approved or rejected.
+	Status string `json:"status"`
+	// Mode is how this request was decided: auto or manual.
+	Mode        string     `json:"mode"`
+	ReviewNote  string     `json:"review_note,omitempty"`
+	SubmittedAt time.Time  `json:"submitted_at"`
+	ReviewedAt  *time.Time `json:"reviewed_at,omitempty"`
+}
+
+// VerificationStatusResponse is the user's latest request and the current mode.
+type VerificationStatusResponse struct {
+	// Mode is how new requests are decided right now: auto or manual.
+	Mode    string                `json:"mode"`
+	Request *VerificationResponse `json:"request"`
 }

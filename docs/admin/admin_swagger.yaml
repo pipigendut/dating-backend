@@ -1,0 +1,2062 @@
+basePath: /api/admin
+definitions:
+  admindto.AdResponse:
+    properties:
+      created_at:
+        type: string
+      id:
+        type: string
+      image_url:
+        type: string
+      is_active:
+        type: boolean
+      link:
+        type: string
+      media:
+        $ref: '#/definitions/admindto.MediaResponse'
+      placement:
+        type: string
+      sort_order:
+        type: integer
+      source:
+        type: string
+      sponsor:
+        type: string
+    type: object
+  admindto.AdminResponse:
+    properties:
+      created_at:
+        type: string
+      email:
+        type: string
+      id:
+        type: string
+      is_active:
+        type: boolean
+      last_login_at:
+        type: string
+      name:
+        type: string
+      role:
+        $ref: '#/definitions/admindto.RoleSummary'
+    type: object
+  admindto.AuditLogResponse:
+    properties:
+      action:
+        type: string
+      admin:
+        $ref: '#/definitions/admindto.AdminResponse'
+      created_at:
+        type: string
+      details:
+        additionalProperties: {}
+        type: object
+      id:
+        type: string
+      ip:
+        type: string
+      target_id:
+        type: string
+      target_type:
+        type: string
+    type: object
+  admindto.BanRequest:
+    properties:
+      reason:
+        type: string
+    required:
+    - reason
+    type: object
+  admindto.ChangePasswordRequest:
+    properties:
+      current_password:
+        type: string
+      new_password:
+        type: string
+    required:
+    - current_password
+    - new_password
+    type: object
+  admindto.CompleteUploadRequest:
+    properties:
+      height:
+        type: integer
+      width:
+        type: integer
+    type: object
+  admindto.CreateAdminRequest:
+    properties:
+      email:
+        type: string
+      name:
+        type: string
+      password:
+        type: string
+      role_id:
+        type: string
+    required:
+    - email
+    - name
+    - password
+    - role_id
+    type: object
+  admindto.CreateUploadRequest:
+    properties:
+      mime_type:
+        example: image/png
+        type: string
+      purpose:
+        example: advertisement
+        type: string
+      size_bytes:
+        type: integer
+    required:
+    - mime_type
+    - purpose
+    - size_bytes
+    type: object
+  admindto.FeatureRequest:
+    properties:
+      amount:
+        type: integer
+      category:
+        type: string
+      display_title:
+        type: string
+      feature_key:
+        type: string
+      icon:
+        type: string
+      is_active:
+        type: boolean
+      is_consumable:
+        type: boolean
+    required:
+    - feature_key
+    type: object
+  admindto.GrantConsumableRequest:
+    properties:
+      amount:
+        type: integer
+      item_type:
+        example: boost
+        type: string
+    required:
+    - amount
+    - item_type
+    type: object
+  admindto.GrantSubscriptionRequest:
+    properties:
+      days:
+        type: integer
+      plan_id:
+        type: string
+    required:
+    - days
+    - plan_id
+    type: object
+  admindto.LoginRequest:
+    properties:
+      email:
+        example: admin@swipee.app
+        type: string
+      password:
+        type: string
+    required:
+    - email
+    - password
+    type: object
+  admindto.LoginResponse:
+    properties:
+      access_expires_at:
+        type: string
+      access_token:
+        type: string
+      admin:
+        $ref: '#/definitions/admindto.MeResponse'
+      refresh_expires_at:
+        type: string
+      refresh_token:
+        type: string
+    type: object
+  admindto.MeResponse:
+    properties:
+      created_at:
+        type: string
+      email:
+        type: string
+      id:
+        type: string
+      is_active:
+        type: boolean
+      is_super:
+        type: boolean
+      last_login_at:
+        type: string
+      name:
+        type: string
+      permissions:
+        items:
+          type: string
+        type: array
+      role:
+        $ref: '#/definitions/admindto.RoleSummary'
+    type: object
+  admindto.MediaResponse:
+    properties:
+      created_at:
+        type: string
+      duration_ms:
+        type: integer
+      height:
+        type: integer
+      id:
+        type: string
+      kind:
+        type: string
+      mime_type:
+        type: string
+      owner_id:
+        type: string
+      purpose:
+        type: string
+      size_bytes:
+        type: integer
+      url:
+        type: string
+      visibility:
+        type: string
+      width:
+        type: integer
+    type: object
+  admindto.MetaResponse:
+    properties:
+      ad_placements:
+        items:
+          type: string
+        type: array
+      ad_sources:
+        items:
+          type: string
+        type: array
+      consumable_types:
+        items:
+          type: string
+        type: array
+      duration_types:
+        items:
+          type: string
+        type: array
+      media_purposes:
+        items:
+          type: string
+        type: array
+      permissions: {}
+    type: object
+  admindto.Paginated-admindto_AdResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/admindto.AdResponse'
+        type: array
+      page:
+        type: integer
+      page_size:
+        type: integer
+      total:
+        type: integer
+    type: object
+  admindto.Paginated-admindto_AdminResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/admindto.AdminResponse'
+        type: array
+      page:
+        type: integer
+      page_size:
+        type: integer
+      total:
+        type: integer
+    type: object
+  admindto.Paginated-admindto_AuditLogResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/admindto.AuditLogResponse'
+        type: array
+      page:
+        type: integer
+      page_size:
+        type: integer
+      total:
+        type: integer
+    type: object
+  admindto.Paginated-admindto_MediaResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/admindto.MediaResponse'
+        type: array
+      page:
+        type: integer
+      page_size:
+        type: integer
+      total:
+        type: integer
+    type: object
+  admindto.Paginated-admindto_UserListItem:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/admindto.UserListItem'
+        type: array
+      page:
+        type: integer
+      page_size:
+        type: integer
+      total:
+        type: integer
+    type: object
+  admindto.Paginated-admindto_UserSubscriptionItem:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/admindto.UserSubscriptionItem'
+        type: array
+      page:
+        type: integer
+      page_size:
+        type: integer
+      total:
+        type: integer
+    type: object
+  admindto.Paginated-admindto_VerificationResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/admindto.VerificationResponse'
+        type: array
+      page:
+        type: integer
+      page_size:
+        type: integer
+      total:
+        type: integer
+    type: object
+  admindto.PhotoResponse:
+    properties:
+      id:
+        type: string
+      is_main:
+        type: boolean
+      media:
+        $ref: '#/definitions/admindto.MediaResponse'
+    type: object
+  admindto.PriceRequest:
+    properties:
+      currency:
+        example: USD
+        type: string
+      duration_type:
+        example: monthly
+        type: string
+      external_slug:
+        type: string
+      price:
+        type: number
+    required:
+    - duration_type
+    - external_slug
+    type: object
+  admindto.RefreshRequest:
+    properties:
+      refresh_token:
+        type: string
+    required:
+    - refresh_token
+    type: object
+  admindto.RejectVerificationRequest:
+    properties:
+      note:
+        type: string
+    required:
+    - note
+    type: object
+  admindto.ResetPasswordRequest:
+    properties:
+      password:
+        type: string
+    required:
+    - password
+    type: object
+  admindto.RoleResponse:
+    properties:
+      admin_count:
+        type: integer
+      created_at:
+        type: string
+      description:
+        type: string
+      id:
+        type: string
+      is_super:
+        type: boolean
+      name:
+        type: string
+      permissions:
+        items:
+          type: string
+        type: array
+    type: object
+  admindto.RoleSummary:
+    properties:
+      id:
+        type: string
+      is_super:
+        type: boolean
+      name:
+        type: string
+    type: object
+  admindto.SaveAdRequest:
+    properties:
+      image_url:
+        type: string
+      is_active:
+        type: boolean
+      link:
+        type: string
+      media_id:
+        type: string
+      placement:
+        type: string
+      sort_order:
+        type: integer
+      source:
+        type: string
+      sponsor:
+        type: string
+    required:
+    - placement
+    - source
+    type: object
+  admindto.SavePackageRequest:
+    properties:
+      amount:
+        type: integer
+      is_active:
+        type: boolean
+      item_type:
+        type: string
+      name:
+        type: string
+      price:
+        type: number
+    required:
+    - amount
+    - item_type
+    - name
+    type: object
+  admindto.SavePlanRequest:
+    properties:
+      features:
+        items:
+          $ref: '#/definitions/admindto.FeatureRequest'
+        type: array
+      is_active:
+        type: boolean
+      name:
+        type: string
+      prices:
+        items:
+          $ref: '#/definitions/admindto.PriceRequest'
+        type: array
+    required:
+    - name
+    type: object
+  admindto.SaveRoleRequest:
+    properties:
+      description:
+        type: string
+      is_super:
+        type: boolean
+      name:
+        type: string
+      permissions:
+        items:
+          type: string
+        type: array
+    required:
+    - name
+    type: object
+  admindto.SubscriptionResponse:
+    properties:
+      expired_at:
+        type: string
+      is_active:
+        type: boolean
+      plan_id:
+        type: string
+      plan_name:
+        type: string
+      started_at:
+        type: string
+    type: object
+  admindto.TokenResponse:
+    properties:
+      access_expires_at:
+        type: string
+      access_token:
+        type: string
+      refresh_expires_at:
+        type: string
+      refresh_token:
+        type: string
+    type: object
+  admindto.UpdateAdminRequest:
+    properties:
+      is_active:
+        type: boolean
+      name:
+        type: string
+      role_id:
+        type: string
+    type: object
+  admindto.UpdateConfigRequest:
+    properties:
+      value:
+        type: object
+    required:
+    - value
+    type: object
+  admindto.UploadTicketResponse:
+    properties:
+      expires_at:
+        type: string
+      headers:
+        additionalProperties:
+          type: string
+        type: object
+      media_id:
+        type: string
+      method:
+        type: string
+      upload_url:
+        type: string
+    type: object
+  admindto.UserDetail:
+    properties:
+      age:
+        type: integer
+      ban_reason:
+        type: string
+      banned_at:
+        type: string
+      bio:
+        type: string
+      consumables:
+        additionalProperties:
+          type: integer
+        type: object
+      created_at:
+        type: string
+      date_of_birth:
+        type: string
+      device_count:
+        type: integer
+      email:
+        type: string
+      full_name:
+        type: string
+      gender:
+        type: string
+      height_cm:
+        type: integer
+      id:
+        type: string
+      interests:
+        items:
+          type: string
+        type: array
+      is_premium:
+        type: boolean
+      last_active_at:
+        type: string
+      location_city:
+        type: string
+      location_country:
+        type: string
+      photo_url:
+        type: string
+      photos:
+        items:
+          $ref: '#/definitions/admindto.PhotoResponse'
+        type: array
+      status:
+        type: string
+      subscription:
+        $ref: '#/definitions/admindto.SubscriptionResponse'
+      swipe_count_today:
+        type: integer
+      verified_at:
+        type: string
+    type: object
+  admindto.UserListItem:
+    properties:
+      age:
+        type: integer
+      banned_at:
+        type: string
+      created_at:
+        type: string
+      email:
+        type: string
+      full_name:
+        type: string
+      id:
+        type: string
+      is_premium:
+        type: boolean
+      last_active_at:
+        type: string
+      location_city:
+        type: string
+      photo_url:
+        type: string
+      status:
+        type: string
+      verified_at:
+        type: string
+    type: object
+  admindto.UserSubscriptionItem:
+    properties:
+      expired_at:
+        type: string
+      id:
+        type: string
+      is_active:
+        type: boolean
+      plan_name:
+        type: string
+      started_at:
+        type: string
+      user_id:
+        type: string
+    type: object
+  admindto.VerificationResponse:
+    properties:
+      created_at:
+        type: string
+      id:
+        type: string
+      mode:
+        type: string
+      profile_photos:
+        description: ProfilePhotos are what the reviewer compares the selfie against
+          (detail only).
+        items:
+          $ref: '#/definitions/admindto.PhotoResponse'
+        type: array
+      review_note:
+        type: string
+      reviewed_at:
+        type: string
+      reviewer:
+        $ref: '#/definitions/admindto.AdminResponse'
+      score:
+        type: number
+      selfie:
+        $ref: '#/definitions/admindto.MediaResponse'
+      status:
+        type: string
+      user:
+        $ref: '#/definitions/admindto.UserListItem'
+    type: object
+  adminsvc.ConfigEntry:
+    properties:
+      description:
+        type: string
+      key:
+        type: string
+      options:
+        description: Options lists the allowed values when there is a fixed set.
+        items:
+          type: string
+        type: array
+      value:
+        type: object
+    type: object
+  adminsvc.Overview:
+    properties:
+      active_subscriptions:
+        type: integer
+      active_users:
+        type: integer
+      banned_users:
+        type: integer
+      matches:
+        type: integer
+      messages:
+        type: integer
+      new_matches:
+        type: integer
+      new_messages:
+        type: integer
+      new_users:
+        type: integer
+      pending_verifications:
+        type: integer
+      period_days:
+        type: integer
+      signups:
+        items:
+          $ref: '#/definitions/repository.SignupsPerDay'
+        type: array
+      total_users:
+        type: integer
+      verification_mode:
+        $ref: '#/definitions/entities.VerificationMode'
+      verified_users:
+        type: integer
+    type: object
+  base.BaseResponse:
+    properties:
+      data: {}
+      errors: {}
+      message:
+        example: Success
+        type: string
+      status:
+        example: 200
+        type: integer
+    type: object
+  entities.ConsumablePackage:
+    properties:
+      amount:
+        type: integer
+      created_at:
+        type: string
+      id:
+        type: string
+      is_active:
+        type: boolean
+      item_type:
+        description: boost, crush
+        type: string
+      name:
+        type: string
+      price:
+        type: number
+      updated_at:
+        type: string
+    type: object
+  entities.SubscriptionPlan:
+    properties:
+      created_at:
+        type: string
+      features:
+        items:
+          $ref: '#/definitions/entities.SubscriptionPlanFeature'
+        type: array
+      id:
+        type: string
+      is_active:
+        type: boolean
+      name:
+        type: string
+      prices:
+        items:
+          $ref: '#/definitions/entities.SubscriptionPrice'
+        type: array
+      updated_at:
+        type: string
+    type: object
+  entities.SubscriptionPlanFeature:
+    properties:
+      amount:
+        type: integer
+      category:
+        type: string
+      created_at:
+        type: string
+      display_title:
+        type: string
+      feature_key:
+        type: string
+      icon:
+        type: string
+      id:
+        type: string
+      is_active:
+        type: boolean
+      is_consumable:
+        type: boolean
+      plan_id:
+        type: string
+      updated_at:
+        type: string
+    type: object
+  entities.SubscriptionPrice:
+    properties:
+      created_at:
+        type: string
+      currency:
+        type: string
+      duration_type:
+        description: weekly, monthly, quarterly, yearly
+        type: string
+      external_slug:
+        description: For App Store / Play Store Product ID
+        type: string
+      id:
+        type: string
+      plan_id:
+        type: string
+      price:
+        type: number
+      updated_at:
+        type: string
+    type: object
+  entities.VerificationMode:
+    enum:
+    - auto
+    - manual
+    type: string
+    x-enum-varnames:
+    - VerificationModeAuto
+    - VerificationModeManual
+  repository.SignupsPerDay:
+    properties:
+      count:
+        type: integer
+      day:
+        type: string
+    type: object
+info:
+  contact: {}
+  description: API of the admin dashboard. Sign in at /auth/login, then send the access
+    token as "Bearer <token>". Every endpoint lists the permission it needs in its
+    route registration (router/admin/routes.go).
+  title: Swipee Admin API
+  version: "1.0"
+paths:
+  /admins:
+    get:
+      parameters:
+      - description: Name or email
+        in: query
+        name: search
+        type: string
+      - default: 1
+        description: Page
+        in: query
+        name: page
+        type: integer
+      - default: 20
+        description: Page size
+        in: query
+        name: page_size
+        type: integer
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.Paginated-admindto_AdminResponse'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: List admin accounts
+      tags:
+      - admin-accounts
+    post:
+      parameters:
+      - description: Admin
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/admindto.CreateAdminRequest'
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.AdminResponse'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Create an admin account
+      tags:
+      - admin-accounts
+  /admins/{id}:
+    patch:
+      parameters:
+      - description: Admin ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Changes
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/admindto.UpdateAdminRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.AdminResponse'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Change an admin's name, role or active state
+      tags:
+      - admin-accounts
+  /admins/{id}/password:
+    post:
+      parameters:
+      - description: Admin ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: New password
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/admindto.ResetPasswordRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - AdminBearer: []
+      summary: Set a new password for an admin (signs them out everywhere)
+      tags:
+      - admin-accounts
+  /ads:
+    get:
+      parameters:
+      - description: Placement
+        in: query
+        name: placement
+        type: string
+      - default: 1
+        description: Page
+        in: query
+        name: page
+        type: integer
+      - default: 20
+        description: Page size
+        in: query
+        name: page_size
+        type: integer
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.Paginated-admindto_AdResponse'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Advertisements
+      tags:
+      - admin-ads
+    post:
+      parameters:
+      - description: Ad
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/admindto.SaveAdRequest'
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.AdResponse'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Create an advertisement
+      tags:
+      - admin-ads
+  /ads/{id}:
+    delete:
+      parameters:
+      - description: Ad ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - AdminBearer: []
+      summary: Delete an advertisement and its uploaded image
+      tags:
+      - admin-ads
+    get:
+      parameters:
+      - description: Ad ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.AdResponse'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: One advertisement
+      tags:
+      - admin-ads
+    put:
+      parameters:
+      - description: Ad ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Ad
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/admindto.SaveAdRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.AdResponse'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Update an advertisement
+      tags:
+      - admin-ads
+  /audit-logs:
+    get:
+      parameters:
+      - description: Action, e.g. user.ban
+        in: query
+        name: action
+        type: string
+      - description: Target type, e.g. user
+        in: query
+        name: target_type
+        type: string
+      - description: Target ID
+        in: query
+        name: target_id
+        type: string
+      - description: Admin ID
+        in: query
+        name: admin_id
+        type: string
+      - default: 1
+        description: Page
+        in: query
+        name: page
+        type: integer
+      - default: 20
+        description: Page size
+        in: query
+        name: page_size
+        type: integer
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.Paginated-admindto_AuditLogResponse'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: The log of admin actions, newest first
+      tags:
+      - admin-audit
+  /auth/login:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Credentials
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/admindto.LoginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.LoginResponse'
+              type: object
+      summary: Sign in to the admin dashboard
+      tags:
+      - admin-auth
+  /auth/logout:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Refresh token
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/admindto.RefreshRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      summary: End the session of a refresh token
+      tags:
+      - admin-auth
+  /auth/me:
+    get:
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.MeResponse'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: The signed-in admin and their permissions
+      tags:
+      - admin-auth
+  /auth/password:
+    post:
+      parameters:
+      - description: Passwords
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/admindto.ChangePasswordRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - AdminBearer: []
+      summary: Change the signed-in admin's password (signs out every session)
+      tags:
+      - admin-auth
+  /auth/refresh:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Refresh token
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/admindto.RefreshRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.TokenResponse'
+              type: object
+      summary: Exchange a refresh token for new tokens
+      tags:
+      - admin-auth
+  /configs:
+    get:
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/adminsvc.ConfigEntry'
+                  type: array
+              type: object
+      security:
+      - AdminBearer: []
+      summary: App configs with descriptions and allowed values
+      tags:
+      - admin-configs
+  /configs/{key}:
+    put:
+      parameters:
+      - description: Config key
+        in: path
+        name: key
+        required: true
+        type: string
+      - description: Value
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/admindto.UpdateConfigRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/adminsvc.ConfigEntry'
+                  type: array
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Set an app config (JSON value)
+      tags:
+      - admin-configs
+  /configs/reload:
+    post:
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/adminsvc.ConfigEntry'
+                  type: array
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Reread app configs from the database
+      tags:
+      - admin-configs
+  /configs/reset:
+    post:
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/adminsvc.ConfigEntry'
+                  type: array
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Restore every app config to its default
+      tags:
+      - admin-configs
+  /media:
+    get:
+      parameters:
+      - description: profile_photo, chat_attachment, verification_selfie or advertisement
+        in: query
+        name: purpose
+        type: string
+      - description: image, gif or video
+        in: query
+        name: kind
+        type: string
+      - description: User ID
+        in: query
+        name: owner_id
+        type: string
+      - default: 1
+        description: Page
+        in: query
+        name: page
+        type: integer
+      - default: 20
+        description: Page size
+        in: query
+        name: page_size
+        type: integer
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.Paginated-admindto_MediaResponse'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Uploaded files, newest first
+      tags:
+      - admin-media
+  /media/{id}:
+    delete:
+      parameters:
+      - description: Media ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - AdminBearer: []
+      summary: Delete a file and remove it wherever it is used
+      tags:
+      - admin-media
+  /media/uploads:
+    post:
+      parameters:
+      - description: File
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/admindto.CreateUploadRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.UploadTicketResponse'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Start an upload of an admin file (an ad image)
+      tags:
+      - admin-media
+  /media/uploads/{id}/complete:
+    post:
+      parameters:
+      - description: Media ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Dimensions
+        in: body
+        name: request
+        schema:
+          $ref: '#/definitions/admindto.CompleteUploadRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.MediaResponse'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Confirm an admin upload
+      tags:
+      - admin-media
+  /meta:
+    get:
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.MetaResponse'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Fixed choices for the dashboard's forms (permissions, item types, ...)
+      tags:
+      - admin-meta
+  /overview:
+    get:
+      parameters:
+      - default: 30
+        description: Period in days
+        in: query
+        name: days
+        type: integer
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/adminsvc.Overview'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Headline statistics and signups per day
+      tags:
+      - admin-overview
+  /packages:
+    get:
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/entities.ConsumablePackage'
+                  type: array
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Boost and crush packages
+      tags:
+      - admin-subscriptions
+    post:
+      parameters:
+      - description: Package
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/admindto.SavePackageRequest'
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/entities.ConsumablePackage'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Create a boost or crush package
+      tags:
+      - admin-subscriptions
+  /packages/{id}:
+    delete:
+      parameters:
+      - description: Package ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - AdminBearer: []
+      summary: Delete a package
+      tags:
+      - admin-subscriptions
+    put:
+      parameters:
+      - description: Package ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Package
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/admindto.SavePackageRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/entities.ConsumablePackage'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Update a package
+      tags:
+      - admin-subscriptions
+  /plans:
+    get:
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/entities.SubscriptionPlan'
+                  type: array
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Subscription plans with prices and features (active and inactive)
+      tags:
+      - admin-subscriptions
+    post:
+      parameters:
+      - description: Plan
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/admindto.SavePlanRequest'
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/entities.SubscriptionPlan'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Create a subscription plan
+      tags:
+      - admin-subscriptions
+  /plans/{id}:
+    get:
+      parameters:
+      - description: Plan ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/entities.SubscriptionPlan'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: One subscription plan
+      tags:
+      - admin-subscriptions
+    put:
+      parameters:
+      - description: Plan ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Plan
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/admindto.SavePlanRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/entities.SubscriptionPlan'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Update a plan, replacing its prices and features
+      tags:
+      - admin-subscriptions
+  /roles:
+    get:
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/admindto.RoleResponse'
+                  type: array
+              type: object
+      security:
+      - AdminBearer: []
+      summary: List roles with their permissions
+      tags:
+      - admin-roles
+    post:
+      parameters:
+      - description: Role
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/admindto.SaveRoleRequest'
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.RoleResponse'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Create a role
+      tags:
+      - admin-roles
+  /roles/{id}:
+    delete:
+      parameters:
+      - description: Role ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - AdminBearer: []
+      summary: Delete a role no admin holds
+      tags:
+      - admin-roles
+    put:
+      parameters:
+      - description: Role ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Role
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/admindto.SaveRoleRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.RoleResponse'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Change a role and replace its permissions
+      tags:
+      - admin-roles
+  /subscriptions:
+    get:
+      parameters:
+      - description: Only active subscriptions
+        in: query
+        name: active
+        type: boolean
+      - default: 1
+        description: Page
+        in: query
+        name: page
+        type: integer
+      - default: 20
+        description: Page size
+        in: query
+        name: page_size
+        type: integer
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.Paginated-admindto_UserSubscriptionItem'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Users' subscriptions, newest first
+      tags:
+      - admin-subscriptions
+  /users:
+    get:
+      parameters:
+      - description: Name or email
+        in: query
+        name: search
+        type: string
+      - description: onboarding, active or banned
+        in: query
+        name: status
+        type: string
+      - description: Only verified (true) or unverified (false)
+        in: query
+        name: verified
+        type: boolean
+      - description: Only premium (true) or free (false)
+        in: query
+        name: premium
+        type: boolean
+      - default: 1
+        description: Page
+        in: query
+        name: page
+        type: integer
+      - default: 20
+        description: Page size
+        in: query
+        name: page_size
+        type: integer
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.Paginated-admindto_UserListItem'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: List app users
+      tags:
+      - admin-users
+  /users/{id}:
+    get:
+      parameters:
+      - description: User ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.UserDetail'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: A user's profile, photos, subscription and balances
+      tags:
+      - admin-users
+  /users/{id}/ban:
+    post:
+      parameters:
+      - description: User ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Reason
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/admindto.BanRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.UserDetail'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Ban a user (signs them out and blocks sign-in)
+      tags:
+      - admin-users
+  /users/{id}/consumables:
+    post:
+      parameters:
+      - description: User ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Item and amount
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/admindto.GrantConsumableRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.UserDetail'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Add (or with a negative amount, remove) boosts or crushes
+      tags:
+      - admin-users
+  /users/{id}/subscription:
+    post:
+      parameters:
+      - description: User ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Plan and duration
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/admindto.GrantSubscriptionRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.UserDetail'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Give a user a subscription plan for a number of days
+      tags:
+      - admin-users
+  /users/{id}/unban:
+    post:
+      parameters:
+      - description: User ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.UserDetail'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Lift a ban
+      tags:
+      - admin-users
+  /verifications:
+    get:
+      parameters:
+      - description: pending, approved or rejected
+        in: query
+        name: status
+        type: string
+      - description: auto or manual
+        in: query
+        name: mode
+        type: string
+      - description: User ID
+        in: query
+        name: user_id
+        type: string
+      - default: 1
+        description: Page
+        in: query
+        name: page
+        type: integer
+      - default: 20
+        description: Page size
+        in: query
+        name: page_size
+        type: integer
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.Paginated-admindto_VerificationResponse'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Face verification requests (pending ones oldest first)
+      tags:
+      - admin-verifications
+  /verifications/{id}:
+    get:
+      parameters:
+      - description: Request ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.VerificationResponse'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: One request with the selfie and the user's profile photos
+      tags:
+      - admin-verifications
+  /verifications/{id}/approve:
+    post:
+      parameters:
+      - description: Request ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.VerificationResponse'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Approve a pending request; the user becomes verified
+      tags:
+      - admin-verifications
+  /verifications/{id}/reject:
+    post:
+      parameters:
+      - description: Request ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Reason
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/admindto.RejectVerificationRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.VerificationResponse'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Reject a pending request; the note is shown to the user
+      tags:
+      - admin-verifications
+securityDefinitions:
+  AdminBearer:
+    description: Type 'Bearer ' followed by an admin access token.
+    in: header
+    name: Authorization
+    type: apiKey
+swagger: "2.0"

@@ -236,6 +236,9 @@ func (u *AuthService) LoginWithGoogle(dto GoogleLoginDTO) (string, string, *enti
 	// 1. Check if this Google account is already linked
 	user, err := u.repo.GetByProvider("google", dto.GoogleID)
 	if err == nil {
+		if user.Status == entities.UserStatusBanned {
+			return "", "", nil, ErrUserBanned
+		}
 		fullUser, _ := u.repo.GetWithRelations(user.ID)
 		if fullUser != nil {
 			user = fullUser
@@ -247,6 +250,9 @@ func (u *AuthService) LoginWithGoogle(dto GoogleLoginDTO) (string, string, *enti
 	// 2. Check if email exists (Account Linking or Restoration)
 	user, err = u.repo.GetByEmailUnscoped(dto.Email)
 	if err == nil && (user.DeletedAt == nil || !user.DeletedAt.Valid) {
+		if user.Status == entities.UserStatusBanned {
+			return "", "", nil, ErrUserBanned
+		}
 		// Active user -> link
 		err = u.repo.LinkProvider(user.ID, "google", dto.GoogleID)
 		if err != nil {
@@ -591,6 +597,9 @@ func (u *AuthService) LoginEmail(dto LoginEmailDTO) (string, string, *entities.U
 	if user.PasswordHash == nil || !auth.CheckPasswordHash(dto.Password, *user.PasswordHash) {
 		return "", "", nil, errors.New("email or password incorrect")
 	}
+	if user.Status == entities.UserStatusBanned {
+		return "", "", nil, ErrUserBanned
+	}
 
 	fullUser, _ := u.repo.GetWithRelations(user.ID)
 	if fullUser != nil {
@@ -610,6 +619,9 @@ func (u *AuthService) RefreshToken(refreshTokenStr, deviceID string) (string, st
 
 	if tokenRec.RevokedAt != nil || tokenRec.ExpiresAt.Before(time.Now()) {
 		return "", "", errors.New("refresh token is expired or revoked")
+	}
+	if owner, err := u.repo.GetByID(tokenRec.UserID); err == nil && owner.Status == entities.UserStatusBanned {
+		return "", "", ErrUserBanned
 	}
 
 	device, err := u.sessionRepo.GetDeviceByDeviceIDAndUserID(deviceID, tokenRec.UserID)

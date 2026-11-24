@@ -26,7 +26,12 @@ type MediaPolicy struct {
 	// purpose (registration photos). The media stays ownerless until a user
 	// claims it.
 	AllowAnonymous bool
+	// AdminOnly purposes are uploaded from the admin dashboard and never by
+	// app users. Their media has no owner.
+	AdminOnly bool
 }
+
+var imageMimeTypes = []string{"image/jpeg", "image/png", "image/webp"}
 
 const megabyte = 1 << 20
 
@@ -39,6 +44,18 @@ var mediaPolicies = map[entities.MediaPurpose]MediaPolicy{
 		MaxBytes:       10 * megabyte,
 		MimeTypes:      []string{"image/jpeg", "image/png", "image/webp"},
 		AllowAnonymous: true,
+	},
+	entities.MediaPurposeVerificationSelfie: {
+		// Only the user and admins reviewing the request may see it.
+		Visibility: entities.MediaVisibilityPrivate,
+		MaxBytes:   10 * megabyte,
+		MimeTypes:  imageMimeTypes,
+	},
+	entities.MediaPurposeAdvertisement: {
+		Visibility: entities.MediaVisibilityPublic,
+		MaxBytes:   5 * megabyte,
+		MimeTypes:  append(append([]string{}, imageMimeTypes...), "image/gif"),
+		AdminOnly:  true,
 	},
 	entities.MediaPurposeChatAttachment: {
 		Visibility: entities.MediaVisibilityPrivate,
@@ -124,9 +141,34 @@ func (s *MediaService) CreateUpload(ctx context.Context, ownerID *uuid.UUID, in 
 	if !ok {
 		return nil, fmt.Errorf("%w: %q", ErrUnknownMediaPurpose, in.Purpose)
 	}
+	if policy.AdminOnly {
+		return nil, ErrMediaForbidden
+	}
 	if ownerID == nil && !policy.AllowAnonymous {
 		return nil, ErrMediaForbidden
 	}
+	return s.createUpload(ctx, ownerID, in, policy)
+}
+
+// CreateAdminUpload issues an upload URL for an admin-only purpose. The media
+// has no owner; the admin feature that uses it attaches it.
+func (s *MediaService) CreateAdminUpload(ctx context.Context, in CreateUploadInput) (*UploadTicket, error) {
+	policy, ok := mediaPolicies[in.Purpose]
+	if !ok {
+		return nil, fmt.Errorf("%w: %q", ErrUnknownMediaPurpose, in.Purpose)
+	}
+	if !policy.AdminOnly {
+		return nil, ErrMediaForbidden
+	}
+	return s.createUpload(ctx, nil, in, policy)
+}
+
+// CompleteAdminUpload confirms an upload started with CreateAdminUpload.
+func (s *MediaService) CompleteAdminUpload(ctx context.Context, mediaID uuid.UUID, meta MediaMeta) (*entities.Media, error) {
+	return s.completeUpload(ctx, nil, mediaID, meta, true)
+}
+
+func (s *MediaService) createUpload(ctx context.Context, ownerID *uuid.UUID, in CreateUploadInput, policy MediaPolicy) (*UploadTicket, error) {
 
 	mimeType := normalizeMime(in.MimeType)
 	if !containsString(policy.MimeTypes, mimeType) {
@@ -185,9 +227,18 @@ func (s *MediaService) CreateUpload(ctx context.Context, ownerID *uuid.UUID, in 
 // was declared, then marks the media ready. A file that breaks the policy is
 // deleted.
 func (s *MediaService) CompleteUpload(ctx context.Context, ownerID *uuid.UUID, mediaID uuid.UUID, meta MediaMeta) (*entities.Media, error) {
+	return s.completeUpload(ctx, ownerID, mediaID, meta, false)
+}
+
+func (s *MediaService) completeUpload(ctx context.Context, ownerID *uuid.UUID, mediaID uuid.UUID, meta MediaMeta, asAdmin bool) (*entities.Media, error) {
 	media, err := s.get(ctx, mediaID)
 	if err != nil {
 		return nil, err
+	}
+	// Admin-only uploads are ownerless like anonymous ones, so the purpose is
+	// what keeps app clients from completing them and vice versa.
+	if mediaPolicies[media.Purpose].AdminOnly != asAdmin {
+		return nil, ErrMediaForbidden
 	}
 	if !sameOwner(media.OwnerID, ownerID) {
 		return nil, ErrMediaForbidden
@@ -296,6 +347,33 @@ func (s *MediaService) Attach(ctx context.Context, mediaID uuid.UUID, ownerID uu
 		return nil, err
 	}
 	return media, nil
+}
+
+// AttachForAdmin marks admin-uploaded media as in use by purpose.
+func (s *MediaService) AttachForAdmin(ctx context.Context, mediaID uuid.UUID, purpose entities.MediaPurpose) (*entities.Media, error) {
+	media, err := s.get(ctx, mediaID)
+	if err != nil {
+		return nil, err
+	}
+	if media.Purpose != purpose || !mediaPolicies[purpose].AdminOnly {
+		return nil, fmt.Errorf("%w: media was uploaded for %s, not %s", ErrInvalidMedia, media.Purpose, purpose)
+	}
+	if media.Status != entities.MediaStatusReady {
+		return nil, ErrMediaNotReady
+	}
+	if media.AttachedAt == nil {
+		now := s.now()
+		media.AttachedAt = &now
+		if err := s.repo.Update(ctx, media); err != nil {
+			return nil, err
+		}
+	}
+	return media, nil
+}
+
+// Get returns a media row.
+func (s *MediaService) Get(ctx context.Context, id uuid.UUID) (*entities.Media, error) {
+	return s.get(ctx, id)
 }
 
 // CreateExternal records a file hosted elsewhere (for example a Google account

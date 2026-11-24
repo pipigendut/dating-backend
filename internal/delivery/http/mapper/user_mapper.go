@@ -107,3 +107,15 @@ func ToUserLiteResponse(u *entities.User, storage StorageURLProvider) dtov1.User
 
 	return resp
 }
+
+// ToVerificationResponse maps a verification request for the app.
+func ToVerificationResponse(v *entities.VerificationRequest, _ entities.VerificationMode) dtov1.VerificationResponse {
+	return dtov1.VerificationResponse{
+		ID:          v.ID.String(),
+		Status:      string(v.Status),
+		Mode:        string(v.Mode),
+		ReviewNote:  v.ReviewNote,
+		SubmittedAt: v.CreatedAt,
+		ReviewedAt:  v.ReviewedAt,
+	}
+}

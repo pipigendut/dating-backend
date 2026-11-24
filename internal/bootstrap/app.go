@@ -17,6 +17,7 @@ import (
 	wshub "github.com/pipigendut/dating-backend/internal/websocket/hub"
 	"github.com/pipigendut/dating-backend/pkg/auth"
 	"github.com/pipigendut/dating-backend/router"
+	adminrouter "github.com/pipigendut/dating-backend/router/admin"
 	v1 "github.com/pipigendut/dating-backend/router/mobile/v1"
 )
 
@@ -52,6 +53,10 @@ func NewApp() *App {
 	if err := auth.ValidateConfig(infra.AppEnv); err != nil {
 		log.Fatalf("Refusing to start: %v", err)
 	}
+	if err := auth.ValidateAdminConfig(infra.AppEnv); err != nil {
+		log.Fatalf("Refusing to start: %v", err)
+	}
+	adminHandler, adminAuth := initAdmin(infra, repos, svcs, chatHub)
 
 	r := gin.Default()
 	configureTrustedProxies(r)
@@ -81,6 +86,9 @@ func NewApp() *App {
 			RateLimiter:         rateLimiter,
 		},
 	})
+
+	// Admin dashboard API (/api/admin)
+	adminrouter.Register(r, adminrouter.Config{Handler: adminHandler, Auth: adminAuth, RateLimiter: rateLimiter})
 
 	port := os.Getenv("PORT")
 	if port == "" {

@@ -155,6 +155,27 @@ Whenever you restart ngrok, you must update the tunnel URLs:
 2.  **Mobile**: Update `EXPO_PUBLIC_API_URL` in `dating-mobile/.env.development`.
 3.  **Mobile Switch**: Use `npm run start:dev` to load the development environment.
 
+## 🛡 Admin API
+
+The admin dashboard has its own API under `/api/admin`, separate from the mobile API under `/api/v1`:
+
+| | URL | Code |
+|---|---|---|
+| Mobile | `/api/v1/...` | `router/mobile/v1`, `internal/delivery/http/{handler,dto}/mobile/v1` |
+| Admin | `/api/admin/...` | `router/admin`, `internal/delivery/http/{handler,dto}/admin`, `internal/services/admin` |
+
+**Accounts.** Admins are not app users: they live in the `admins` table, sign in at `POST /api/admin/auth/login`, and get their own tokens (signed with `ADMIN_JWT_SECRET`, a different audience), so an app token never works on the admin API and vice versa. Access tokens last 15 minutes; refresh tokens are rotated on every use, and replaying a used one ends all of that admin's sessions. Five wrong passwords lock an account for 15 minutes.
+
+**Roles and permissions.** Each admin has one role; a role grants permissions (`role_permissions`). Permissions are defined in code (`internal/rbac`) and each route names the one it needs (`router/admin/routes.go`). A role with `is_super = true` holds every permission, including future ones. Only a super admin can create, edit or assign a super role, a non-super admin can only grant permissions they hold, and the last active super admin cannot be removed. Permissions are reloaded on every request, so role changes and deactivation apply immediately.
+
+**First super admin.** `go run ./cmd/seed` creates the roles Super Admin, Admin and Moderator and a super admin from `SUPERADMIN_EMAIL` / `SUPERADMIN_PASSWORD` (a password is generated and printed when empty). Re-seeding never changes an existing admin or role.
+
+**Audit log.** Every change made through the admin API is recorded in `admin_audit_logs` and can be read at `GET /api/admin/audit-logs`.
+
+**Face verification (KYC).** The app config `face_verification_mode` decides who verifies a selfie: `auto` (the face verification library, immediately) or `manual` (an admin, from the dashboard's queue). The app uploads the selfie with purpose `verification_selfie`, submits it at `POST /api/v1/users/verifications` and polls `GET /api/v1/users/verifications/latest`.
+
+Swagger: `/swagger/index.html`, then pick "Admin" in the definition selector.
+
 ## 🖼 Media & Storage
 
 Every uploaded file (photos, videos, GIFs, ...) is one row in the `media` table. Features never keep their own URL columns: they reference `media.id` (profile photos do so through `photos.media_id`).

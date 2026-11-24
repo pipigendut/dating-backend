@@ -21,9 +21,12 @@ test-integration:
 		|| docker exec swipee_db psql -U postgres -c "CREATE DATABASE dating_test"
 	TEST_DATABASE_URL='$(TEST_DATABASE_URL)' go test -race ./...
 
-# Regenerate the Swagger docs in docs/ from the handler annotations.
+# Regenerate the Swagger docs from the handler annotations: the mobile API in
+# docs/, the admin API in docs/admin/.
+SWAG = go run github.com/swaggo/swag/cmd/swag@v1.16.6
 docs:
-	go run github.com/swaggo/swag/cmd/swag@v1.16.6 init -g cmd/app/main.go -o docs
+	$(SWAG) init -g cmd/app/main.go -o docs --exclude internal/delivery/http/handler/admin,router/admin
+	$(SWAG) init -g doc.go -d router/admin,internal/delivery/http/handler/admin,internal/delivery/http/dto,internal/delivery/http/dto/admin,internal/services/admin,internal/repository,internal/entities,internal/rbac -o docs/admin --instanceName admin
 
 dev:
 	APP_ENV=development go run cmd/app/main.go
