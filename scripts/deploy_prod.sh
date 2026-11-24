@@ -13,6 +13,9 @@ fi
 
 echo "--- 🚀 Preparing Deployment to $SERVER_IP ---"
 
+# 0. Stop early if the production env file would keep the app from starting
+bash ./scripts/check_prod_env.sh .env.production
+
 # 1. Build Local Docker Image
 echo "📦 Menarik semua library (vendoring) secara lokal di Macbook Anda (Native ARM) agar tidak nge-crash..."
 go mod vendor
@@ -90,7 +93,8 @@ ssh -i $PEM_PATH $SERVER_USER@$SERVER_IP << 'EOF'
     bash ./scripts/setup_ml.sh
 
     # Gunakan V2: "docker compose" bukan "docker-compose"
-    sudo docker compose -f .docker/docker-compose.prod.yml up -d
+    # --env-file fills the ${DB_*} placeholders in the compose file
+    sudo docker compose --env-file .env.production -f .docker/docker-compose.prod.yml up -d
 EOF
 
 echo "🧹 Membersihkan file .tar lokal dan server..."

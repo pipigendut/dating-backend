@@ -18,6 +18,9 @@ type ChatRepository interface {
 	GetConversationByEntityID(ctx context.Context, entityID uuid.UUID) (*entities.Conversation, error)
 	GetUnreadCount(ctx context.Context, conversationID, userID uuid.UUID) (int, error)
 	IsParticipant(ctx context.Context, conversationID, userID uuid.UUID) (bool, error)
+	// GetParticipantIDs returns the user IDs in a conversation, and nothing
+	// else. It is what high-frequency events (typing, read receipts) need.
+	GetParticipantIDs(ctx context.Context, conversationID uuid.UUID) ([]uuid.UUID, error)
 
 	// Messages
 	CreateMessage(ctx context.Context, message *entities.Message) error

@@ -43,6 +43,15 @@ definitions:
         example: true
         type: boolean
     type: object
+  dtov1.CompleteMediaUploadRequest:
+    properties:
+      duration_ms:
+        type: integer
+      height:
+        type: integer
+      width:
+        type: integer
+    type: object
   dtov1.ConsumableItemResponse:
     properties:
       amount:
@@ -84,6 +93,22 @@ definitions:
         type: string
     required:
     - name
+    type: object
+  dtov1.CreateMediaUploadRequest:
+    properties:
+      mime_type:
+        example: image/jpeg
+        type: string
+      purpose:
+        example: profile_photo
+        type: string
+      size_bytes:
+        example: 482113
+        type: integer
+    required:
+    - mime_type
+    - purpose
+    - size_bytes
     type: object
   dtov1.DeviceRequest:
     properties:
@@ -252,6 +277,42 @@ definitions:
       matched_entity:
         $ref: '#/definitions/dtov1.EntityResponse'
     type: object
+  dtov1.MediaResponse:
+    properties:
+      duration_ms:
+        type: integer
+      height:
+        type: integer
+      id:
+        type: string
+      kind:
+        example: image
+        type: string
+      mime_type:
+        type: string
+      size_bytes:
+        type: integer
+      url:
+        type: string
+      width:
+        type: integer
+    type: object
+  dtov1.MediaUploadResponse:
+    properties:
+      expires_at:
+        type: string
+      headers:
+        additionalProperties:
+          type: string
+        type: object
+      media_id:
+        type: string
+      method:
+        example: PUT
+        type: string
+      upload_url:
+        type: string
+    type: object
   dtov1.MessageResponse:
     properties:
       content:
@@ -264,6 +325,8 @@ definitions:
         type: string
       is_read:
         type: boolean
+      media:
+        $ref: '#/definitions/dtov1.MediaResponse'
       metadata:
         $ref: '#/definitions/entities.MessageMetadata'
       sender_id:
@@ -283,10 +346,8 @@ definitions:
         type: string
       is_main:
         type: boolean
-      url:
+      media_id:
         type: string
-    required:
-    - url
     type: object
   dtov1.PhotoResponse:
     properties:
@@ -445,13 +506,6 @@ definitions:
         description: onboarding, active
         type: string
     type: object
-  dtov1.UploadURLResponse:
-    properties:
-      file_key:
-        type: string
-      upload_url:
-        type: string
-    type: object
   dtov1.UserResponse:
     properties:
       age:
@@ -554,10 +608,8 @@ definitions:
         type: string
       is_main:
         type: boolean
-      url:
+      media_id:
         type: string
-    required:
-    - url
     type: object
   dtov2.PhotoResponse:
     properties:
@@ -608,13 +660,6 @@ definitions:
         type: string
       status:
         description: onboarding, active
-        type: string
-    type: object
-  dtov2.UploadURLResponse:
-    properties:
-      file_key:
-        type: string
-      upload_url:
         type: string
     type: object
   dtov2.UserResponse:
@@ -727,11 +772,13 @@ definitions:
     - text
     - image
     - gif
+    - video
     type: string
     x-enum-varnames:
     - MessageTypeText
     - MessageTypeImage
     - MessageTypeGif
+    - MessageTypeVideo
   entities.UserStatus:
     enum:
     - onboarding
@@ -1359,23 +1406,6 @@ paths:
       summary: Get new matches (no messages)
       tags:
       - chat
-  /chat/upload-url:
-    get:
-      consumes:
-      - application/json
-      description: Provides a temporary upload URL for media attachments in chat.
-      produces:
-      - application/json
-      responses:
-        "501":
-          description: Not implemented
-          schema:
-            $ref: '#/definitions/base.BaseResponse'
-      security:
-      - BearerAuth: []
-      summary: Get chat media upload URL
-      tags:
-      - chat
   /entities/{id}:
     get:
       consumes:
@@ -1761,6 +1791,128 @@ paths:
       summary: Get all active relationship types
       tags:
       - master
+  /media/public-uploads:
+    post:
+      consumes:
+      - application/json
+      description: Same as /media/uploads for clients that are not logged in yet.
+        Only purposes that allow anonymous uploads (registration photos) are accepted.
+      parameters:
+      - description: Upload request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dtov1.CreateMediaUploadRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Upload ticket
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dtov1.MediaUploadResponse'
+              type: object
+      summary: Request a media upload URL before registering
+      tags:
+      - media
+  /media/public-uploads/{id}/complete:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Media ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Optional metadata
+        in: body
+        name: request
+        schema:
+          $ref: '#/definitions/dtov1.CompleteMediaUploadRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Media
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dtov1.MediaResponse'
+              type: object
+      summary: Confirm a media upload made before registering
+      tags:
+      - media
+  /media/uploads:
+    post:
+      consumes:
+      - application/json
+      description: Validates the file against the purpose's policy and returns a signed
+        URL for a direct upload.
+      parameters:
+      - description: Upload request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dtov1.CreateMediaUploadRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Upload ticket
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dtov1.MediaUploadResponse'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Request a media upload URL
+      tags:
+      - media
+  /media/uploads/{id}/complete:
+    post:
+      consumes:
+      - application/json
+      description: Verifies the uploaded file in storage and marks the media ready
+        to be attached.
+      parameters:
+      - description: Media ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Optional metadata
+        in: body
+        name: request
+        schema:
+          $ref: '#/definitions/dtov1.CompleteMediaUploadRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Media
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dtov1.MediaResponse'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Confirm a media upload
+      tags:
+      - media
   /monetization/consumables:
     get:
       description: Get a list of all buyable consumable packets (boosts, crushes)
@@ -2244,47 +2396,6 @@ paths:
       security:
       - BearerAuth: []
       summary: Get user profile
-      tags:
-      - users
-  /users/upload-url:
-    get:
-      description: Generates a temporary S3 upload URL for private user media.
-      responses:
-        "200":
-          description: Upload URL details
-          schema:
-            allOf:
-            - $ref: '#/definitions/base.BaseResponse'
-            - properties:
-                data:
-                  $ref: '#/definitions/dtov2.UploadURLResponse'
-              type: object
-      security:
-      - BearerAuth: []
-      summary: Get private upload URL
-      tags:
-      - users
-  /users/upload-url/public:
-    get:
-      description: Generates a temporary S3 upload URL for publicly accessible assets
-        (e.g., registration photos).
-      parameters:
-      - description: Client Identifier
-        in: query
-        name: client_id
-        required: true
-        type: string
-      responses:
-        "200":
-          description: Upload URL details
-          schema:
-            allOf:
-            - $ref: '#/definitions/base.BaseResponse'
-            - properties:
-                data:
-                  $ref: '#/definitions/dtov2.UploadURLResponse'
-              type: object
-      summary: Get public upload URL
       tags:
       - users
   /users/verify-face:

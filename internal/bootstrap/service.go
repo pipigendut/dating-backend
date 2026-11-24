@@ -1,8 +1,10 @@
 package bootstrap
 
 import (
+	"log"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/hibiken/asynq"
 	"github.com/pipigendut/dating-backend/internal/providers/gif"
@@ -46,9 +48,20 @@ func initMediaService(infra *Infrastructure, repos *Repositories) *services.Medi
 			privateStorage = names[0]
 		}
 	}
+	// How long a signed URL for private media stays valid (default 1h).
+	var signedURLTTL time.Duration
+	if raw := strings.TrimSpace(os.Getenv("MEDIA_SIGNED_URL_TTL")); raw != "" {
+		ttl, err := time.ParseDuration(raw)
+		if err != nil || ttl <= 0 {
+			log.Fatalf("Invalid MEDIA_SIGNED_URL_TTL %q: use a duration such as 30m or 2h", raw)
+		}
+		signedURLTTL = ttl
+	}
+
 	return services.NewMediaService(repos.Media, infra.Storages, services.MediaConfig{
 		PublicStorage:  publicStorage,
 		PrivateStorage: privateStorage,
+		SignedURLTTL:   signedURLTTL,
 	})
 }
 

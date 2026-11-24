@@ -87,9 +87,16 @@ func NewApp() *App {
 		port = "8080"
 	}
 
+	// Bound how long a client may take, so slow or stalled connections cannot
+	// pile up. WebSocket connections are unaffected: the upgrade clears these
+	// deadlines and the socket manages its own.
 	srv := &http.Server{
-		Addr:    ":" + port,
-		Handler: r,
+		Addr:              ":" + port,
+		Handler:           r,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       60 * time.Second, // includes request bodies such as the verification selfie
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       120 * time.Second,
 	}
 
 	return &App{

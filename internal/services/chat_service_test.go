@@ -9,7 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/pipigendut/dating-backend/internal/entities"
 	"github.com/pipigendut/dating-backend/internal/repository"
-	wshub "github.com/pipigendut/dating-backend/internal/websocket/hub"
+	wsmsg "github.com/pipigendut/dating-backend/internal/websocket/message"
 	"gorm.io/gorm"
 )
 
@@ -25,11 +25,15 @@ type fakeChatRepo struct {
 	lastMessage *entities.Message
 }
 
-func (r *fakeChatRepo) GetConversationByID(_ context.Context, id uuid.UUID) (*entities.Conversation, error) {
-	if r.conv == nil || r.conv.ID != id {
-		return nil, gorm.ErrRecordNotFound
+func (r *fakeChatRepo) GetParticipantIDs(_ context.Context, conversationID uuid.UUID) ([]uuid.UUID, error) {
+	if r.conv == nil || r.conv.ID != conversationID {
+		return nil, nil
 	}
-	return r.conv, nil
+	ids := make([]uuid.UUID, 0, len(r.conv.Participants))
+	for _, p := range r.conv.Participants {
+		ids = append(ids, p.UserID)
+	}
+	return ids, nil
 }
 
 func (r *fakeChatRepo) GetConversationByEntityID(_ context.Context, entityID uuid.UUID) (*entities.Conversation, error) {
@@ -72,7 +76,9 @@ func (r *fakeChatRepo) GetConversationMessages(context.Context, uuid.UUID, int, 
 
 type fakeRedisRepo struct {
 	repository.RedisRepository
-	typingSet int
+	typingSet  int
+	published  int
+	publishErr error
 }
 
 func (r *fakeRedisRepo) SetTyping(context.Context, uuid.UUID, uuid.UUID, bool) error {
@@ -83,11 +89,23 @@ func (r *fakeRedisRepo) IncrementUnreadCount(context.Context, uuid.UUID, uuid.UU
 	return 1, nil
 }
 func (r *fakeRedisRepo) ResetUnreadCount(context.Context, uuid.UUID, uuid.UUID) error { return nil }
-func (r *fakeRedisRepo) PublishEvent(context.Context, string, interface{}) error      { return nil }
+func (r *fakeRedisRepo) PublishEvent(context.Context, string, interface{}) error {
+	r.published++
+	return r.publishErr
+}
 
 type fakeNotify struct{ NotificationService }
 
 func (fakeNotify) TriggerChatNotification(context.Context, uuid.UUID, uuid.UUID) error { return nil }
+
+// fakeBroadcaster records events handed straight to the local hub.
+type fakeBroadcaster struct {
+	sent []uuid.UUID
+}
+
+func (b *fakeBroadcaster) BroadcastEvent(_ wsmsg.WSEvent, targetUserID uuid.UUID) {
+	b.sent = append(b.sent, targetUserID)
+}
 
 type chatFixture struct {
 	svc      ChatService
@@ -98,6 +116,7 @@ type chatFixture struct {
 	member   uuid.UUID
 	outsider uuid.UUID
 	media    mediaFixture
+	hub      *fakeBroadcaster
 }
 
 func newChatFixture() chatFixture {
@@ -117,7 +136,8 @@ func newChatFixture() chatFixture {
 	f.repo = &fakeChatRepo{conv: conv, matchID: f.matchID, stored: []entities.Message{{Content: "hi"}}}
 	f.redis = &fakeRedisRepo{}
 	f.media = newMediaFixture()
-	f.svc = NewChatService(f.repo, nil, nil, f.redis, fakeNotify{}, wshub.NewHub(f.redis), f.media.svc)
+	f.hub = &fakeBroadcaster{}
+	f.svc = NewChatService(f.repo, nil, nil, f.redis, fakeNotify{}, f.hub, f.media.svc)
 	return f
 }
 
@@ -329,4 +349,54 @@ func TestSendMessageWithAttachment(t *testing.T) {
 			t.Fatal("media was claimed for a message that was refused")
 		}
 	})
+}
+
+func TestEventsArePublishedOncePerRecipient(t *testing.T) {
+	ctx := context.Background()
+	f := newChatFixture() // two participants
+
+	if err := f.svc.SendMessage(ctx, f.member, f.convID, entities.MessageTypeText, "hello", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if f.redis.published != 2 {
+		t.Fatalf("message published %d times, want once for each of the 2 participants", f.redis.published)
+	}
+
+	f.redis.published = 0
+	if err := f.svc.SendTypingEvent(ctx, f.member, f.convID, true); err != nil {
+		t.Fatal(err)
+	}
+	if f.redis.published != 1 {
+		t.Fatalf("typing event published %d times, want once (not to the person typing)", f.redis.published)
+	}
+}
+
+// With Redis unavailable the event must still reach sockets on this instance.
+func TestDeliveryFallsBackToTheLocalHub(t *testing.T) {
+	ctx := context.Background()
+
+	for _, tc := range []struct {
+		name       string
+		publishErr error
+		wantLocal  int
+	}{
+		{"published: the Redis listener delivers it, not a second direct send", nil, 0},
+		{"publish failed: delivered directly", errors.New("redis down"), 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newChatFixture()
+			f.redis.publishErr = tc.publishErr
+
+			if err := f.svc.SendTypingEvent(ctx, f.member, f.convID, true); err != nil {
+				t.Fatal(err)
+			}
+			if got := len(f.hub.sent); got != tc.wantLocal {
+				t.Fatalf("direct local deliveries = %d, want %d", got, tc.wantLocal)
+			}
+			other := f.repo.conv.Participants[1].UserID
+			if tc.wantLocal == 1 && f.hub.sent[0] != other {
+				t.Fatalf("delivered to %s, want the other participant %s", f.hub.sent[0], other)
+			}
+		})
+	}
 }

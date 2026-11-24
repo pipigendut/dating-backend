@@ -11,7 +11,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/pipigendut/dating-backend/internal/entities"
 	"github.com/pipigendut/dating-backend/internal/repository"
-	wshub "github.com/pipigendut/dating-backend/internal/websocket/hub"
 	wsmsg "github.com/pipigendut/dating-backend/internal/websocket/message"
 	"gorm.io/gorm"
 )
@@ -37,6 +36,12 @@ type chatMedia interface {
 	MediaURL(media *entities.Media) string
 }
 
+// localBroadcaster sends an event to a user's sockets on this instance; the
+// WebSocket hub implements it.
+type localBroadcaster interface {
+	BroadcastEvent(event wsmsg.WSEvent, targetUserID uuid.UUID)
+}
+
 type chatService struct {
 	media     chatMedia
 	repo      repository.ChatRepository
@@ -44,10 +49,10 @@ type chatService struct {
 	swipeRepo repository.SwipeRepository
 	redisRepo repository.RedisRepository
 	notifySvc NotificationService
-	hub       *wshub.Hub
+	hub       localBroadcaster
 }
 
-func NewChatService(repo repository.ChatRepository, userRepo repository.UserRepository, swipeRepo repository.SwipeRepository, redisRepo repository.RedisRepository, notifySvc NotificationService, hub *wshub.Hub, media chatMedia) ChatService {
+func NewChatService(repo repository.ChatRepository, userRepo repository.UserRepository, swipeRepo repository.SwipeRepository, redisRepo repository.RedisRepository, notifySvc NotificationService, hub localBroadcaster, media chatMedia) ChatService {
 	return &chatService{
 		media:     media,
 		repo:      repo,
@@ -59,26 +64,48 @@ func NewChatService(repo repository.ChatRepository, userRepo repository.UserRepo
 	}
 }
 
-// conversationFor loads a conversation and verifies that userID is one of its
-// participants. Every action on a conversation goes through it.
-func (s *chatService) conversationFor(ctx context.Context, conversationID, userID uuid.UUID) (*entities.Conversation, error) {
-	conv, err := s.repo.GetConversationByID(ctx, conversationID)
-	if errors.Is(err, gorm.ErrRecordNotFound) || (err == nil && conv == nil) {
-		return nil, ErrConversationNotFound
-	}
+// participantsFor returns the user IDs in a conversation after verifying that
+// userID is one of them. Every action on a conversation goes through it. It
+// reads only the participant list, since typing events call it constantly.
+func (s *chatService) participantsFor(ctx context.Context, conversationID, userID uuid.UUID) ([]uuid.UUID, error) {
+	participants, err := s.repo.GetParticipantIDs(ctx, conversationID)
 	if err != nil {
 		return nil, err
 	}
-	for _, p := range conv.Participants {
-		if p.UserID == userID {
-			return conv, nil
+	// A conversation always has participants, so none means it does not exist.
+	if len(participants) == 0 {
+		return nil, ErrConversationNotFound
+	}
+	for _, id := range participants {
+		if id == userID {
+			return participants, nil
 		}
 	}
 	return nil, ErrNotConversationParticipant
 }
 
+// deliver sends an event to a user's connections on every instance of the app.
+// Redis pub/sub is the one delivery path: each instance, including this one,
+// listens to it and forwards to its local sockets. Only when publishing fails
+// is the event handed to the local hub directly, so a Redis outage degrades to
+// single-instance delivery instead of losing events. (Doing both, as before,
+// delivered everything twice.)
+func (s *chatService) deliver(ctx context.Context, targetUserID uuid.UUID, event wsmsg.WSEvent) {
+	err := s.redisRepo.PublishEvent(ctx, "chat:events", struct {
+		TargetUserID uuid.UUID     `json:"target_user_id"`
+		Event        wsmsg.WSEvent `json:"event"`
+	}{
+		TargetUserID: targetUserID,
+		Event:        event,
+	})
+	if err != nil {
+		log.Printf("[ChatService] Failed to publish chat event, delivering locally: %v", err)
+		s.hub.BroadcastEvent(event, targetUserID)
+	}
+}
+
 func (s *chatService) SendMessage(ctx context.Context, senderID, conversationID uuid.UUID, messageType entities.MessageType, content string, metadata *entities.MessageMetadata, mediaID *uuid.UUID) error {
-	conv, err := s.conversationFor(ctx, conversationID, senderID)
+	participants, err := s.participantsFor(ctx, conversationID, senderID)
 	if err != nil {
 		return err
 	}
@@ -113,9 +140,9 @@ func (s *chatService) SendMessage(ctx context.Context, senderID, conversationID 
 	}
 
 	// 3. Redis: Increment unread count for todos participants except sender
-	for _, p := range conv.Participants {
-		if p.UserID != senderID {
-			if _, err := s.redisRepo.IncrementUnreadCount(ctx, p.UserID, conversationID); err != nil {
+	for _, participantID := range participants {
+		if participantID != senderID {
+			if _, err := s.redisRepo.IncrementUnreadCount(ctx, participantID, conversationID); err != nil {
 				log.Printf("[ChatService] Failed to increment unread count: %v", err)
 			}
 		}
@@ -136,10 +163,9 @@ func (s *chatService) SendMessage(ctx context.Context, senderID, conversationID 
 		},
 	}
 
-	for _, p := range conv.Participants {
-		// Broadcast to everyone (including sender for tab syncing)
-		s.publishChatEvent(ctx, p.UserID, event)
-		s.hub.BroadcastEvent(event, p.UserID)
+	for _, participantID := range participants {
+		// Deliver to everyone, including the sender's other devices
+		s.deliver(ctx, participantID, event)
 	}
 
 	// 5. Push Notification (Debounced)
@@ -210,23 +236,8 @@ func (s *chatService) mediaPayload(media *entities.Media) *wsmsg.MediaPayload {
 	}
 }
 
-// publishChatEvent fans an event out to other instances via Redis. Delivery is
-// best-effort: a publish failure is logged and does not fail the caller.
-func (s *chatService) publishChatEvent(ctx context.Context, targetUserID uuid.UUID, event wsmsg.WSEvent) {
-	err := s.redisRepo.PublishEvent(ctx, "chat:events", struct {
-		TargetUserID uuid.UUID     `json:"target_user_id"`
-		Event        wsmsg.WSEvent `json:"event"`
-	}{
-		TargetUserID: targetUserID,
-		Event:        event,
-	})
-	if err != nil {
-		log.Printf("[ChatService] Failed to publish chat event: %v", err)
-	}
-}
-
 func (s *chatService) SendTypingEvent(ctx context.Context, userID, conversationID uuid.UUID, isTyping bool) error {
-	conv, err := s.conversationFor(ctx, conversationID, userID)
+	participants, err := s.participantsFor(ctx, conversationID, userID)
 	if err != nil {
 		return err
 	}
@@ -249,10 +260,9 @@ func (s *chatService) SendTypingEvent(ctx context.Context, userID, conversationI
 		},
 	}
 
-	for _, p := range conv.Participants {
-		if p.UserID != userID {
-			s.publishChatEvent(ctx, p.UserID, event)
-			s.hub.BroadcastEvent(event, p.UserID)
+	for _, participantID := range participants {
+		if participantID != userID {
+			s.deliver(ctx, participantID, event)
 		}
 	}
 
@@ -260,7 +270,7 @@ func (s *chatService) SendTypingEvent(ctx context.Context, userID, conversationI
 }
 
 func (s *chatService) SendReadReceipt(ctx context.Context, userID, conversationID, messageID uuid.UUID) error {
-	conv, err := s.conversationFor(ctx, conversationID, userID)
+	participants, err := s.participantsFor(ctx, conversationID, userID)
 	if err != nil {
 		return err
 	}
@@ -283,10 +293,9 @@ func (s *chatService) SendReadReceipt(ctx context.Context, userID, conversationI
 		},
 	}
 
-	for _, p := range conv.Participants {
-		if p.UserID != userID {
-			s.publishChatEvent(ctx, p.UserID, event)
-			s.hub.BroadcastEvent(event, p.UserID)
+	for _, participantID := range participants {
+		if participantID != userID {
+			s.deliver(ctx, participantID, event)
 		}
 	}
 

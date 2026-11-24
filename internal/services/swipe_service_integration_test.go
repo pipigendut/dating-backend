@@ -1,0 +1,332 @@
+package services
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/pipigendut/dating-backend/internal/entities"
+	"github.com/pipigendut/dating-backend/internal/repository/impl"
+	"github.com/pipigendut/dating-backend/internal/testdb"
+	"gorm.io/gorm"
+)
+
+// These tests run the swipe and match logic against a real PostgreSQL database
+// (see internal/testdb). They are skipped when TEST_DATABASE_URL is not set.
+
+// fakeConfig serves the app configs the swipe service reads.
+type fakeConfig struct {
+	ConfigService
+	ints map[string]int
+}
+
+func (c fakeConfig) GetInt(key string, def int) int {
+	if v, ok := c.ints[key]; ok {
+		return v
+	}
+	return def
+}
+
+// fakeSubscription stands in for monetization: a per-user crush balance.
+type fakeSubscription struct {
+	SubscriptionService
+	crushes map[uuid.UUID]int
+}
+
+func (s *fakeSubscription) UseConsumable(_ context.Context, userID uuid.UUID, kind string) (bool, error) {
+	if kind != "crush" || s.crushes[userID] <= 0 {
+		return false, nil
+	}
+	s.crushes[userID]--
+	return true, nil
+}
+
+func (s *fakeSubscription) IsBoosted(context.Context, uuid.UUID) (bool, *time.Time, error) {
+	return false, nil, nil
+}
+
+type swipeFixture struct {
+	t    *testing.T
+	db   *gorm.DB
+	svc  SwipeService
+	subs *fakeSubscription
+}
+
+func newSwipeFixture(t *testing.T, maxFreeSwipes int) *swipeFixture {
+	t.Helper()
+	db := testdb.Open(t)
+	subs := &fakeSubscription{crushes: map[uuid.UUID]int{}}
+	svc := NewSwipeService(
+		db,
+		fakeConfig{ints: map[string]int{"max_free_swipes_per_day": maxFreeSwipes}},
+		nil, // chat service: not used by the paths under test
+		subs,
+		nil, // notifications: optional
+		impl.NewSwipeRepository(db),
+		impl.NewUserRepo(db),
+		impl.NewEntityRepository(db),
+		impl.NewGroupRepository(db),
+	)
+	return &swipeFixture{t: t, db: db, svc: svc, subs: subs}
+}
+
+// user creates a user with its own entity.
+func (f *swipeFixture) user(name string) *entities.User {
+	f.t.Helper()
+	email := fmt.Sprintf("%s-%s@example.test", name, uuid.NewString()[:8])
+	u := &entities.User{
+		Email:        &email,
+		FullName:     name,
+		Status:       entities.UserStatusActive,
+		DateOfBirth:  time.Date(1995, 1, 1, 0, 0, 0, 0, time.UTC),
+		LastActiveAt: time.Now(),
+	}
+	u.ID = uuid.New()
+	if err := impl.NewUserRepo(f.db).CreateWithRelations(u); err != nil {
+		f.t.Fatalf("create user %s: %v", name, err)
+	}
+	return u
+}
+
+// group creates a group with its own entity and the given members.
+func (f *swipeFixture) group(name string, members ...*entities.User) *entities.Group {
+	f.t.Helper()
+	ent := &entities.Entity{Type: entities.EntityTypeGroup}
+	if err := f.db.Create(ent).Error; err != nil {
+		f.t.Fatal(err)
+	}
+	g := &entities.Group{EntityID: ent.ID, Name: name, CreatedBy: members[0].ID}
+	if err := f.db.Create(g).Error; err != nil {
+		f.t.Fatal(err)
+	}
+	for _, m := range members {
+		if err := f.db.Create(&entities.GroupMember{GroupID: g.ID, UserID: m.ID}).Error; err != nil {
+			f.t.Fatal(err)
+		}
+	}
+	return g
+}
+
+func (f *swipeFixture) swipe(as *entities.User, from, to uuid.UUID, dir entities.SwipeDirection) (*entities.Match, error) {
+	match, _, err := f.svc.CreateSwipe(context.Background(), as.ID, from, to, dir)
+	return match, err
+}
+
+func (f *swipeFixture) count(query string, args ...any) int64 {
+	f.t.Helper()
+	var n int64
+	if err := f.db.Raw(query, args...).Scan(&n).Error; err != nil {
+		f.t.Fatal(err)
+	}
+	return n
+}
+
+func (f *swipeFixture) matches(a, b uuid.UUID) int64 {
+	return f.count(`SELECT count(*) FROM matches WHERE (entity1_id = ? AND entity2_id = ?) OR (entity1_id = ? AND entity2_id = ?)`, a, b, b, a)
+}
+
+func TestSwipeMutualLikeCreatesMatchAndConversation(t *testing.T) {
+	f := newSwipeFixture(t, 10)
+	alice, bob := f.user("alice"), f.user("bob")
+
+	match, err := f.swipe(alice, alice.EntityID, bob.EntityID, entities.SwipeDirectionLike)
+	if err != nil || match != nil {
+		t.Fatalf("first like: match = %v, err = %v; want no match yet", match, err)
+	}
+	if f.matches(alice.EntityID, bob.EntityID) != 0 {
+		t.Fatal("a one-sided like created a match")
+	}
+
+	match, err = f.swipe(bob, bob.EntityID, alice.EntityID, entities.SwipeDirectionLike)
+	if err != nil || match == nil {
+		t.Fatalf("like back: match = %v, err = %v; want a match", match, err)
+	}
+	if f.matches(alice.EntityID, bob.EntityID) != 1 {
+		t.Fatal("the mutual like did not produce exactly one match")
+	}
+
+	// The match comes with a conversation both of them are in.
+	participants := f.count(`SELECT count(*) FROM conversation_participants cp JOIN conversations c ON c.id = cp.conversation_id
+		WHERE c.entity_id = ? AND cp.user_id IN (?, ?)`, match.ID, alice.ID, bob.ID)
+	if participants != 2 {
+		t.Fatalf("conversation participants = %d, want both users", participants)
+	}
+}
+
+func TestSwipePassDoesNotMatchAndClearsTheirLike(t *testing.T) {
+	f := newSwipeFixture(t, 10)
+	alice, bob := f.user("alice"), f.user("bob")
+
+	if _, err := f.swipe(alice, alice.EntityID, bob.EntityID, entities.SwipeDirectionLike); err != nil {
+		t.Fatal(err)
+	}
+	match, err := f.swipe(bob, bob.EntityID, alice.EntityID, entities.SwipeDirectionPass)
+	if err != nil || match != nil {
+		t.Fatalf("pass: match = %v, err = %v; want neither", match, err)
+	}
+	if f.matches(alice.EntityID, bob.EntityID) != 0 {
+		t.Fatal("passing created a match")
+	}
+	// Passing on someone who liked you removes them from your "likes you" list.
+	if n := f.count(`SELECT count(*) FROM swipes WHERE swiper_entity_id = ? AND swiped_entity_id = ?`, alice.EntityID, bob.EntityID); n != 0 {
+		t.Fatalf("alice's like is still there after bob passed (%d)", n)
+	}
+}
+
+func TestSwipeDailyLimitForFreeUsers(t *testing.T) {
+	const limit = 3
+	f := newSwipeFixture(t, limit)
+	alice := f.user("alice")
+
+	for i := 0; i < limit; i++ {
+		if _, err := f.swipe(alice, alice.EntityID, f.user("target").EntityID, entities.SwipeDirectionLike); err != nil {
+			t.Fatalf("swipe %d of %d: %v", i+1, limit, err)
+		}
+	}
+
+	extra := f.user("one-too-many")
+	if _, err := f.swipe(alice, alice.EntityID, extra.EntityID, entities.SwipeDirectionLike); !errors.Is(err, ErrDailySwipeLimitReached) {
+		t.Fatalf("swipe over the limit: err = %v, want ErrDailySwipeLimitReached", err)
+	}
+	if n := f.count(`SELECT count(*) FROM swipes WHERE swiper_entity_id = ? AND swiped_entity_id = ?`, alice.EntityID, extra.EntityID); n != 0 {
+		t.Fatal("the refused swipe was recorded anyway")
+	}
+
+	t.Run("resets the next day", func(t *testing.T) {
+		yesterday := time.Now().AddDate(0, 0, -1)
+		if err := f.db.Exec(`UPDATE users SET last_active_at = ? WHERE id = ?`, yesterday, alice.ID).Error; err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.swipe(alice, alice.EntityID, extra.EntityID, entities.SwipeDirectionLike); err != nil {
+			t.Fatalf("first swipe of a new day: %v", err)
+		}
+	})
+
+	t.Run("does not apply to premium users", func(t *testing.T) {
+		premium := f.user("premium")
+		if err := f.db.Exec(`UPDATE users SET is_premium = true WHERE id = ?`, premium.ID).Error; err != nil {
+			t.Fatal(err)
+		}
+		for i := 0; i < limit+2; i++ {
+			if _, err := f.swipe(premium, premium.EntityID, f.user("target").EntityID, entities.SwipeDirectionLike); err != nil {
+				t.Fatalf("premium swipe %d: %v", i+1, err)
+			}
+		}
+	})
+}
+
+func TestSwipeCrushNeedsBalance(t *testing.T) {
+	f := newSwipeFixture(t, 10)
+	alice, bob, carol := f.user("alice"), f.user("bob"), f.user("carol")
+
+	if _, err := f.swipe(alice, alice.EntityID, bob.EntityID, entities.SwipeDirectionCrush); !errors.Is(err, ErrInsufficientCrushBalance) {
+		t.Fatalf("crush without balance: err = %v, want ErrInsufficientCrushBalance", err)
+	}
+	if n := f.count(`SELECT count(*) FROM swipes WHERE swiper_entity_id = ?`, alice.EntityID); n != 0 {
+		t.Fatal("a crush without balance was recorded")
+	}
+
+	f.subs.crushes[alice.ID] = 1
+	if _, err := f.swipe(alice, alice.EntityID, bob.EntityID, entities.SwipeDirectionCrush); err != nil {
+		t.Fatalf("crush with balance: %v", err)
+	}
+	if f.subs.crushes[alice.ID] != 0 {
+		t.Fatal("the crush was not deducted from the balance")
+	}
+	if _, err := f.swipe(alice, alice.EntityID, carol.EntityID, entities.SwipeDirectionCrush); !errors.Is(err, ErrInsufficientCrushBalance) {
+		t.Fatalf("second crush on an empty balance: err = %v, want ErrInsufficientCrushBalance", err)
+	}
+}
+
+func TestSwipeOnlyAsAnEntityYouBelongTo(t *testing.T) {
+	f := newSwipeFixture(t, 10)
+	alice, bob, mallory := f.user("alice"), f.user("bob"), f.user("mallory")
+
+	if _, err := f.swipe(mallory, alice.EntityID, bob.EntityID, entities.SwipeDirectionLike); !errors.Is(err, ErrNotEntityOwner) {
+		t.Fatalf("swiping as another user: err = %v, want ErrNotEntityOwner", err)
+	}
+
+	group := f.group("double date", alice, bob)
+	target := f.user("target")
+	if _, err := f.swipe(alice, group.EntityID, target.EntityID, entities.SwipeDirectionLike); err != nil {
+		t.Fatalf("a member swiping as the group: %v", err)
+	}
+	if _, err := f.swipe(mallory, group.EntityID, target.EntityID, entities.SwipeDirectionLike); !errors.Is(err, ErrNotEntityOwner) {
+		t.Fatalf("a non-member swiping as the group: err = %v, want ErrNotEntityOwner", err)
+	}
+}
+
+func TestDeleteMatch(t *testing.T) {
+	ctx := context.Background()
+	f := newSwipeFixture(t, 10)
+	alice, bob, mallory := f.user("alice"), f.user("bob"), f.user("mallory")
+
+	if _, err := f.swipe(alice, alice.EntityID, bob.EntityID, entities.SwipeDirectionLike); err != nil {
+		t.Fatal(err)
+	}
+	match, err := f.swipe(bob, bob.EntityID, alice.EntityID, entities.SwipeDirectionLike)
+	if err != nil || match == nil {
+		t.Fatalf("setup match: %v %v", match, err)
+	}
+
+	if err := f.svc.DeleteMatch(ctx, mallory.ID, alice.EntityID, bob.EntityID); !errors.Is(err, ErrNotEntityOwner) {
+		t.Fatalf("a third user unmatching them: err = %v, want ErrNotEntityOwner", err)
+	}
+	if f.matches(alice.EntityID, bob.EntityID) != 1 {
+		t.Fatal("the match was removed by someone outside it")
+	}
+
+	if err := f.svc.DeleteMatch(ctx, mallory.ID, mallory.EntityID, bob.EntityID); !errors.Is(err, ErrMatchNotFound) {
+		t.Fatalf("unmatching without a match: err = %v, want ErrMatchNotFound", err)
+	}
+	if n := f.count(`SELECT count(*) FROM entity_unmatches WHERE target_entity_id = ?`, bob.EntityID); n != 0 {
+		t.Fatal("an unmatch penalty was recorded without a match")
+	}
+
+	if err := f.svc.DeleteMatch(ctx, alice.ID, alice.EntityID, bob.EntityID); err != nil {
+		t.Fatalf("alice unmatching bob: %v", err)
+	}
+	if f.matches(alice.EntityID, bob.EntityID) != 0 {
+		t.Fatal("the match is still there")
+	}
+	if n := f.count(`SELECT count(*) FROM conversations WHERE entity_id = ?`, match.ID); n != 0 {
+		t.Fatal("the conversation outlived the match")
+	}
+	if n := f.count(`SELECT count(*) FROM swipes WHERE swiper_entity_id IN (?, ?) AND swiped_entity_id IN (?, ?)`,
+		alice.EntityID, bob.EntityID, alice.EntityID, bob.EntityID); n != 0 {
+		t.Fatal("their likes outlived the match")
+	}
+	if n := f.count(`SELECT count(*) FROM entity_unmatches WHERE swiper_entity_id = ? AND target_entity_id = ?`, alice.EntityID, bob.EntityID); n != 1 {
+		t.Fatalf("unmatch records = %d, want 1", n)
+	}
+}
+
+func TestUnlike(t *testing.T) {
+	ctx := context.Background()
+	f := newSwipeFixture(t, 10)
+	alice, bob, mallory := f.user("alice"), f.user("bob"), f.user("mallory")
+
+	if _, err := f.swipe(alice, alice.EntityID, bob.EntityID, entities.SwipeDirectionLike); err != nil {
+		t.Fatal(err)
+	}
+	likes := func() int64 {
+		return f.count(`SELECT count(*) FROM swipes WHERE swiper_entity_id = ? AND swiped_entity_id = ?`, alice.EntityID, bob.EntityID)
+	}
+
+	if err := f.svc.Unlike(ctx, mallory.ID, alice.EntityID, bob.EntityID); !errors.Is(err, ErrNotEntityOwner) {
+		t.Fatalf("withdrawing someone else's like: err = %v, want ErrNotEntityOwner", err)
+	}
+	if likes() != 1 {
+		t.Fatal("alice's like was removed by someone else")
+	}
+
+	if err := f.svc.Unlike(ctx, alice.ID, alice.EntityID, bob.EntityID); err != nil {
+		t.Fatalf("alice withdrawing her own like: %v", err)
+	}
+	if likes() != 0 {
+		t.Fatal("the like is still there")
+	}
+}

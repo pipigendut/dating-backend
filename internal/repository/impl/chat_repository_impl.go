@@ -173,6 +173,14 @@ func (r *chatRepository) IsParticipant(ctx context.Context, conversationID, user
 	return count > 0, err
 }
 
+func (r *chatRepository) GetParticipantIDs(ctx context.Context, conversationID uuid.UUID) ([]uuid.UUID, error) {
+	var ids []uuid.UUID
+	err := r.db.WithContext(ctx).Model(&entities.ConversationParticipant{}).
+		Where("conversation_id = ?", conversationID).
+		Pluck("user_id", &ids).Error
+	return ids, err
+}
+
 func (r *chatRepository) CreateMessage(ctx context.Context, message *entities.Message) error {
 	return r.db.WithContext(ctx).Create(message).Error
 }

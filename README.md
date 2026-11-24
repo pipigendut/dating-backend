@@ -132,7 +132,7 @@ Use the **"Select a definition"** dropdown at the top right of the Swagger UI to
 
 ```bash
 # Regenerate docs (run from project root)
-swag init -g cmd/app/main.go -o docs
+make docs
 ```
 
 ## 🌐 Environment & Development
@@ -194,8 +194,12 @@ The `s3` driver covers AWS S3, Oracle Object Storage, Cloudflare R2, MinIO and G
 ## 🧪 Testing
 
 ```bash
-go test ./...
+make lint               # golangci-lint
+make test               # unit tests (race detector on)
+make test-integration   # unit tests + database tests against the dev Postgres
 ```
+
+The database tests (swipe limits, matching, unmatch) need a real PostgreSQL. They run when `TEST_DATABASE_URL` is set and are skipped otherwise; `make test-integration` sets it to a separate `dating_test` database on the dev container, which is wiped and rebuilt from the migrations on each run. CI runs them against its own Postgres service.
 
 ## 🛠 Extra Commands
 
@@ -215,6 +219,28 @@ go run cmd/migrate/main.go step 1
 # Force a specific version (use this if the database is in a 'dirty' state)
 go run cmd/migrate/main.go force <version_number>
 ```
+
+## ⬆️ Upgrading an Existing Deployment
+
+The media, security and layout changes need these one-time steps on a server that ran an earlier version. Do them before starting the new image.
+
+1. **Update `.env.production`** (compare with `.env.example`), then check it:
+   ```bash
+   ./scripts/check_prod_env.sh .env.production
+   ```
+   - Storage settings were renamed: `S3_*` and `STORAGE_PROVIDER` are replaced by `STORAGES` and `STORAGE_<NAME>_*`.
+   - `JWT_SECRET` must be at least 32 characters, and `BASIC_AUTH_USER`/`BASIC_AUTH_PASS` must be set; the app refuses to start otherwise. Changing `JWT_SECRET` signs every user out.
+   - Face verification paths moved to `./lib/face-verification/models/...` and `./lib/face-verification/onnxruntime/...`.
+2. **Rebuild the database.** The initial migration was rewritten (the `media` table, `photos.media_id`, `messages.media_id`), so an existing database cannot be migrated forward. This deletes all data:
+   ```bash
+   sudo docker compose --env-file .env.production -f .docker/docker-compose.prod.yml down
+   sudo docker volume rm app_postgres_data_prod
+   ```
+   The next `up` recreates the schema; run the seeder afterwards.
+3. **Check the Compose project name.** The compose file now lives in `.docker/` and pins `name: app` so the existing containers and volumes keep their names. Confirm with `sudo docker compose ls`; if the running project has another name, change that line first.
+4. **Download the face verification assets** to their new place: `bash scripts/setup_ml.sh`.
+5. **Proxy WebSockets.** The reverse proxy must pass the `Upgrade` and `Connection` headers for `/api/v1/ws` (see the Nginx section below, or `.nginx/nginx.conf`).
+6. **Release the mobile app together with the backend.** Uploads use `/media/uploads`, the WebSocket authenticates with the access token, and the old `/users/upload-url` endpoints are gone, so older app builds cannot upload photos or open the chat socket.
 
 ## 🚀 Production Deployment (Docker Hub & VPS)
 

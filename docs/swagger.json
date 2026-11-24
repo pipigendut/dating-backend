@@ -885,34 +885,6 @@
                 }
             }
         },
-        "/chat/upload-url": {
-            "get": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Provides a temporary upload URL for media attachments in chat.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "chat"
-                ],
-                "summary": "Get chat media upload URL",
-                "responses": {
-                    "501": {
-                        "description": "Not implemented",
-                        "schema": {
-                            "$ref": "#/definitions/base.BaseResponse"
-                        }
-                    }
-                }
-            }
-        },
         "/entities/{id}": {
             "get": {
                 "security": [
@@ -1553,6 +1525,211 @@
                         "description": "Internal Server Error",
                         "schema": {
                             "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/media/public-uploads": {
+            "post": {
+                "description": "Same as /media/uploads for clients that are not logged in yet. Only purposes that allow anonymous uploads (registration photos) are accepted.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "media"
+                ],
+                "summary": "Request a media upload URL before registering",
+                "parameters": [
+                    {
+                        "description": "Upload request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dtov1.CreateMediaUploadRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Upload ticket",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dtov1.MediaUploadResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/media/public-uploads/{id}/complete": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "media"
+                ],
+                "summary": "Confirm a media upload made before registering",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Media ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Optional metadata",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/dtov1.CompleteMediaUploadRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Media",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dtov1.MediaResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/media/uploads": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Validates the file against the purpose's policy and returns a signed URL for a direct upload.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "media"
+                ],
+                "summary": "Request a media upload URL",
+                "parameters": [
+                    {
+                        "description": "Upload request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dtov1.CreateMediaUploadRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Upload ticket",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dtov1.MediaUploadResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/media/uploads/{id}/complete": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Verifies the uploaded file in storage and marks the media ready to be attached.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "media"
+                ],
+                "summary": "Confirm a media upload",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Media ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Optional metadata",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/dtov1.CompleteMediaUploadRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Media",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dtov1.MediaResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 }
@@ -2354,78 +2531,6 @@
                 }
             }
         },
-        "/users/upload-url": {
-            "get": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Generates a temporary S3 upload URL for private user media.",
-                "tags": [
-                    "users"
-                ],
-                "summary": "Get private upload URL",
-                "responses": {
-                    "200": {
-                        "description": "Upload URL details",
-                        "schema": {
-                            "allOf": [
-                                {
-                                    "$ref": "#/definitions/base.BaseResponse"
-                                },
-                                {
-                                    "type": "object",
-                                    "properties": {
-                                        "data": {
-                                            "$ref": "#/definitions/dtov2.UploadURLResponse"
-                                        }
-                                    }
-                                }
-                            ]
-                        }
-                    }
-                }
-            }
-        },
-        "/users/upload-url/public": {
-            "get": {
-                "description": "Generates a temporary S3 upload URL for publicly accessible assets (e.g., registration photos).",
-                "tags": [
-                    "users"
-                ],
-                "summary": "Get public upload URL",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Client Identifier",
-                        "name": "client_id",
-                        "in": "query",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Upload URL details",
-                        "schema": {
-                            "allOf": [
-                                {
-                                    "$ref": "#/definitions/base.BaseResponse"
-                                },
-                                {
-                                    "type": "object",
-                                    "properties": {
-                                        "data": {
-                                            "$ref": "#/definitions/dtov2.UploadURLResponse"
-                                        }
-                                    }
-                                }
-                            ]
-                        }
-                    }
-                }
-            }
-        },
         "/users/verify-face": {
             "post": {
                 "security": [
@@ -2540,6 +2645,20 @@
                 }
             }
         },
+        "dtov1.CompleteMediaUploadRequest": {
+            "type": "object",
+            "properties": {
+                "duration_ms": {
+                    "type": "integer"
+                },
+                "height": {
+                    "type": "integer"
+                },
+                "width": {
+                    "type": "integer"
+                }
+            }
+        },
         "dtov1.ConsumableItemResponse": {
             "type": "object",
             "properties": {
@@ -2601,6 +2720,28 @@
             "properties": {
                 "name": {
                     "type": "string"
+                }
+            }
+        },
+        "dtov1.CreateMediaUploadRequest": {
+            "type": "object",
+            "required": [
+                "mime_type",
+                "purpose",
+                "size_bytes"
+            ],
+            "properties": {
+                "mime_type": {
+                    "type": "string",
+                    "example": "image/jpeg"
+                },
+                "purpose": {
+                    "type": "string",
+                    "example": "profile_photo"
+                },
+                "size_bytes": {
+                    "type": "integer",
+                    "example": 482113
                 }
             }
         },
@@ -2856,6 +2997,60 @@
                 }
             }
         },
+        "dtov1.MediaResponse": {
+            "type": "object",
+            "properties": {
+                "duration_ms": {
+                    "type": "integer"
+                },
+                "height": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string",
+                    "example": "image"
+                },
+                "mime_type": {
+                    "type": "string"
+                },
+                "size_bytes": {
+                    "type": "integer"
+                },
+                "url": {
+                    "type": "string"
+                },
+                "width": {
+                    "type": "integer"
+                }
+            }
+        },
+        "dtov1.MediaUploadResponse": {
+            "type": "object",
+            "properties": {
+                "expires_at": {
+                    "type": "string"
+                },
+                "headers": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "media_id": {
+                    "type": "string"
+                },
+                "method": {
+                    "type": "string",
+                    "example": "PUT"
+                },
+                "upload_url": {
+                    "type": "string"
+                }
+            }
+        },
         "dtov1.MessageResponse": {
             "type": "object",
             "properties": {
@@ -2873,6 +3068,9 @@
                 },
                 "is_read": {
                     "type": "boolean"
+                },
+                "media": {
+                    "$ref": "#/definitions/dtov1.MediaResponse"
                 },
                 "metadata": {
                     "$ref": "#/definitions/entities.MessageMetadata"
@@ -2893,9 +3091,6 @@
         },
         "dtov1.PhotoRequest": {
             "type": "object",
-            "required": [
-                "url"
-            ],
             "properties": {
                 "_destroy": {
                     "type": "boolean"
@@ -2906,7 +3101,7 @@
                 "is_main": {
                     "type": "boolean"
                 },
-                "url": {
+                "media_id": {
                     "type": "string"
                 }
             }
@@ -3141,17 +3336,6 @@
                 }
             }
         },
-        "dtov1.UploadURLResponse": {
-            "type": "object",
-            "properties": {
-                "file_key": {
-                    "type": "string"
-                },
-                "upload_url": {
-                    "type": "string"
-                }
-            }
-        },
         "dtov1.UserResponse": {
             "type": "object",
             "properties": {
@@ -3297,9 +3481,6 @@
         },
         "dtov2.PhotoRequest": {
             "type": "object",
-            "required": [
-                "url"
-            ],
             "properties": {
                 "destroy": {
                     "type": "boolean"
@@ -3310,7 +3491,7 @@
                 "is_main": {
                     "type": "boolean"
                 },
-                "url": {
+                "media_id": {
                     "type": "string"
                 }
             }
@@ -3387,17 +3568,6 @@
                 },
                 "status": {
                     "description": "onboarding, active",
-                    "type": "string"
-                }
-            }
-        },
-        "dtov2.UploadURLResponse": {
-            "type": "object",
-            "properties": {
-                "file_key": {
-                    "type": "string"
-                },
-                "upload_url": {
                     "type": "string"
                 }
             }
@@ -3567,12 +3737,14 @@
             "enum": [
                 "text",
                 "image",
-                "gif"
+                "gif",
+                "video"
             ],
             "x-enum-varnames": [
                 "MessageTypeText",
                 "MessageTypeImage",
-                "MessageTypeGif"
+                "MessageTypeGif",
+                "MessageTypeVideo"
             ]
         },
         "entities.UserStatus": {
