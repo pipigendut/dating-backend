@@ -18,12 +18,17 @@ type ConfigService interface {
 	Set(ctx context.Context, key, value string) error
 	ResetDB(ctx context.Context) error
 	GetAllCached(ctx context.Context) map[string]string
+	// Changed announces a change to the other app instances (see Sync).
+	Changed(ctx context.Context)
+	// Sync keeps the configs current across app instances.
+	Sync(ctx context.Context, bus ConfigBus, every time.Duration)
 }
 
 type configService struct {
 	repo    repository.ConfigRepository
 	configs map[string]string
 	mu      sync.RWMutex
+	bus     ConfigBus // nil without Sync
 }
 
 func NewConfigService(repo repository.ConfigRepository) ConfigService {
@@ -48,13 +53,14 @@ func (s *configService) LoadConfigs(ctx context.Context) error {
 		return err
 	}
 
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
+	// Replace the whole set, so keys removed from the database go too.
+	fresh := make(map[string]string, len(configs))
 	for _, cfg := range configs {
-		s.configs[cfg.Key] = cfg.Value
+		fresh[cfg.Key] = cfg.Value
 	}
-
+	s.mu.Lock()
+	s.configs = fresh
+	s.mu.Unlock()
 	return nil
 }
 
@@ -105,6 +111,7 @@ func (s *configService) Set(ctx context.Context, key, value string) error {
 	s.configs[key] = value
 	s.mu.Unlock()
 
+	s.Changed(ctx)
 	return nil
 }
 

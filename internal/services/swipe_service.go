@@ -497,7 +497,7 @@ func (s *swipeService) GetSwipeGroupCandidates(ctx context.Context, userID uuid.
 	args = append(args, limit)
 
 	var resultIDs []uuid.UUID
-	if err := s.db.WithContext(ctx).Debug().Raw(query, args...).Scan(&resultIDs).Error; err != nil {
+	if err := s.db.WithContext(ctx).Raw(query, args...).Scan(&resultIDs).Error; err != nil {
 		return nil, err
 	}
 

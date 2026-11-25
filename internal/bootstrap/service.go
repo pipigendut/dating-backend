@@ -1,6 +1,7 @@
 package bootstrap
 
 import (
+	"context"
 	"log"
 	"os"
 	"strings"
@@ -71,6 +72,10 @@ func initMediaService(infra *Infrastructure, repos *Repositories) *services.Medi
 
 func initServices(infra *Infrastructure, repos *Repositories, asynqClient *asynq.Client, chatHub *wshub.Hub, mediaSvc *services.MediaService) *Services {
 	configSvc := services.NewConfigService(repos.Config)
+	// Changes made from the dashboard on one instance reach every instance.
+	if infra.Redis != nil {
+		configSvc.Sync(context.Background(), services.NewRedisConfigBus(infra.Redis), 5*time.Minute)
+	}
 
 	// Notification service depends on asynq client
 	var notifySvc services.NotificationService

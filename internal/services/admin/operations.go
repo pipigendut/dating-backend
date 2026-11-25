@@ -163,6 +163,7 @@ type configStore interface {
 	Set(ctx context.Context, key, value string) error
 	ResetDB(ctx context.Context) error
 	GetAllCached(ctx context.Context) map[string]string
+	Changed(ctx context.Context)
 }
 
 // ConfigService edits app configs. Values are JSON, as stored.
@@ -217,6 +218,7 @@ func (s *ConfigService) Reload(ctx context.Context, actor Actor) error {
 	if err := s.configs.LoadConfigs(ctx); err != nil {
 		return err
 	}
+	s.configs.Changed(ctx) // reload on every instance
 	s.auditor.Record(ctx, actor, ActionConfigReload, "config", "", nil)
 	return nil
 }
@@ -232,6 +234,7 @@ func (s *ConfigService) Reset(ctx context.Context, actor Actor) error {
 	if err := s.configs.LoadConfigs(ctx); err != nil {
 		return err
 	}
+	s.configs.Changed(ctx)
 	s.auditor.Record(ctx, actor, ActionConfigReset, "config", "", nil)
 	return nil
 }
