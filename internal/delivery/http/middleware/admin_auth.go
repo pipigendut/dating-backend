@@ -43,6 +43,26 @@ func AdminAuth(authSvc *adminsvc.AuthService) gin.HandlerFunc {
 
 // RequirePermission lets the request through only when the admin holds perm.
 // It must run after AdminAuth.
+// RequireAnyPermission lets through admins holding at least one of perms.
+func RequireAnyPermission(perms ...rbac.Permission) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		principal := AdminPrincipal(c)
+		if principal == nil {
+			base.Error(c, http.StatusUnauthorized, "Authentication required", nil)
+			c.Abort()
+			return
+		}
+		for _, p := range perms {
+			if principal.Can(p) {
+				c.Next()
+				return
+			}
+		}
+		base.Error(c, http.StatusForbidden, "You do not have permission to do this", gin.H{"required_permission": perms})
+		c.Abort()
+	}
+}
+
 func RequirePermission(perm rbac.Permission) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		principal := AdminPrincipal(c)

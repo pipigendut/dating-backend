@@ -348,3 +348,25 @@ func (w *NotificationWorker) HandleReportReviewedTask(ctx context.Context, t *as
 func reportReviewedMessage() (title, body string) {
 	return "We reviewed your report", "Thanks for helping keep Swipee safe. Our team looked into what you reported."
 }
+
+// HandleEventInviteTask tells someone an organizer invited them to an event.
+func (w *NotificationWorker) HandleEventInviteTask(ctx context.Context, t *asynq.Task) error {
+	var p services.EventInviteNotificationPayload
+	if err := json.Unmarshal(t.Payload(), &p); err != nil {
+		return fmt.Errorf("json.Unmarshal failed: %v: %w", err, asynq.SkipRetry)
+	}
+	if w.push == nil {
+		return nil
+	}
+	tokens := w.getTokensForUser(ctx, p.UserID)
+	if len(tokens) == 0 {
+		return nil
+	}
+	data := map[string]string{
+		"notification_type": "event_invite",
+		"event_id":          p.EventID.String(),
+		"invite_id":         p.InviteID.String(),
+	}
+	log.Printf("[FCM] Sending event invite notification to user %s", p.UserID)
+	return w.push.SendMulticast(ctx, tokens, "You're invited to an event 🎉", fmt.Sprintf("You were invited to %s. Open Swipee to join.", p.EventTitle), data)
+}

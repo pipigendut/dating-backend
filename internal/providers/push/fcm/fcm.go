@@ -52,6 +52,9 @@ func getChannelID(data map[string]string) string {
 			channelID = "channel_crushes"
 		case "new_message":
 			channelID = "channel_messages"
+		case "event_invite":
+			// Event notices get their own channel (the app creates it).
+			channelID = "channel_events"
 		case "verification_result", "report_reviewed":
 			// Its own channel, so muting messages does not hide the outcome
 			// of a face verification or a report. The app creates it

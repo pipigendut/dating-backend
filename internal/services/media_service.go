@@ -57,6 +57,12 @@ var mediaPolicies = map[entities.MediaPurpose]MediaPolicy{
 		MimeTypes:  append(append([]string{}, imageMimeTypes...), "image/gif"),
 		AdminOnly:  true,
 	},
+	entities.MediaPurposeEventCover: {
+		Visibility: entities.MediaVisibilityPublic,
+		MaxBytes:   5 * megabyte,
+		MimeTypes:  imageMimeTypes,
+		AdminOnly:  true,
+	},
 	entities.MediaPurposeChatAttachment: {
 		Visibility: entities.MediaVisibilityPrivate,
 		MaxBytes:   50 * megabyte,

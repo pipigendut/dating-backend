@@ -12,6 +12,7 @@ func TestGetChannelID(t *testing.T) {
 		"new_message":         "channel_messages",
 		"verification_result": "channel_account",
 		"report_reviewed":     "channel_account",
+		"event_invite":        "channel_events",
 		"something_new":       "channel_messages",
 	}
 	for notifType, want := range cases {

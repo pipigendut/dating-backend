@@ -43,6 +43,7 @@ var defaultRoles = []defaultRole{
 			rbac.ConfigsView,
 			rbac.SubscriptionsView, rbac.SubscriptionsManage,
 			rbac.AdsView, rbac.AdsManage,
+			rbac.EventsView, rbac.EventsManage,
 			rbac.AdminsView, rbac.RolesView,
 			rbac.AuditView,
 		},

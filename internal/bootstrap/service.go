@@ -36,6 +36,7 @@ type Services struct {
 	Config             services.ConfigService
 	Block              *services.BlockService
 	Report             *services.ReportService
+	Event              *services.EventService
 }
 
 // initServices initializes all service layer implementations
@@ -132,6 +133,7 @@ func initServices(infra *Infrastructure, repos *Repositories, asynqClient *asynq
 		Config:             configSvc,
 		Block:              blockSvc,
 		Report:             services.NewReportService(repos.Report, repos.Entity, blockSvc),
+		Event:              services.NewEventService(repos.Event, repos.User, notifySvc),
 	}
 }
 
@@ -145,6 +147,7 @@ func initAdmin(infra *Infrastructure, repos *Repositories, svcs *Services, chatH
 		Auth:          authSvc,
 		Accounts:      adminsvc.NewAccountService(repos.Admin, repos.Role, authSvc, auditor),
 		Users:         usersSvc,
+		Events:        adminsvc.NewEventService(repos.Event, usersSvc, svcs.Media, auditor),
 		Reports:       adminsvc.NewReportService(repos.Report, usersSvc, svcs.Notification, auditor),
 		Verifications: adminsvc.NewVerificationService(svcs.Verify, auditor),
 		Media:         adminsvc.NewMediaService(repos.Backoffice, svcs.Media, auditor),

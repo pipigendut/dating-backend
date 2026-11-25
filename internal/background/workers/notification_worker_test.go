@@ -151,3 +151,24 @@ func TestReportReviewedNotification(t *testing.T) {
 		t.Fatal("an FCM failure was swallowed")
 	}
 }
+
+func TestEventInviteNotification(t *testing.T) {
+	ctx := context.Background()
+	user := uuid.New()
+	devices := fakeDevices{tokens: map[uuid.UUID][]string{user: {"phone"}}}
+	push := &fakePush{}
+	w := NewNotificationWorker(nil, nil, nil, devices, nil, nil, push)
+	p := services.EventInviteNotificationPayload{UserID: user, EventID: uuid.New(), InviteID: uuid.New(), EventTitle: "Jakarta speed dating"}
+	b, _ := json.Marshal(p)
+	if err := w.HandleEventInviteTask(ctx, asynq.NewTask(services.TaskTypeNotificationEventInvite, b)); err != nil {
+		t.Fatal(err)
+	}
+	if len(push.sent) != 1 {
+		t.Fatalf("sent = %+v", push.sent)
+	}
+	got := push.sent[0]
+	if got.data["notification_type"] != "event_invite" || got.data["invite_id"] != p.InviteID.String() ||
+		got.data["event_id"] != p.EventID.String() || !strings.Contains(got.body, "Jakarta speed dating") {
+		t.Fatalf("push = %+v", got)
+	}
+}

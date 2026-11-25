@@ -23,6 +23,7 @@ type Services struct {
 	Users         *adminsvc.UserService
 	Verifications *adminsvc.VerificationService
 	Reports       *adminsvc.ReportService
+	Events        *adminsvc.EventService
 	Media         *adminsvc.MediaService
 	Configs       *adminsvc.ConfigService
 	Catalog       *adminsvc.CatalogService

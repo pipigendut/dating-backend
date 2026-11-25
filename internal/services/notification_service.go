@@ -20,7 +20,10 @@ const (
 	// TaskTypeNotificationReportReviewed tells reporters a moderator reviewed
 	// their report.
 	TaskTypeNotificationReportReviewed = "notification:report_reviewed"
-	NotificationDebounceSec            = 10
+	// TaskTypeNotificationEventInvite tells someone an organizer invited them
+	// to an event.
+	TaskTypeNotificationEventInvite = "notification:event_invite"
+	NotificationDebounceSec         = 10
 )
 
 type NotificationTaskPayload struct {
@@ -54,12 +57,21 @@ type ReportReviewedPayload struct {
 	UserIDs []uuid.UUID `json:"user_ids"`
 }
 
+// EventInviteNotificationPayload is a direct invite to an event.
+type EventInviteNotificationPayload struct {
+	UserID     uuid.UUID `json:"user_id"`
+	EventID    uuid.UUID `json:"event_id"`
+	InviteID   uuid.UUID `json:"invite_id"`
+	EventTitle string    `json:"event_title"`
+}
+
 type NotificationService interface {
 	TriggerChatNotification(ctx context.Context, conversationID, lastMessageID uuid.UUID) error
 	TriggerMatchNotification(ctx context.Context, swiperEntityID, swipedEntityID, matchID uuid.UUID) error
 	TriggerLikeNotification(ctx context.Context, likerEntityID, targetEntityID uuid.UUID, isCrush bool) error
 	TriggerVerificationNotification(ctx context.Context, payload VerificationNotificationPayload) error
 	TriggerReportReviewedNotification(ctx context.Context, userIDs []uuid.UUID) error
+	TriggerEventInviteNotification(ctx context.Context, p EventInviteNotificationPayload) error
 }
 
 type notificationService struct {
@@ -147,6 +159,13 @@ func (s *notificationService) TriggerReportReviewedNotification(ctx context.Cont
 	}
 	payload, _ := json.Marshal(ReportReviewedPayload{UserIDs: userIDs})
 	task := asynq.NewTask(TaskTypeNotificationReportReviewed, payload, asynq.MaxRetry(5))
+	_, err := s.asynqClient.EnqueueContext(ctx, task)
+	return err
+}
+
+func (s *notificationService) TriggerEventInviteNotification(ctx context.Context, p EventInviteNotificationPayload) error {
+	payload, _ := json.Marshal(p)
+	task := asynq.NewTask(TaskTypeNotificationEventInvite, payload, asynq.MaxRetry(5))
 	_, err := s.asynqClient.EnqueueContext(ctx, task)
 	return err
 }

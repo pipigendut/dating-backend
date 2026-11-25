@@ -22,5 +22,6 @@ func initHandlersV1(infra *Infrastructure, repos *Repositories, svcs *Services) 
 		Notification: handlerv1.NewNotificationHandler(svcs.NotificationConfig),
 		Block:        handlerv1.NewBlockHandler(svcs.Block, svcs.Media),
 		Report:       handlerv1.NewReportHandler(svcs.Report, svcs.Media),
+		Event:        handlerv1.NewEventHandler(svcs.Event, svcs.Media),
 	}
 }

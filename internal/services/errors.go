@@ -40,6 +40,20 @@ var (
 	// not existing, or (in a chat) the conversation is locked.
 	ErrBlocked = errors.New("this conversation is no longer available")
 
+	// Events
+	ErrEventNotFound       = errors.New("event not found")
+	ErrNotEventOrganizer   = errors.New("only the event's organizers can do this")
+	ErrEventNotJoinable    = errors.New("this event does not take new participants")
+	ErrEventFull           = errors.New("the event is full")
+	ErrInviteUnusable      = errors.New("this invitation is no longer valid")
+	ErrAlreadyParticipant  = errors.New("already taking part in this event")
+	ErrAlreadyInvited      = errors.New("this person already has a pending invitation")
+	ErrOrganizerNotInvited = errors.New("organizers run the event; they cannot be invited to it")
+	ErrInviteeNotFound     = errors.New("no account with that email")
+	ErrEventStatus         = errors.New("the event cannot do this in its current status")
+	ErrInvalidQuota        = errors.New("the quota must be between the number of participants and the event's maximum")
+	ErrParticipantNotFound = errors.New("not a participant of this event")
+
 	// Reporting
 	ErrCannotReportSelf = errors.New("you cannot report yourself or your own group")
 	ErrInvalidReport    = errors.New("invalid report")

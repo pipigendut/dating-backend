@@ -217,6 +217,174 @@ definitions:
       user:
         $ref: '#/definitions/dtov1.UserResponse'
     type: object
+  dtov1.EventInvitationDTO:
+    properties:
+      event:
+        $ref: '#/definitions/dtov1.EventSummary'
+      expires_at:
+        type: string
+      invite_id:
+        type: string
+    type: object
+  dtov1.EventInviteLinkResponse:
+    properties:
+      expires_at:
+        type: string
+      invite_id:
+        type: string
+      token:
+        type: string
+      url:
+        type: string
+    type: object
+  dtov1.EventInvitePage:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/dtov1.EventInviteResponse'
+        type: array
+      page:
+        type: integer
+      page_size:
+        type: integer
+      total:
+        type: integer
+    type: object
+  dtov1.EventInviteResponse:
+    properties:
+      created_at:
+        type: string
+      expired:
+        type: boolean
+      expires_at:
+        type: string
+      id:
+        type: string
+      invitee:
+        $ref: '#/definitions/dtov1.EventPersonDTO'
+      kind:
+        description: direct or link
+        type: string
+      status:
+        description: pending, accepted, declined or revoked
+        type: string
+      used_by:
+        $ref: '#/definitions/dtov1.EventPersonDTO'
+    type: object
+  dtov1.EventJoinedResponse:
+    properties:
+      event_id:
+        type: string
+    type: object
+  dtov1.EventLinkPreviewResponse:
+    properties:
+      event:
+        $ref: '#/definitions/dtov1.EventSummary'
+      usable:
+        type: boolean
+    type: object
+  dtov1.EventParticipantPage:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/dtov1.EventParticipantResponse'
+        type: array
+      page:
+        type: integer
+      page_size:
+        type: integer
+      total:
+        type: integer
+    type: object
+  dtov1.EventParticipantResponse:
+    properties:
+      age:
+        type: integer
+      entity_id:
+        type: string
+      is_verified:
+        type: boolean
+      joined_at:
+        type: string
+      name:
+        type: string
+      photo_url:
+        type: string
+      type:
+        description: user (groups later)
+        type: string
+      user_id:
+        type: string
+    type: object
+  dtov1.EventPersonDTO:
+    properties:
+      name:
+        type: string
+      user_id:
+        type: string
+    type: object
+  dtov1.EventResponse:
+    properties:
+      cover_url:
+        type: string
+      description:
+        type: string
+      ends_at:
+        type: string
+      id:
+        type: string
+      invite_id:
+        description: InviteID is the pending invite to accept or decline, when invited.
+        type: string
+      location:
+        type: string
+      max_quota:
+        type: integer
+      my_role:
+        description: MyRole is organizer, participant or invited.
+        type: string
+      organizers:
+        items:
+          $ref: '#/definitions/dtov1.EventPersonDTO'
+        type: array
+      participant_count:
+        type: integer
+      primary_color:
+        type: string
+      quota:
+        type: integer
+      secondary_color:
+        type: string
+      starts_at:
+        type: string
+      status:
+        description: published, ongoing, ended or cancelled
+        type: string
+      title:
+        type: string
+    type: object
+  dtov1.EventSummary:
+    properties:
+      cover_url:
+        type: string
+      ends_at:
+        type: string
+      id:
+        type: string
+      location:
+        type: string
+      primary_color:
+        type: string
+      secondary_color:
+        type: string
+      starts_at:
+        type: string
+      status:
+        description: published, ongoing, ended or cancelled
+        type: string
+      title:
+        type: string
+    type: object
   dtov1.GoogleLoginRequest:
     properties:
       bio:
@@ -302,6 +470,13 @@ definitions:
         type: string
       target_entity_id:
         type: string
+    type: object
+  dtov1.InviteByEmailRequest:
+    properties:
+      email:
+        type: string
+    required:
+    - email
     type: object
   dtov1.InviteToGroupRequest:
     properties:
@@ -416,6 +591,21 @@ definitions:
         type: string
       type:
         $ref: '#/definitions/entities.MessageType'
+    type: object
+  dtov1.MyEventsResponse:
+    properties:
+      invitations:
+        items:
+          $ref: '#/definitions/dtov1.EventInvitationDTO'
+        type: array
+      organizing:
+        items:
+          $ref: '#/definitions/dtov1.EventSummary'
+        type: array
+      participating:
+        items:
+          $ref: '#/definitions/dtov1.EventSummary'
+        type: array
     type: object
   dtov1.NotificationSettingRequest:
     properties:
@@ -572,6 +762,14 @@ definitions:
         type: boolean
       swiper_entity_id:
         type: string
+    type: object
+  dtov1.SetQuotaRequest:
+    properties:
+      quota:
+        minimum: 1
+        type: integer
+    required:
+    - quota
     type: object
   dtov1.SubmitVerificationRequest:
     properties:
@@ -1304,6 +1502,364 @@ paths:
       summary: Get entity details
       tags:
       - entities
+  /event-invites/{invite_id}/accept:
+    post:
+      parameters:
+      - description: Invite ID
+        in: path
+        name: invite_id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dtov1.EventJoinedResponse'
+              type: object
+        "409":
+          description: No longer valid, full, or already taking part
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - BearerAuth: []
+      summary: Accept a direct invite to an event
+      tags:
+      - events
+  /event-invites/{invite_id}/decline:
+    post:
+      parameters:
+      - description: Invite ID
+        in: path
+        name: invite_id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - BearerAuth: []
+      summary: Decline a direct invite to an event
+      tags:
+      - events
+  /event-invites/links/{token}:
+    get:
+      parameters:
+      - description: Link token
+        in: path
+        name: token
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dtov1.EventLinkPreviewResponse'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: The event an invite link leads to, without using the link
+      tags:
+      - events
+  /event-invites/links/{token}/accept:
+    post:
+      parameters:
+      - description: Link token
+        in: path
+        name: token
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dtov1.EventJoinedResponse'
+              type: object
+        "409":
+          description: Already used, expired, revoked, or the event is full
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - BearerAuth: []
+      summary: Join an event with an invite link (single use)
+      tags:
+      - events
+  /events:
+    get:
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dtov1.MyEventsResponse'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: 'Your events: invitations, events you take part in, events you organize'
+      tags:
+      - events
+  /events/{id}:
+    get:
+      parameters:
+      - description: Event ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dtov1.EventResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - BearerAuth: []
+      summary: One event, for its organizers, participants and invitees
+      tags:
+      - events
+  /events/{id}/end:
+    post:
+      parameters:
+      - description: Event ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - BearerAuth: []
+      summary: End a running event (organizers); it becomes read-only
+      tags:
+      - events
+  /events/{id}/invite-links:
+    post:
+      parameters:
+      - description: Event ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dtov1.EventInviteLinkResponse'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Make a single-use invite link (organizers); the URL is shown once
+      tags:
+      - events
+  /events/{id}/invites:
+    get:
+      parameters:
+      - description: Event ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dtov1.EventInvitePage'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: The event's invites and links (organizers)
+      tags:
+      - events
+    post:
+      parameters:
+      - description: Event ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Email
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dtov1.InviteByEmailRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dtov1.EventInviteResponse'
+              type: object
+        "404":
+          description: No account with that email
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+        "409":
+          description: Full, already invited or taking part
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - BearerAuth: []
+      summary: Invite a registered account by its email (organizers)
+      tags:
+      - events
+  /events/{id}/invites/{invite_id}:
+    delete:
+      parameters:
+      - description: Event ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Invite ID
+        in: path
+        name: invite_id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - BearerAuth: []
+      summary: Withdraw a pending invite or link (organizers)
+      tags:
+      - events
+  /events/{id}/participants:
+    get:
+      parameters:
+      - description: Event ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Page
+        in: query
+        name: page
+        type: integer
+      - description: Page size
+        in: query
+        name: page_size
+        type: integer
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dtov1.EventParticipantPage'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Who takes part (organizers are not listed)
+      tags:
+      - events
+  /events/{id}/participants/{entity_id}:
+    delete:
+      parameters:
+      - description: Event ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Participant's entity ID
+        in: path
+        name: entity_id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - BearerAuth: []
+      summary: Take a participant out of the event (organizers)
+      tags:
+      - events
+  /events/{id}/quota:
+    patch:
+      parameters:
+      - description: Event ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Quota
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dtov1.SetQuotaRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - BearerAuth: []
+      summary: Change the quota, up to the maximum the admin set (organizers)
+      tags:
+      - events
+  /events/{id}/start:
+    post:
+      parameters:
+      - description: Event ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - BearerAuth: []
+      summary: Start a published event (organizers)
+      tags:
+      - events
   /group-invites/accept:
     post:
       consumes:

@@ -27,6 +27,7 @@ const (
 	MediaPurposeChatAttachment     MediaPurpose = "chat_attachment"
 	MediaPurposeVerificationSelfie MediaPurpose = "verification_selfie"
 	MediaPurposeAdvertisement      MediaPurpose = "advertisement"
+	MediaPurposeEventCover         MediaPurpose = "event_cover"
 )
 
 type MediaVisibility string

@@ -169,6 +169,114 @@ definitions:
         maxLength: 1000
         type: string
     type: object
+  admindto.EventInviteResponse:
+    properties:
+      created_at:
+        type: string
+      expired:
+        type: boolean
+      expires_at:
+        type: string
+      id:
+        type: string
+      invitee:
+        $ref: '#/definitions/admindto.EventPerson'
+      kind:
+        type: string
+      status:
+        type: string
+      used_by:
+        $ref: '#/definitions/admindto.EventPerson'
+    type: object
+  admindto.EventOrganizerRequest:
+    properties:
+      user_id:
+        type: string
+    required:
+    - user_id
+    type: object
+  admindto.EventOrganizerResponse:
+    properties:
+      added_at:
+        type: string
+      email:
+        type: string
+      name:
+        type: string
+      user_id:
+        type: string
+    type: object
+  admindto.EventParticipantResponse:
+    properties:
+      age:
+        type: integer
+      entity_id:
+        type: string
+      is_verified:
+        type: boolean
+      joined_at:
+        type: string
+      name:
+        type: string
+      photo_url:
+        type: string
+      type:
+        type: string
+      user_id:
+        type: string
+    type: object
+  admindto.EventPerson:
+    properties:
+      name:
+        type: string
+      user_id:
+        type: string
+    type: object
+  admindto.EventResponse:
+    properties:
+      cancelled_at:
+        type: string
+      cover:
+        $ref: '#/definitions/admindto.MediaResponse'
+      created_at:
+        type: string
+      description:
+        type: string
+      ended_at:
+        type: string
+      ends_at:
+        type: string
+      id:
+        type: string
+      location:
+        type: string
+      max_quota:
+        type: integer
+      organizers:
+        items:
+          $ref: '#/definitions/admindto.EventOrganizerResponse'
+        type: array
+      participant_count:
+        type: integer
+      participant_kind:
+        type: string
+      primary_color:
+        type: string
+      published_at:
+        type: string
+      quota:
+        type: integer
+      secondary_color:
+        type: string
+      started_at:
+        type: string
+      starts_at:
+        type: string
+      status:
+        type: string
+      title:
+        type: string
+    type: object
   admindto.FeatureRequest:
     properties:
       amount:
@@ -353,6 +461,45 @@ definitions:
       items:
         items:
           $ref: '#/definitions/admindto.AuditLogResponse'
+        type: array
+      page:
+        type: integer
+      page_size:
+        type: integer
+      total:
+        type: integer
+    type: object
+  admindto.Paginated-admindto_EventInviteResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/admindto.EventInviteResponse'
+        type: array
+      page:
+        type: integer
+      page_size:
+        type: integer
+      total:
+        type: integer
+    type: object
+  admindto.Paginated-admindto_EventParticipantResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/admindto.EventParticipantResponse'
+        type: array
+      page:
+        type: integer
+      page_size:
+        type: integer
+      total:
+        type: integer
+    type: object
+  admindto.Paginated-admindto_EventResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/admindto.EventResponse'
         type: array
       page:
         type: integer
@@ -667,6 +814,37 @@ definitions:
     required:
     - placement
     - source
+    type: object
+  admindto.SaveEventRequest:
+    properties:
+      cover_media_id:
+        type: string
+      description:
+        type: string
+      ends_at:
+        type: string
+      location:
+        type: string
+      max_quota:
+        type: integer
+      primary_color:
+        type: string
+      quota:
+        type: integer
+      secondary_color:
+        type: string
+      starts_at:
+        type: string
+      title:
+        type: string
+    required:
+    - ends_at
+    - max_quota
+    - primary_color
+    - quota
+    - secondary_color
+    - starts_at
+    - title
     type: object
   admindto.SavePackageRequest:
     properties:
@@ -1901,6 +2079,324 @@ paths:
       summary: Restore every app config to its default
       tags:
       - admin-configs
+  /events:
+    get:
+      parameters:
+      - description: draft, published, ongoing, ended or cancelled
+        in: query
+        name: status
+        type: string
+      - description: Title contains
+        in: query
+        name: search
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.Paginated-admindto_EventResponse'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Events, newest start first
+      tags:
+      - admin-events
+    post:
+      parameters:
+      - description: Event
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/admindto.SaveEventRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.EventResponse'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Create a draft event
+      tags:
+      - admin-events
+  /events/{id}:
+    get:
+      parameters:
+      - description: Event ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.EventResponse'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: One event with its organizers and participant count
+      tags:
+      - admin-events
+    put:
+      parameters:
+      - description: Event ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Event
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/admindto.SaveEventRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.EventResponse'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Edit an event
+      tags:
+      - admin-events
+  /events/{id}/cancel:
+    post:
+      parameters:
+      - description: Event ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.EventResponse'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Cancel an event that has not ended
+      tags:
+      - admin-events
+  /events/{id}/end:
+    post:
+      parameters:
+      - description: Event ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.EventResponse'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: End a running event (normally done by its organizers)
+      tags:
+      - admin-events
+  /events/{id}/invites:
+    get:
+      parameters:
+      - description: Event ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.Paginated-admindto_EventInviteResponse'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: The event's invites and links
+      tags:
+      - admin-events
+  /events/{id}/organizers:
+    post:
+      parameters:
+      - description: Event ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: User
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/admindto.EventOrganizerRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.EventResponse'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Make a user an organizer of the event
+      tags:
+      - admin-events
+  /events/{id}/organizers/{user_id}:
+    delete:
+      parameters:
+      - description: Event ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: User ID
+        in: path
+        name: user_id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.EventResponse'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Remove an organizer from the event
+      tags:
+      - admin-events
+  /events/{id}/participants:
+    get:
+      parameters:
+      - description: Event ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.Paginated-admindto_EventParticipantResponse'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: The event's participants
+      tags:
+      - admin-events
+  /events/{id}/participants/{entity_id}:
+    delete:
+      parameters:
+      - description: Event ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Participant's entity ID
+        in: path
+        name: entity_id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - AdminBearer: []
+      summary: Take a participant out of the event
+      tags:
+      - admin-events
+  /events/{id}/publish:
+    post:
+      parameters:
+      - description: Event ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.EventResponse'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Publish a draft (needs an organizer); organizers can then invite
+      tags:
+      - admin-events
+  /events/{id}/start:
+    post:
+      parameters:
+      - description: Event ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.EventResponse'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Start a published event (normally done by its organizers)
+      tags:
+      - admin-events
   /media:
     get:
       parameters:
