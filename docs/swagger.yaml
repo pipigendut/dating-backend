@@ -186,6 +186,26 @@ definitions:
     required:
     - device_id
     type: object
+  dtov1.EndedChatResponse:
+    properties:
+      account_deleted:
+        description: 'AccountDeleted: they deleted their account.'
+        type: boolean
+      ended_at:
+        type: string
+      entity_id:
+        type: string
+      name:
+        type: string
+      photo_url:
+        type: string
+      reported:
+        description: 'Reported: you already reported them since the chat ended.'
+        type: boolean
+      type:
+        description: user or group
+        type: string
+    type: object
   dtov1.EntityResponse:
     properties:
       group:
@@ -1876,6 +1896,30 @@ paths:
       security:
       - BearerAuth: []
       summary: Report a user or a group to the moderators
+      tags:
+      - reports
+  /reports/recent-chats:
+    get:
+      description: After an unmatch, or when the other person deleted their account,
+        the chat disappears from the app. Its messages are kept for 30 days, and these
+        people can still be reported from here (the report carries the chat).
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/dtov1.EndedChatResponse'
+                  type: array
+              type: object
+      security:
+      - BearerAuth: []
+      summary: People you chatted with in chats that ended in the last 30 days
       tags:
       - reports
   /swipe:

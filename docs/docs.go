@@ -1850,6 +1850,46 @@ const docTemplate = `{
                 }
             }
         },
+        "/reports/recent-chats": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "After an unmatch, or when the other person deleted their account, the chat disappears from the app. Its messages are kept for 30 days, and these people can still be reported from here (the report carries the chat).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "reports"
+                ],
+                "summary": "People you chatted with in chats that ended in the last 30 days",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/dtov1.EndedChatResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
         "/swipe": {
             "post": {
                 "security": [
@@ -2851,6 +2891,35 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "os_version": {
+                    "type": "string"
+                }
+            }
+        },
+        "dtov1.EndedChatResponse": {
+            "type": "object",
+            "properties": {
+                "account_deleted": {
+                    "description": "AccountDeleted: they deleted their account.",
+                    "type": "boolean"
+                },
+                "ended_at": {
+                    "type": "string"
+                },
+                "entity_id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "photo_url": {
+                    "type": "string"
+                },
+                "reported": {
+                    "description": "Reported: you already reported them since the chat ended.",
+                    "type": "boolean"
+                },
+                "type": {
+                    "description": "user or group",
                     "type": "string"
                 }
             }

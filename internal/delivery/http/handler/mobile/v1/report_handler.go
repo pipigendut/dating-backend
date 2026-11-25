@@ -14,10 +14,41 @@ import (
 
 type ReportHandler struct {
 	reports *services.ReportService
+	storage storageUsecase
 }
 
-func NewReportHandler(reports *services.ReportService) *ReportHandler {
-	return &ReportHandler{reports: reports}
+func NewReportHandler(reports *services.ReportService, storage storageUsecase) *ReportHandler {
+	return &ReportHandler{reports: reports, storage: storage}
+}
+
+// RecentEndedChats godoc
+// @Summary      People you chatted with in chats that ended in the last 30 days
+// @Description  After an unmatch, or when the other person deleted their account, the chat disappears from the app. Its messages are kept for 30 days, and these people can still be reported from here (the report carries the chat).
+// @Tags         reports
+// @Produce      json
+// @Security     BearerAuth
+// @Success      200  {object}  base.BaseResponse{data=[]dtov1.EndedChatResponse}
+// @Router       /reports/recent-chats [get]
+func (h *ReportHandler) RecentEndedChats(c *gin.Context) {
+	userID := c.MustGet("userID").(uuid.UUID)
+	partners, err := h.reports.RecentEndedChats(c.Request.Context(), userID)
+	if err != nil {
+		_ = c.Error(err)
+		base.Error(c, http.StatusInternalServerError, "Internal server error", nil)
+		return
+	}
+	out := make([]dtov1.EndedChatResponse, 0, len(partners))
+	for _, p := range partners {
+		item := dtov1.EndedChatResponse{
+			EntityID: p.EntityID, Type: p.EntityType, Name: p.Name,
+			AccountDeleted: p.AccountDeleted, EndedAt: p.EndedAt, Reported: p.Reported,
+		}
+		if p.Photo != nil {
+			item.PhotoURL = h.storage.MediaURL(p.Photo)
+		}
+		out = append(out, item)
+	}
+	base.OK(c, out)
 }
 
 // Report godoc

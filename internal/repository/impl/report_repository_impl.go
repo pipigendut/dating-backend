@@ -213,3 +213,64 @@ func (r *reportRepository) ResolveOpenOnEntity(ctx context.Context, entityID uui
 		Updates(resolutionUpdates(res))
 	return tx.RowsAffected, tx.Error
 }
+
+func (r *reportRepository) RecentEndedChats(ctx context.Context, userID uuid.UUID, since time.Time) ([]repository.EndedChatPartner, error) {
+	db := r.db.WithContext(ctx)
+	var out []repository.EndedChatPartner
+	err := db.Raw(`
+		WITH mine AS (
+			SELECT u.entity_id AS id FROM users u WHERE u.id = @user
+			UNION
+			SELECT g.entity_id FROM groups g JOIN group_members gm ON gm.group_id = g.id WHERE gm.user_id = @user
+		), ended AS (
+			SELECT DISTINCT ON (other) other, ended_at FROM (
+				SELECT CASE WHEN c.ended_entity1_id IN (SELECT id FROM mine) THEN c.ended_entity2_id ELSE c.ended_entity1_id END AS other,
+				       c.deleted_at AS ended_at
+				FROM conversations c
+				WHERE c.deleted_at >= @since
+				  AND (c.ended_entity1_id IN (SELECT id FROM mine) OR c.ended_entity2_id IN (SELECT id FROM mine))
+			) sides
+			WHERE other NOT IN (SELECT id FROM mine)
+			ORDER BY other, ended_at DESC
+		)
+		SELECT e.id AS entity_id, e.type AS entity_type,
+		       COALESCE(u.full_name, g.name, '') AS name,
+		       (u.deleted_at IS NOT NULL) AS account_deleted,
+		       ended.ended_at,
+		       EXISTS (SELECT 1 FROM user_reports rp
+		               WHERE rp.reporter_user_id = @user AND rp.reported_entity_id = e.id AND rp.created_at >= ended.ended_at) AS reported,
+		       u.id AS user_id
+		FROM ended
+		JOIN entities e ON e.id = ended.other
+		LEFT JOIN users u ON u.entity_id = e.id
+		LEFT JOIN groups g ON g.entity_id = e.id
+		ORDER BY ended.ended_at DESC`,
+		sql.Named("user", userID), sql.Named("since", since)).Scan(&out).Error
+	if err != nil || len(out) == 0 {
+		return out, err
+	}
+
+	var userIDs []uuid.UUID
+	for _, p := range out {
+		if p.UserID != nil {
+			userIDs = append(userIDs, *p.UserID)
+		}
+	}
+	if len(userIDs) == 0 {
+		return out, nil
+	}
+	var photos []entities.Photo
+	if err := db.Preload("Media").Where("user_id IN ? AND is_main", userIDs).Find(&photos).Error; err != nil {
+		return nil, err
+	}
+	byUser := map[uuid.UUID]*entities.Media{}
+	for i := range photos {
+		byUser[photos[i].UserID] = photos[i].Media
+	}
+	for i := range out {
+		if out[i].UserID != nil {
+			out[i].Photo = byUser[*out[i].UserID]
+		}
+	}
+	return out, nil
+}

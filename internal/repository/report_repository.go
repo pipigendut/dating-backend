@@ -24,6 +24,11 @@ type ReportRepository interface {
 	// is none.
 	LatestChatEvidence(ctx context.Context, reporterUserID, reportedEntityID uuid.UUID, endedSince time.Time, limit int) (uuid.UUID, []entities.ReportMessage, bool, error)
 
+	// RecentEndedChats returns who the user chatted with in chats that ended
+	// (an unmatch or a deleted account) since the given time, one entry per
+	// person or group, most recent first, so they can still be reported.
+	RecentEndedChats(ctx context.Context, userID uuid.UUID, since time.Time) ([]EndedChatPartner, error)
+
 	// List returns reports for the dashboard, newest first.
 	List(ctx context.Context, filter ReportFilter) ([]ReportItem, int64, error)
 	// Get returns one report, or gorm.ErrRecordNotFound.
@@ -37,6 +42,22 @@ type ReportRepository interface {
 	// ResolveOpenOnEntity closes every open report on an entity and returns
 	// how many it closed.
 	ResolveOpenOnEntity(ctx context.Context, entityID uuid.UUID, res ReportResolution) (int64, error)
+}
+
+// EndedChatPartner is the other side of a chat that ended.
+type EndedChatPartner struct {
+	EntityID   uuid.UUID
+	EntityType string // user or group
+	Name       string
+	// AccountDeleted: the other side is a user who deleted their account.
+	AccountDeleted bool
+	EndedAt        time.Time
+	// Reported: the user already reported them since the chat ended.
+	Reported bool
+	// Photo is the user's main photo, when there still is one.
+	Photo *entities.Media `gorm:"-"`
+	// UserID is set for a user, to find the photo.
+	UserID *uuid.UUID
 }
 
 // ReportFilter narrows the report list. Zero values mean no filter.

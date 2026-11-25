@@ -34,6 +34,14 @@ func NewReportService(reports repository.ReportRepository, entityRepo repository
 	return &ReportService{reports: reports, entities: entityRepo, blocks: blocks, now: time.Now}
 }
 
+// RecentEndedChats lists who the user chatted with in chats that ended
+// within EndedChatRetention (an unmatch, or their account was deleted). Those
+// chats are gone from the app, so this is where they can still be reported;
+// a report on one of them carries the ended chat as evidence.
+func (s *ReportService) RecentEndedChats(ctx context.Context, userID uuid.UUID) ([]repository.EndedChatPartner, error) {
+	return s.reports.RecentEndedChats(ctx, userID, s.now().Add(-entities.EndedChatRetention))
+}
+
 // ReportInput is what a user fills in to report someone.
 type ReportInput struct {
 	EntityID uuid.UUID

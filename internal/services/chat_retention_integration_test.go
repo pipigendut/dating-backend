@@ -325,3 +325,71 @@ func TestDeletedAccountChatsAreKeptForReports(t *testing.T) {
 		t.Fatalf("dave's reply after the purge: %+v, %v", kept.ReplyToID, err)
 	}
 }
+
+func TestRecentEndedChatsListsWhoCanStillBeReported(t *testing.T) {
+	ctx := context.Background()
+	f := newSwipeFixture(t, 100)
+	alice, bob, carol, dave, erin, zoe, old := f.user("alice"), f.user("bob"), f.user("carol"), f.user("dave"), f.user("erin"), f.user("zoe"), f.user("old")
+	r := f.reports()
+
+	f.chatWith(bob, alice, bob.EntityID, alice.EntityID, "hi")
+	f.unmatch(bob, bob.EntityID, alice.EntityID) // bob unmatched alice
+	f.chatWith(carol, alice, carol.EntityID, alice.EntityID, "hey")
+	f.deleteAccount(carol)                                                   // carol deleted her account
+	f.chatWith(dave, alice, dave.EntityID, alice.EntityID, "still chatting") // still open
+	group := f.group("erin & zoe", erin, zoe)
+	f.chatWith(erin, alice, group.EntityID, alice.EntityID, "hello from both")
+	f.unmatch(alice, alice.EntityID, group.EntityID) // alice unmatched a group
+	gone := f.chatWith(old, alice, old.EntityID, alice.EntityID, "long ago")
+	f.unmatch(old, old.EntityID, alice.EntityID)
+	f.db.Exec("UPDATE conversations SET deleted_at = now() - interval '31 days' WHERE id = ?", gone.ID)
+
+	list, err := r.RecentEndedChats(ctx, alice.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byName := map[string]bool{}
+	for _, p := range list {
+		byName[p.Name] = true
+		switch p.Name {
+		case "bob":
+			if p.EntityID != bob.EntityID || p.EntityType != "user" || p.AccountDeleted || p.Reported {
+				t.Errorf("bob = %+v", p)
+			}
+		case "carol":
+			if !p.AccountDeleted {
+				t.Errorf("carol should show as a deleted account: %+v", p)
+			}
+		case "erin & zoe":
+			if p.EntityType != "group" || p.EntityID != group.EntityID {
+				t.Errorf("group = %+v", p)
+			}
+		}
+	}
+	if len(list) != 3 || !byName["bob"] || !byName["carol"] || !byName["erin & zoe"] {
+		t.Fatalf("alice's ended chats = %+v; want bob, carol and the group (not dave: still open; not old: past 30 days)", list)
+	}
+
+	// Each can be reported, with the ended chat attached; then shows as reported.
+	if err := r.Report(ctx, alice.ID, ReportInput{EntityID: carol.EntityID, Reason: entities.ReportReasonHarassment}); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.reportsOn(carol.EntityID); len(got) != 1 || len(got[0].Evidence) != 1 {
+		t.Fatalf("report on carol = %+v", got)
+	}
+	list, _ = r.RecentEndedChats(ctx, alice.ID)
+	for _, p := range list {
+		if p.Name == "carol" && !p.Reported {
+			t.Fatal("carol is not marked as reported")
+		}
+	}
+
+	// It works from both sides: bob sees alice.
+	if list, _ := r.RecentEndedChats(ctx, bob.ID); len(list) != 1 || list[0].EntityID != alice.EntityID {
+		t.Fatalf("bob's ended chats = %+v", list)
+	}
+	// A member of the group sees alice too.
+	if list, _ := r.RecentEndedChats(ctx, zoe.ID); len(list) != 1 || list[0].EntityID != alice.EntityID {
+		t.Fatalf("zoe's ended chats = %+v", list)
+	}
+}
