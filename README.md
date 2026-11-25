@@ -103,10 +103,7 @@ internal/
    # Run all pending migrations
    go run cmd/migrate/main.go up
 
-   # Rollback one step (Undo the last migration)
-   go run cmd/migrate/main.go step -1
-
-   # Full Rollback (CAUTION: Removes all tables!)
+   # Undo the last migration (one step only)
    go run cmd/migrate/main.go down
 
    # Seed master data
@@ -233,8 +230,8 @@ For more granular control over database migrations:
 # Check current migration version
 go run cmd/migrate/main.go version
 
-# Rollback exactly 1 migration step
-go run cmd/migrate/main.go step -1
+# Roll back N migrations (e.g. -2 undoes the last two)
+go run cmd/migrate/main.go step -2
 
 # Run exactly 1 next migration step
 go run cmd/migrate/main.go step 1

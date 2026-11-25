@@ -36,7 +36,7 @@ func main() {
 	flag.Parse()
 	args := flag.Args()
 	if len(args) == 0 {
-		log.Fatal("Please specify a command: up, down, or force <version>")
+		log.Fatal("Please specify a command: up, down (undo the last migration), step <n>, version, or force <version>")
 	}
 
 	command := args[0]
@@ -58,10 +58,17 @@ func main() {
 		}
 		log.Println("Migrate up successful.")
 	case "down":
-		if err := m.Down(); err != nil && err != migrate.ErrNoChange {
+		// One step only: undo the last migration. Rolling back everything
+		// drops every table, so there is no command for it; use "step -N"
+		// to go back several versions deliberately.
+		if err := m.Steps(-1); err != nil && err != migrate.ErrNoChange {
 			log.Fatalf("Migrate down failed: %v", err)
 		}
-		log.Println("Migrate down successful.")
+		if version, dirty, err := m.Version(); err == nil {
+			log.Printf("Migrate down successful: now at version %d (dirty: %v).", version, dirty)
+		} else {
+			log.Println("Migrate down successful: no migrations applied.")
+		}
 	case "force":
 		if len(args) < 2 {
 			log.Fatal("Force command requires a version number")
