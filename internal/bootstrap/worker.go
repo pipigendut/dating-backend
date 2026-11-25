@@ -46,6 +46,7 @@ func initWorkers(infra *Infrastructure, repos *Repositories, mediaSvc *services.
 	jobRouter.RegisterHandler(services.TaskTypeNotificationVerification, notifyWorker.HandleVerificationNotificationTask)
 	jobRouter.RegisterHandler(services.TaskTypeNotificationReportReviewed, notifyWorker.HandleReportReviewedTask)
 	jobRouter.RegisterHandler(services.TaskTypeNotificationEventInvite, notifyWorker.HandleEventInviteTask)
+	jobRouter.RegisterHandler(services.TaskTypeNotificationEvent, notifyWorker.HandleEventNoticeTask)
 	jobRouter.Mux().Handle(jobs.TaskUserCleanup, cleanupHandler)
 
 	// Start Asynq Server in background

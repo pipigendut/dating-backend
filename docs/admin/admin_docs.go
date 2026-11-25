@@ -1528,6 +1528,85 @@ const docTemplateadmin = `{
                 }
             }
         },
+        "/events/{id}/comments": {
+            "get": {
+                "security": [
+                    {
+                        "AdminBearer": []
+                    }
+                ],
+                "tags": [
+                    "admin-events"
+                ],
+                "summary": "Every comment of the event, newest first (deleted ones included)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Event ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/admindto.Paginated-admindto_EventCommentResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/events/{id}/comments/{comment_id}": {
+            "delete": {
+                "security": [
+                    {
+                        "AdminBearer": []
+                    }
+                ],
+                "tags": [
+                    "admin-events"
+                ],
+                "summary": "Delete a comment of the event",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Event ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Comment ID",
+                        "name": "comment_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/events/{id}/end": {
             "post": {
                 "security": [
@@ -1824,6 +1903,48 @@ const docTemplateadmin = `{
                                     "properties": {
                                         "data": {
                                             "$ref": "#/definitions/admindto.EventResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/events/{id}/results": {
+            "get": {
+                "security": [
+                    {
+                        "AdminBearer": []
+                    }
+                ],
+                "tags": [
+                    "admin-events"
+                ],
+                "summary": "The frozen ranking of an ended event",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Event ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/admindto.Paginated-admindto_EventResultResponse"
                                         }
                                     }
                                 }
@@ -3703,6 +3824,40 @@ const docTemplateadmin = `{
                 }
             }
         },
+        "admindto.EventCommentResponse": {
+            "type": "object",
+            "properties": {
+                "author": {
+                    "$ref": "#/definitions/admindto.EventPerson"
+                },
+                "body": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "deleted_at": {
+                    "type": "string"
+                },
+                "deleted_by": {
+                    "description": "admin, organizer or participant",
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "parent_id": {
+                    "type": "string"
+                },
+                "target_entity_id": {
+                    "description": "Target is the participant whose profile it is on.",
+                    "type": "string"
+                },
+                "target_name": {
+                    "type": "string"
+                }
+            }
+        },
         "admindto.EventInviteResponse": {
             "type": "object",
             "properties": {
@@ -3864,6 +4019,32 @@ const docTemplateadmin = `{
                     "type": "string"
                 },
                 "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "admindto.EventResultResponse": {
+            "type": "object",
+            "properties": {
+                "entity_id": {
+                    "type": "string"
+                },
+                "likes": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "photo_url": {
+                    "type": "string"
+                },
+                "rank": {
+                    "type": "integer"
+                },
+                "reached_at": {
+                    "type": "string"
+                },
+                "user_id": {
                     "type": "string"
                 }
             }
@@ -4155,6 +4336,26 @@ const docTemplateadmin = `{
                 }
             }
         },
+        "admindto.Paginated-admindto_EventCommentResponse": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/admindto.EventCommentResponse"
+                    }
+                },
+                "page": {
+                    "type": "integer"
+                },
+                "page_size": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
         "admindto.Paginated-admindto_EventInviteResponse": {
             "type": "object",
             "properties": {
@@ -4202,6 +4403,26 @@ const docTemplateadmin = `{
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/admindto.EventResponse"
+                    }
+                },
+                "page": {
+                    "type": "integer"
+                },
+                "page_size": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "admindto.Paginated-admindto_EventResultResponse": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/admindto.EventResultResponse"
                     }
                 },
                 "page": {
@@ -4417,6 +4638,14 @@ const docTemplateadmin = `{
                 "details": {
                     "type": "string"
                 },
+                "event": {
+                    "description": "Event is set when the report came from inside an event; FromComment\nwhen it reports a comment there (the comment is the evidence).",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/admindto.ReportEvent"
+                        }
+                    ]
+                },
                 "evidence": {
                     "type": "array",
                     "items": {
@@ -4424,6 +4653,9 @@ const docTemplateadmin = `{
                     }
                 },
                 "from_chat": {
+                    "type": "boolean"
+                },
+                "from_comment": {
                     "type": "boolean"
                 },
                 "id": {
@@ -4465,6 +4697,17 @@ const docTemplateadmin = `{
                 },
                 "target": {
                     "$ref": "#/definitions/admindto.ReportTarget"
+                }
+            }
+        },
+        "admindto.ReportEvent": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
                 }
             }
         },
@@ -4515,7 +4758,18 @@ const docTemplateadmin = `{
                 "details": {
                     "type": "string"
                 },
+                "event": {
+                    "description": "Event is set when the report came from inside an event; FromComment\nwhen it reports a comment there (the comment is the evidence).",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/admindto.ReportEvent"
+                        }
+                    ]
+                },
                 "from_chat": {
+                    "type": "boolean"
+                },
+                "from_comment": {
                     "type": "boolean"
                 },
                 "id": {

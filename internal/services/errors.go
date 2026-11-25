@@ -53,6 +53,14 @@ var (
 	ErrEventStatus         = errors.New("the event cannot do this in its current status")
 	ErrInvalidQuota        = errors.New("the quota must be between the number of participants and the event's maximum")
 	ErrParticipantNotFound = errors.New("not a participant of this event")
+	// ErrEventChatClosed: an event chat is read-only once the event is not
+	// running (or the sender no longer takes part).
+	ErrEventChatClosed     = errors.New("this event chat is read-only")
+	ErrEventNotOngoing     = errors.New("this is only possible while the event is running")
+	ErrNotEventParticipant = errors.New("only the event's participants can do this")
+	ErrResultsNotReady     = errors.New("the ranking is published when the event ends")
+	ErrInvalidComment      = errors.New("invalid comment")
+	ErrCommentNotFound     = errors.New("comment not found")
 
 	// Reporting
 	ErrCannotReportSelf = errors.New("you cannot report yourself or your own group")

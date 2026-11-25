@@ -13,6 +13,17 @@ func registerEventRoutes(v1 *gin.RouterGroup, h *Handlers, cfg RouterConfig) {
 		events.GET("", h.Event.MyEvents)
 		events.GET("/:id", h.Event.GetEvent)
 		events.GET("/:id/participants", h.Event.ListParticipants)
+		events.GET("/:id/participants/:entity_id", h.Event.GetParticipant)
+		events.GET("/:id/participants/:entity_id/comments", h.Event.ListComments)
+		events.GET("/:id/matches", h.Event.ListMatches)
+		events.GET("/:id/results", h.Event.GetResults)
+
+		// Participants.
+		events.POST("/:id/participants/:entity_id/like", cfg.RateLimiter.PerUser("event-like", 120, time.Minute), h.Event.LikeParticipant)
+		events.DELETE("/:id/participants/:entity_id/like", cfg.RateLimiter.PerUser("event-like", 120, time.Minute), h.Event.UnlikeParticipant)
+		events.POST("/:id/participants/:entity_id/comments", cfg.RateLimiter.PerUser("event-comment", 30, time.Minute), h.Event.AddComment)
+		events.DELETE("/:id/comments/:comment_id", h.Event.DeleteComment)
+		events.POST("/:id/comments/:comment_id/report", cfg.RateLimiter.PerUser("report", 10, time.Hour), h.Event.ReportComment)
 
 		// Organizers.
 		events.POST("/:id/invites", cfg.RateLimiter.PerUser("event-invite", 60, time.Hour), h.Event.InviteByEmail)

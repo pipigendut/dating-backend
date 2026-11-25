@@ -21,12 +21,18 @@ type EventService struct {
 	events  repository.EventRepository
 	users   *UserService
 	media   mediaStore
+	results resultsNotifier // may be nil
 	auditor *Auditor
 	now     func() time.Time
 }
 
-func NewEventService(events repository.EventRepository, users *UserService, media mediaStore, auditor *Auditor) *EventService {
-	return &EventService{events: events, users: users, media: media, auditor: auditor, now: time.Now}
+// resultsNotifier tells participants the ranking of an ended event is out.
+type resultsNotifier interface {
+	NotifyResults(ctx context.Context, eventID uuid.UUID)
+}
+
+func NewEventService(events repository.EventRepository, users *UserService, media mediaStore, results resultsNotifier, auditor *Auditor) *EventService {
+	return &EventService{events: events, users: users, media: media, results: results, auditor: auditor, now: time.Now}
 }
 
 // SaveEventInput is the editable part of an event.
@@ -204,7 +210,11 @@ func (s *EventService) Start(ctx context.Context, actor Actor, id uuid.UUID) (*E
 }
 
 func (s *EventService) End(ctx context.Context, actor Actor, id uuid.UUID) (*EventDetail, error) {
-	return s.move(ctx, actor, id, []entities.EventStatus{entities.EventStatusOngoing}, entities.EventStatusEnded)
+	d, err := s.move(ctx, actor, id, []entities.EventStatus{entities.EventStatusOngoing}, entities.EventStatusEnded)
+	if err == nil && s.results != nil {
+		s.results.NotifyResults(ctx, id)
+	}
+	return d, err
 }
 
 func (s *EventService) Cancel(ctx context.Context, actor Actor, id uuid.UUID) (*EventDetail, error) {
@@ -301,4 +311,41 @@ func (s *EventService) Invites(ctx context.Context, eventID uuid.UUID, page repo
 		return nil, 0, err
 	}
 	return s.events.ListInvites(ctx, eventID, page)
+}
+
+// Results is the frozen ranking of an ended event.
+func (s *EventService) Results(ctx context.Context, eventID uuid.UUID, page repository.Page) ([]repository.EventResultRow, int64, error) {
+	if _, err := s.Get(ctx, eventID); err != nil {
+		return nil, 0, err
+	}
+	return s.events.Results(ctx, eventID, page)
+}
+
+// Comments lists every comment of the event, deleted ones included, for
+// moderation.
+func (s *EventService) Comments(ctx context.Context, eventID uuid.UUID, page repository.Page) ([]repository.EventCommentRow, int64, error) {
+	if _, err := s.Get(ctx, eventID); err != nil {
+		return nil, 0, err
+	}
+	return s.events.ListEventComments(ctx, eventID, page)
+}
+
+// DeleteComment removes a comment of the event (and hides its replies).
+func (s *EventService) DeleteComment(ctx context.Context, actor Actor, eventID, commentID uuid.UUID) error {
+	c, err := s.events.GetComment(ctx, commentID)
+	if errors.Is(err, gorm.ErrRecordNotFound) || (err == nil && c.EventID != eventID) {
+		return fmt.Errorf("%w: comment", ErrNotFound)
+	}
+	if err != nil {
+		return err
+	}
+	ok, err := s.events.DeleteComment(ctx, commentID, nil, actor.adminID(), s.now())
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("%w: the comment was already deleted", ErrConflict)
+	}
+	s.auditor.Record(ctx, actor, ActionEventCommentDelete, "event", eventID.String(), map[string]any{"comment_id": commentID, "body": c.Body})
+	return nil
 }

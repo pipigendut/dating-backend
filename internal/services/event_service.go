@@ -30,22 +30,25 @@ const (
 	EventRoleInvited     EventRole = "invited" // has a pending direct invite
 )
 
-// eventInviteNotifier tells someone they were invited to an event.
-type eventInviteNotifier interface {
+// eventNotifier sends event notifications.
+type eventNotifier interface {
 	TriggerEventInviteNotification(ctx context.Context, p EventInviteNotificationPayload) error
+	TriggerEventNotice(ctx context.Context, p EventNoticePayload) error
 }
 
 // EventService is the app side of events: what a user sees and, for
 // organizers, running the event (invites, quota, participants, status).
 type EventService struct {
-	events repository.EventRepository
-	users  repository.UserRepository
-	notify eventInviteNotifier // may be nil
-	now    func() time.Time
+	events  repository.EventRepository
+	users   repository.UserRepository
+	blocks  repository.BlockRepository
+	reports *ReportService // may be nil
+	notify  eventNotifier  // may be nil
+	now     func() time.Time
 }
 
-func NewEventService(events repository.EventRepository, users repository.UserRepository, notify eventInviteNotifier) *EventService {
-	return &EventService{events: events, users: users, notify: notify, now: time.Now}
+func NewEventService(events repository.EventRepository, users repository.UserRepository, blocks repository.BlockRepository, reports *ReportService, notify eventNotifier) *EventService {
+	return &EventService{events: events, users: users, blocks: blocks, reports: reports, notify: notify, now: time.Now}
 }
 
 // EventView is an event as one user sees it.
@@ -140,30 +143,54 @@ func (s *EventService) Get(ctx context.Context, userID, eventID uuid.UUID) (*Eve
 	return &EventView{Event: event, Role: role, ParticipantCount: count, InviteID: inviteID}, nil
 }
 
+// ParticipantList is a page of participants and which of them the viewer
+// liked.
+type ParticipantList struct {
+	Rows      []repository.EventParticipantRow
+	Total     int64
+	LikedByMe map[uuid.UUID]bool
+}
+
 // Participants lists who takes part, for organizers and participants. A
-// participant does not see people they blocked or who blocked them.
-func (s *EventService) Participants(ctx context.Context, userID, eventID uuid.UUID, page repository.Page) ([]repository.EventParticipantRow, int64, error) {
+// participant does not see themselves, nor people they blocked or who
+// blocked them.
+func (s *EventService) Participants(ctx context.Context, userID, eventID uuid.UUID, page repository.Page) (*ParticipantList, error) {
 	event, err := s.load(ctx, eventID)
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
 	role, _, err := s.role(ctx, event, userID)
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
 	filter := repository.ParticipantFilter{EventID: eventID, Page: page}
+	var me *uuid.UUID
 	switch role {
 	case EventRoleOrganizer:
 	case EventRoleParticipant:
 		entityID, err := s.memberEntity(userID)
 		if err != nil {
-			return nil, 0, err
+			return nil, err
 		}
-		filter.HiddenFor = &entityID
+		filter.HiddenFor, me = &entityID, &entityID
 	default:
-		return nil, 0, ErrEventNotFound
+		return nil, ErrEventNotFound
 	}
-	return s.events.ListParticipants(ctx, filter)
+	rows, total, err := s.events.ListParticipants(ctx, filter)
+	if err != nil {
+		return nil, err
+	}
+	out := &ParticipantList{Rows: rows, Total: total, LikedByMe: map[uuid.UUID]bool{}}
+	if me != nil {
+		ids := make([]uuid.UUID, len(rows))
+		for i := range rows {
+			ids[i] = rows[i].EntityID
+		}
+		if out.LikedByMe, err = s.events.LikedBy(ctx, eventID, *me, ids); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 // ---- organizers -------------------------------------------------------------
@@ -356,9 +383,14 @@ func (s *EventService) Start(ctx context.Context, organizerID, eventID uuid.UUID
 	return s.move(ctx, organizerID, eventID, entities.EventStatusPublished, entities.EventStatusOngoing)
 }
 
-// End closes a running event: from then on everything is read-only.
+// End closes a running event: the ranking is frozen, participants are told,
+// and from then on everything is read-only.
 func (s *EventService) End(ctx context.Context, organizerID, eventID uuid.UUID) error {
-	return s.move(ctx, organizerID, eventID, entities.EventStatusOngoing, entities.EventStatusEnded)
+	if err := s.move(ctx, organizerID, eventID, entities.EventStatusOngoing, entities.EventStatusEnded); err != nil {
+		return err
+	}
+	s.NotifyResults(ctx, eventID)
+	return nil
 }
 
 func (s *EventService) move(ctx context.Context, organizerID, eventID uuid.UUID, from, to entities.EventStatus) error {

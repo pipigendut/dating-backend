@@ -67,6 +67,10 @@ type UserReport struct {
 	TargetName    string      `gorm:"type:text;not null;default:''"`
 	TargetUserIDs []uuid.UUID `gorm:"serializer:json;type:jsonb;not null;default:'[]'"`
 
+	// Set when reported from inside an event.
+	EventID        *uuid.UUID `gorm:"type:uuid"`
+	EventCommentID *uuid.UUID `gorm:"type:uuid"`
+
 	ResolvedAt        *time.Time
 	ResolvedByAdminID *uuid.UUID `gorm:"type:uuid"`
 	ResolutionNote    string     `gorm:"type:text;not null;default:''"`

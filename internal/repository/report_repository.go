@@ -99,4 +99,6 @@ type ReportItem struct {
 	ReporterTotal  int64
 	ResolvedByName string
 	ActionUserName string
+	// EventTitle is set when the report came from inside an event.
+	EventTitle string
 }

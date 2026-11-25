@@ -190,6 +190,8 @@ func sendErrorPayload(err error) message.ErrorPayload {
 	switch {
 	case errors.Is(err, services.ErrBlocked):
 		p.Code, p.Reason, p.Message = http.StatusForbidden, "blocked", err.Error()
+	case errors.Is(err, services.ErrEventChatClosed):
+		p.Code, p.Reason, p.Message = http.StatusForbidden, "event_closed", err.Error()
 	case errors.Is(err, services.ErrNotConversationParticipant):
 		p.Code, p.Message = http.StatusForbidden, err.Error()
 	case errors.Is(err, services.ErrConversationNotFound):

@@ -55,6 +55,100 @@ type EventRepository interface {
 
 	// MyEvents lists what a user sees under Events in the app.
 	MyEvents(ctx context.Context, userID uuid.UUID, entityIDs []uuid.UUID, now time.Time) (MyEvents, error)
+	// ParticipantUserIDs returns the users behind the active participants.
+	ParticipantUserIDs(ctx context.Context, eventID uuid.UUID) ([]uuid.UUID, error)
+	// EntityUserIDs returns the users behind an entity.
+	EntityUserIDs(ctx context.Context, entityID uuid.UUID) ([]uuid.UUID, error)
+
+	// Like records liker liking liked. A like that makes the pair mutual
+	// creates their match and its chat, in the same transaction.
+	Like(ctx context.Context, eventID, liker, liked uuid.UUID, at time.Time) (LikeResult, error)
+	// Unlike removes a like; if the pair had matched, the match goes and its
+	// chat ends (hidden for both, messages kept like after an unmatch).
+	Unlike(ctx context.Context, eventID, liker, liked uuid.UUID, at time.Time) (UnlikeResult, error)
+	// LikedBy returns which of the given entities liker liked.
+	LikedBy(ctx context.Context, eventID, liker uuid.UUID, entityIDs []uuid.UUID) (map[uuid.UUID]bool, error)
+	// MatchBetween returns the pair's match and chat, if they matched.
+	MatchBetween(ctx context.Context, eventID, a, b uuid.UUID) (*EventMatchRow, error)
+	// Matches lists an entity's matches in the event, newest first.
+	Matches(ctx context.Context, eventID, entityID uuid.UUID) ([]EventMatchRow, error)
+
+	CreateComment(ctx context.Context, comment *entities.EventComment) error
+	GetComment(ctx context.Context, id uuid.UUID) (*entities.EventComment, error)
+	// ListComments returns the top-level comments on a participant's profile,
+	// oldest first, each with its replies.
+	ListComments(ctx context.Context, filter CommentFilter) ([]EventCommentRow, int64, error)
+	// ListEventComments returns every comment of the event, newest first, for
+	// moderation (deleted ones included).
+	ListEventComments(ctx context.Context, eventID uuid.UUID, page Page) ([]EventCommentRow, int64, error)
+	DeleteComment(ctx context.Context, id uuid.UUID, byUser, byAdmin *uuid.UUID, at time.Time) (bool, error)
+
+	// Results returns the frozen ranking, by rank.
+	Results(ctx context.Context, eventID uuid.UUID, page Page) ([]EventResultRow, int64, error)
+	// ResultFor returns one participant's place, or nil.
+	ResultFor(ctx context.Context, eventID, entityID uuid.UUID) (*EventResultRow, error)
+}
+
+type LikeResult struct {
+	// Closed: the event is not running (nothing was changed).
+	Closed bool
+	// Created: a new like (false when it already existed).
+	Created bool
+	// Match is set when this like made a new match.
+	Match          *entities.EventMatch
+	ConversationID uuid.UUID
+}
+
+type UnlikeResult struct {
+	// Closed: the event is not running (nothing was changed).
+	Closed  bool
+	Removed bool
+	// MatchEnded: the pair had matched; the match and its chat ended.
+	MatchEnded     bool
+	ConversationID uuid.UUID
+}
+
+// EventPersonRow is someone in an event, with what lists show.
+type EventPersonRow struct {
+	EntityID   uuid.UUID
+	UserID     *uuid.UUID
+	Name       string
+	Age        int
+	VerifiedAt *time.Time
+	Photo      *entities.Media `gorm:"-"`
+}
+
+type EventMatchRow struct {
+	EventPersonRow
+	MatchID        uuid.UUID
+	MatchedAt      time.Time
+	ConversationID *uuid.UUID
+	LastMessage    string
+	LastMessageAt  *time.Time
+}
+
+type CommentFilter struct {
+	EventID        uuid.UUID
+	TargetEntityID uuid.UUID
+	// HiddenFor leaves out comments by anyone blocked with this entity.
+	HiddenFor *uuid.UUID
+	Page      Page
+}
+
+type EventCommentRow struct {
+	entities.EventComment
+	AuthorName     string
+	AuthorEntityID uuid.UUID
+	AuthorPhoto    *entities.Media `gorm:"-"`
+	TargetName     string
+	Replies        []EventCommentRow `gorm:"-"`
+}
+
+type EventResultRow struct {
+	EventPersonRow
+	Likes     int
+	Rank      int
+	ReachedAt time.Time
 }
 
 // JoinOutcome is the result of accepting an invite.

@@ -29,10 +29,14 @@ func eventError(c *gin.Context, err error) {
 	status := http.StatusInternalServerError
 	switch {
 	case errors.Is(err, services.ErrEventNotFound), errors.Is(err, services.ErrParticipantNotFound),
-		errors.Is(err, services.ErrInviteeNotFound):
+		errors.Is(err, services.ErrInviteeNotFound), errors.Is(err, services.ErrCommentNotFound):
 		status = http.StatusNotFound
-	case errors.Is(err, services.ErrNotEventOrganizer):
+	case errors.Is(err, services.ErrNotEventOrganizer), errors.Is(err, services.ErrNotEventParticipant):
 		status = http.StatusForbidden
+	case errors.Is(err, services.ErrEventNotOngoing), errors.Is(err, services.ErrResultsNotReady):
+		status = http.StatusConflict
+	case errors.Is(err, services.ErrInvalidComment), errors.Is(err, services.ErrInvalidReport):
+		status = http.StatusBadRequest
 	case errors.Is(err, services.ErrEventFull), errors.Is(err, services.ErrAlreadyParticipant),
 		errors.Is(err, services.ErrAlreadyInvited), errors.Is(err, services.ErrEventStatus),
 		errors.Is(err, services.ErrEventNotJoinable), errors.Is(err, services.ErrInviteUnusable):
@@ -163,16 +167,17 @@ func (h *EventHandler) ListParticipants(c *gin.Context) {
 		return
 	}
 	page := pageOf(c)
-	rows, total, err := h.events.Participants(c.Request.Context(), userID, id, page)
+	list, err := h.events.Participants(c.Request.Context(), userID, id, page)
 	if err != nil {
 		eventError(c, err)
 		return
 	}
+	rows, total := list.Rows, list.Total
 	items := make([]dtov1.EventParticipantResponse, 0, len(rows))
 	for _, r := range rows {
 		item := dtov1.EventParticipantResponse{
 			EntityID: r.EntityID, Type: r.EntityType, UserID: r.UserID, Name: r.Name, Age: r.Age,
-			IsVerified: r.VerifiedAt != nil, JoinedAt: r.JoinedAt,
+			IsVerified: r.VerifiedAt != nil, JoinedAt: r.JoinedAt, LikedByMe: list.LikedByMe[r.EntityID],
 		}
 		if r.Photo != nil {
 			item.PhotoURL = h.storage.MediaURL(r.Photo)

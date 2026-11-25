@@ -76,8 +76,21 @@ func (r *eventRepository) SetStatus(ctx context.Context, id uuid.UUID, from []en
 	if col, ok := statusStamp[to]; ok {
 		updates[col] = at
 	}
-	res := r.db.WithContext(ctx).Model(&entities.Event{}).Where("id = ? AND status IN ?", id, from).Updates(updates)
-	return res.RowsAffected > 0, res.Error
+	moved := false
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		res := tx.Model(&entities.Event{}).Where("id = ? AND status IN ?", id, from).Updates(updates)
+		if res.Error != nil {
+			return res.Error
+		}
+		moved = res.RowsAffected > 0
+		// The ranking is frozen with the end, in the same transaction: no
+		// like can slip in between.
+		if moved && to == entities.EventStatusEnded {
+			return freezeResults(tx, id)
+		}
+		return nil
+	})
+	return moved, err
 }
 
 func (r *eventRepository) SetQuota(ctx context.Context, id uuid.UUID, quota int) (bool, error) {

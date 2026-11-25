@@ -14,4 +14,6 @@ type ReportRequest struct {
 	ConversationID *uuid.UUID `json:"conversation_id"`
 	// AlsoBlock blocks the reported user or group as well.
 	AlsoBlock bool `json:"also_block"`
+	// EventID is set when reporting from inside an event.
+	EventID *uuid.UUID `json:"event_id"`
 }

@@ -29,6 +29,11 @@ type fakeChatRepo struct {
 
 // blocked locks the conversation, as a block between its two sides would;
 // blockedBy is who made it.
+// EventChatState: the fake's chats are not event chats.
+func (r *fakeChatRepo) EventChatState(context.Context, uuid.UUID, uuid.UUID) (repository.EventChatState, error) {
+	return repository.EventChatState{}, nil
+}
+
 func (r *fakeChatRepo) BlockStatus(_ context.Context, userID uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]entities.ConversationBlock, error) {
 	out := map[uuid.UUID]entities.ConversationBlock{}
 	for _, id := range ids {

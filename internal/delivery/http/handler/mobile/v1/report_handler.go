@@ -76,6 +76,7 @@ func (h *ReportHandler) Report(c *gin.Context) {
 		Details:        req.Details,
 		ConversationID: req.ConversationID,
 		AlsoBlock:      req.AlsoBlock,
+		EventID:        req.EventID,
 	})
 	switch {
 	case err == nil:

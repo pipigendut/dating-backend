@@ -169,6 +169,29 @@ definitions:
         maxLength: 1000
         type: string
     type: object
+  admindto.EventCommentResponse:
+    properties:
+      author:
+        $ref: '#/definitions/admindto.EventPerson'
+      body:
+        type: string
+      created_at:
+        type: string
+      deleted_at:
+        type: string
+      deleted_by:
+        description: admin, organizer or participant
+        type: string
+      id:
+        type: string
+      parent_id:
+        type: string
+      target_entity_id:
+        description: Target is the participant whose profile it is on.
+        type: string
+      target_name:
+        type: string
+    type: object
   admindto.EventInviteResponse:
     properties:
       created_at:
@@ -275,6 +298,23 @@ definitions:
       status:
         type: string
       title:
+        type: string
+    type: object
+  admindto.EventResultResponse:
+    properties:
+      entity_id:
+        type: string
+      likes:
+        type: integer
+      name:
+        type: string
+      photo_url:
+        type: string
+      rank:
+        type: integer
+      reached_at:
+        type: string
+      user_id:
         type: string
     type: object
   admindto.FeatureRequest:
@@ -469,6 +509,19 @@ definitions:
       total:
         type: integer
     type: object
+  admindto.Paginated-admindto_EventCommentResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/admindto.EventCommentResponse'
+        type: array
+      page:
+        type: integer
+      page_size:
+        type: integer
+      total:
+        type: integer
+    type: object
   admindto.Paginated-admindto_EventInviteResponse:
     properties:
       items:
@@ -500,6 +553,19 @@ definitions:
       items:
         items:
           $ref: '#/definitions/admindto.EventResponse'
+        type: array
+      page:
+        type: integer
+      page_size:
+        type: integer
+      total:
+        type: integer
+    type: object
+  admindto.Paginated-admindto_EventResultResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/admindto.EventResultResponse'
         type: array
       page:
         type: integer
@@ -640,11 +706,19 @@ definitions:
         type: string
       details:
         type: string
+      event:
+        allOf:
+        - $ref: '#/definitions/admindto.ReportEvent'
+        description: |-
+          Event is set when the report came from inside an event; FromComment
+          when it reports a comment there (the comment is the evidence).
       evidence:
         items:
           $ref: '#/definitions/admindto.ReportMessage'
         type: array
       from_chat:
+        type: boolean
+      from_comment:
         type: boolean
       id:
         type: string
@@ -677,6 +751,13 @@ definitions:
       target:
         $ref: '#/definitions/admindto.ReportTarget'
     type: object
+  admindto.ReportEvent:
+    properties:
+      id:
+        type: string
+      title:
+        type: string
+    type: object
   admindto.ReportMessage:
     properties:
       content:
@@ -708,7 +789,15 @@ definitions:
         type: string
       details:
         type: string
+      event:
+        allOf:
+        - $ref: '#/definitions/admindto.ReportEvent'
+        description: |-
+          Event is set when the report came from inside an event; FromComment
+          when it reports a comment there (the comment is the evidence).
       from_chat:
+        type: boolean
+      from_comment:
         type: boolean
       id:
         type: string
@@ -2202,6 +2291,52 @@ paths:
       summary: Cancel an event that has not ended
       tags:
       - admin-events
+  /events/{id}/comments:
+    get:
+      parameters:
+      - description: Event ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.Paginated-admindto_EventCommentResponse'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Every comment of the event, newest first (deleted ones included)
+      tags:
+      - admin-events
+  /events/{id}/comments/{comment_id}:
+    delete:
+      parameters:
+      - description: Event ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Comment ID
+        in: path
+        name: comment_id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - AdminBearer: []
+      summary: Delete a comment of the event
+      tags:
+      - admin-events
   /events/{id}/end:
     post:
       parameters:
@@ -2372,6 +2507,29 @@ paths:
       security:
       - AdminBearer: []
       summary: Publish a draft (needs an organizer); organizers can then invite
+      tags:
+      - admin-events
+  /events/{id}/results:
+    get:
+      parameters:
+      - description: Event ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.Paginated-admindto_EventResultResponse'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: The frozen ranking of an ended event
       tags:
       - admin-events
   /events/{id}/start:

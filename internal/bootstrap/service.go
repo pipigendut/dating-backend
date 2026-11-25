@@ -114,6 +114,7 @@ func initServices(infra *Infrastructure, repos *Repositories, asynqClient *asynq
 	gifSvc := services.NewGifService(gifProvider)
 
 	blockSvc := services.NewBlockService(repos.Block, repos.Entity, chatSvc)
+	reportSvc := services.NewReportService(repos.Report, repos.Entity, blockSvc).WithEvents(repos.Event, repos.User)
 
 	return &Services{
 		User:               userSvc,
@@ -132,8 +133,8 @@ func initServices(infra *Infrastructure, repos *Repositories, asynqClient *asynq
 		Notification:       notifySvc,
 		Config:             configSvc,
 		Block:              blockSvc,
-		Report:             services.NewReportService(repos.Report, repos.Entity, blockSvc),
-		Event:              services.NewEventService(repos.Event, repos.User, notifySvc),
+		Report:             reportSvc,
+		Event:              services.NewEventService(repos.Event, repos.User, repos.Block, reportSvc, notifySvc),
 	}
 }
 
@@ -147,7 +148,7 @@ func initAdmin(infra *Infrastructure, repos *Repositories, svcs *Services, chatH
 		Auth:          authSvc,
 		Accounts:      adminsvc.NewAccountService(repos.Admin, repos.Role, authSvc, auditor),
 		Users:         usersSvc,
-		Events:        adminsvc.NewEventService(repos.Event, usersSvc, svcs.Media, auditor),
+		Events:        adminsvc.NewEventService(repos.Event, usersSvc, svcs.Media, svcs.Event, auditor),
 		Reports:       adminsvc.NewReportService(repos.Report, usersSvc, svcs.Notification, auditor),
 		Verifications: adminsvc.NewVerificationService(svcs.Verify, auditor),
 		Media:         adminsvc.NewMediaService(repos.Backoffice, svcs.Media, auditor),

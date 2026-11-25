@@ -135,14 +135,16 @@ const reportItemSelect = `
 	       (SELECT count(*) FROM user_reports o WHERE o.reported_entity_id = r.reported_entity_id AND o.status = 'open') AS open_on_target,
 	       (SELECT count(*) FROM user_reports o WHERE o.reporter_user_id = r.reporter_user_id) AS reporter_total,
 	       COALESCE(a.name, '') AS resolved_by_name,
-	       COALESCE(au.full_name, '') AS action_user_name
+	       COALESCE(au.full_name, '') AS action_user_name,
+	       COALESCE(ev.title, '') AS event_title
 	FROM user_reports r
 	LEFT JOIN entities e ON e.id = r.reported_entity_id
 	LEFT JOIN users ru ON ru.id = r.reporter_user_id
 	LEFT JOIN users tu ON tu.entity_id = r.reported_entity_id
 	LEFT JOIN groups g ON g.entity_id = r.reported_entity_id
 	LEFT JOIN admins a ON a.id = r.resolved_by_admin_id
-	LEFT JOIN users au ON au.id = r.action_user_id`
+	LEFT JOIN users au ON au.id = r.action_user_id
+	LEFT JOIN events ev ON ev.id = r.event_id`
 
 func (r *reportRepository) List(ctx context.Context, filter repository.ReportFilter) ([]repository.ReportItem, int64, error) {
 	var where []string

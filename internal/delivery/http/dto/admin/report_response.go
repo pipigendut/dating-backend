@@ -23,6 +23,10 @@ type ReportResponse struct {
 	OpenOnTarget int64 `json:"open_on_target"`
 
 	FromChat bool `json:"from_chat"`
+	// Event is set when the report came from inside an event; FromComment
+	// when it reports a comment there (the comment is the evidence).
+	Event       *ReportEvent `json:"event,omitempty"`
+	FromComment bool         `json:"from_comment"`
 
 	ResolvedAt     *time.Time    `json:"resolved_at,omitempty"`
 	ResolvedBy     string        `json:"resolved_by,omitempty"`
@@ -66,4 +70,9 @@ type ReportMessage struct {
 // ReportActionResponse tells how many open reports an action closed.
 type ReportActionResponse struct {
 	ReportsClosed int64 `json:"reports_closed"`
+}
+
+type ReportEvent struct {
+	ID    uuid.UUID `json:"id"`
+	Title string    `json:"title"`
 }

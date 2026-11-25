@@ -20,13 +20,17 @@ func toReport(r *repository.ReportItem) admindto.ReportResponse {
 			Deleted: r.TargetDeleted,
 		},
 		OpenOnTarget:   r.OpenOnTarget,
-		FromChat:       r.ConversationID != nil || len(r.Evidence) > 0,
+		FromChat:       r.EventCommentID == nil && (r.ConversationID != nil || len(r.Evidence) > 0),
+		FromComment:    r.EventCommentID != nil,
 		ResolvedAt:     r.ResolvedAt,
 		ResolvedBy:     r.ResolvedByName,
 		ResolutionNote: r.ResolutionNote,
 	}
 	if r.ActionUserID != nil {
 		out.ActionUser = &admindto.ReportPerson{UserID: *r.ActionUserID, Name: r.ActionUserName}
+	}
+	if r.EventID != nil {
+		out.Event = &admindto.ReportEvent{ID: *r.EventID, Title: r.EventTitle}
 	}
 	return out
 }

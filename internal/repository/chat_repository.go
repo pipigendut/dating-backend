@@ -14,6 +14,9 @@ type ChatRepository interface {
 	// PurgeEndedConversations deletes for good, with their messages, up to
 	// limit chats that ended (an unmatch or a disbanded group) before the
 	// given time, and returns how many it deleted.
+	// EventChatState describes an event chat for a sender (IsEvent false for
+	// any other chat).
+	EventChatState(ctx context.Context, conversationID, senderID uuid.UUID) (EventChatState, error)
 	PurgeEndedConversations(ctx context.Context, endedBefore time.Time, limit int) (int64, error)
 	// PurgeDeletedMessages deletes for good up to limit messages that were
 	// hidden (soft-deleted, e.g. those of a deleted account in a group chat)
@@ -47,4 +50,12 @@ type ChatRepository interface {
 	// Presence
 	UpdatePresence(ctx context.Context, presence *entities.UserPresence) error
 	GetUserPresence(ctx context.Context, userID uuid.UUID) (*entities.UserPresence, error)
+}
+
+// EventChatState is whether someone may write in an event chat.
+type EventChatState struct {
+	IsEvent  bool
+	Ongoing  bool // the event is running
+	SenderIn bool // the sender still takes part
+	Blocked  bool // the two sides blocked each other
 }

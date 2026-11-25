@@ -54,6 +54,18 @@ definitions:
         example: Brand Name
         type: string
     type: object
+  dtov1.AddEventCommentRequest:
+    properties:
+      body:
+        type: string
+      parent_id:
+        description: |-
+          ParentID replies to a comment (a reply to a reply goes under the same
+          top-level comment).
+        type: string
+    required:
+    - body
+    type: object
   dtov1.AuthResponse:
     properties:
       refresh_token:
@@ -217,6 +229,38 @@ definitions:
       user:
         $ref: '#/definitions/dtov1.UserResponse'
     type: object
+  dtov1.EventCommentPage:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/dtov1.EventCommentResponse'
+        type: array
+      page:
+        type: integer
+      page_size:
+        type: integer
+      total:
+        type: integer
+    type: object
+  dtov1.EventCommentResponse:
+    properties:
+      author:
+        $ref: '#/definitions/dtov1.EventPersonCard'
+      body:
+        type: string
+      can_delete:
+        type: boolean
+      created_at:
+        type: string
+      id:
+        type: string
+      parent_id:
+        type: string
+      replies:
+        items:
+          $ref: '#/definitions/dtov1.EventCommentResponse'
+        type: array
+    type: object
   dtov1.EventInvitationDTO:
     properties:
       event:
@@ -276,12 +320,34 @@ definitions:
       event_id:
         type: string
     type: object
+  dtov1.EventLikeResponse:
+    properties:
+      conversation_id:
+        type: string
+      matched:
+        type: boolean
+    type: object
   dtov1.EventLinkPreviewResponse:
     properties:
       event:
         $ref: '#/definitions/dtov1.EventSummary'
       usable:
         type: boolean
+    type: object
+  dtov1.EventMatchResponse:
+    properties:
+      conversation_id:
+        type: string
+      last_message:
+        type: string
+      last_message_at:
+        type: string
+      match_id:
+        type: string
+      matched_at:
+        type: string
+      person:
+        $ref: '#/definitions/dtov1.EventPersonCard'
     type: object
   dtov1.EventParticipantPage:
     properties:
@@ -306,6 +372,9 @@ definitions:
         type: boolean
       joined_at:
         type: string
+      liked_by_me:
+        description: 'LikedByMe: the viewing participant liked them.'
+        type: boolean
       name:
         type: string
       photo_url:
@@ -316,12 +385,38 @@ definitions:
       user_id:
         type: string
     type: object
+  dtov1.EventPersonCard:
+    properties:
+      age:
+        type: integer
+      entity_id:
+        type: string
+      is_verified:
+        type: boolean
+      name:
+        type: string
+      photo_url:
+        type: string
+      user_id:
+        type: string
+    type: object
   dtov1.EventPersonDTO:
     properties:
       name:
         type: string
       user_id:
         type: string
+    type: object
+  dtov1.EventProfileResponse:
+    properties:
+      entity_id:
+        type: string
+      liked_by_me:
+        type: boolean
+      match:
+        $ref: '#/definitions/dtov1.EventMatchResponse'
+      profile:
+        $ref: '#/definitions/dtov1.UserResponse'
     type: object
   dtov1.EventResponse:
     properties:
@@ -362,6 +457,30 @@ definitions:
         type: string
       title:
         type: string
+    type: object
+  dtov1.EventResultResponse:
+    properties:
+      likes:
+        type: integer
+      person:
+        $ref: '#/definitions/dtov1.EventPersonCard'
+      rank:
+        type: integer
+    type: object
+  dtov1.EventResultsResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/dtov1.EventResultResponse'
+        type: array
+      mine:
+        $ref: '#/definitions/dtov1.EventResultResponse'
+      page:
+        type: integer
+      page_size:
+        type: integer
+      total:
+        type: integer
     type: object
   dtov1.EventSummary:
     properties:
@@ -725,6 +844,15 @@ definitions:
     - full_name
     - password
     type: object
+  dtov1.ReportEventCommentRequest:
+    properties:
+      details:
+        type: string
+      reason:
+        type: string
+    required:
+    - reason
+    type: object
   dtov1.ReportRequest:
     properties:
       also_block:
@@ -738,6 +866,9 @@ definitions:
       details:
         type: string
       entity_id:
+        type: string
+      event_id:
+        description: EventID is set when reporting from inside an event.
         type: string
       reason:
         description: |-
@@ -1641,6 +1772,58 @@ paths:
       summary: One event, for its organizers, participants and invitees
       tags:
       - events
+  /events/{id}/comments/{comment_id}:
+    delete:
+      parameters:
+      - description: Event ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Comment ID
+        in: path
+        name: comment_id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - BearerAuth: []
+      summary: Delete a comment (its author, the profile's owner, or an organizer)
+      tags:
+      - events
+  /events/{id}/comments/{comment_id}/report:
+    post:
+      parameters:
+      - description: Event ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Comment ID
+        in: path
+        name: comment_id
+        required: true
+        type: string
+      - description: Reason
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dtov1.ReportEventCommentRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - BearerAuth: []
+      summary: Report a comment's author, with the comment as evidence
+      tags:
+      - events
   /events/{id}/end:
     post:
       parameters:
@@ -1764,6 +1947,31 @@ paths:
       summary: Withdraw a pending invite or link (organizers)
       tags:
       - events
+  /events/{id}/matches:
+    get:
+      parameters:
+      - description: Event ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/dtov1.EventMatchResponse'
+                  type: array
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Your matches in the event, with their chats
+      tags:
+      - events
   /events/{id}/participants:
     get:
       parameters:
@@ -1818,6 +2026,148 @@ paths:
       summary: Take a participant out of the event (organizers)
       tags:
       - events
+    get:
+      parameters:
+      - description: Event ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Participant's entity ID
+        in: path
+        name: entity_id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dtov1.EventProfileResponse'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: A participant's profile inside the event
+      tags:
+      - events
+  /events/{id}/participants/{entity_id}/comments:
+    get:
+      parameters:
+      - description: Event ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Participant's entity ID
+        in: path
+        name: entity_id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dtov1.EventCommentPage'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Comments on a participant's profile, oldest first, with replies
+      tags:
+      - events
+    post:
+      parameters:
+      - description: Event ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Participant's entity ID
+        in: path
+        name: entity_id
+        required: true
+        type: string
+      - description: Comment
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dtov1.AddEventCommentRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dtov1.EventCommentResponse'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Comment on a participant's profile, or reply to a comment (one level)
+      tags:
+      - events
+  /events/{id}/participants/{entity_id}/like:
+    delete:
+      parameters:
+      - description: Event ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Participant's entity ID
+        in: path
+        name: entity_id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - BearerAuth: []
+      summary: Take a like back; a match (and its chat) ends with it
+      tags:
+      - events
+    post:
+      parameters:
+      - description: Event ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Participant's entity ID
+        in: path
+        name: entity_id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dtov1.EventLikeResponse'
+              type: object
+        "409":
+          description: The event is not running
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - BearerAuth: []
+      summary: Like a participant (once); a mutual like is a match with a chat
+      tags:
+      - events
   /events/{id}/quota:
     patch:
       parameters:
@@ -1840,6 +2190,35 @@ paths:
       security:
       - BearerAuth: []
       summary: Change the quota, up to the maximum the admin set (organizers)
+      tags:
+      - events
+  /events/{id}/results:
+    get:
+      description: 'For a participant: the top 10 and their own place. For an organizer:
+        every place, paged.'
+      parameters:
+      - description: Event ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dtov1.EventResultsResponse'
+              type: object
+        "409":
+          description: The event has not ended
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - BearerAuth: []
+      summary: The ranking of an ended event
       tags:
       - events
   /events/{id}/start:

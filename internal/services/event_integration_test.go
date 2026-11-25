@@ -15,10 +15,11 @@ import (
 	"github.com/pipigendut/dating-backend/internal/repository/impl"
 )
 
-// invitesSent records event invite notifications.
+// invitesSent records event notifications.
 type invitesSent struct {
-	mu    sync.Mutex
-	calls []EventInviteNotificationPayload
+	mu      sync.Mutex
+	calls   []EventInviteNotificationPayload
+	notices []EventNoticePayload
 }
 
 func (n *invitesSent) TriggerEventInviteNotification(_ context.Context, p EventInviteNotificationPayload) error {
@@ -26,6 +27,26 @@ func (n *invitesSent) TriggerEventInviteNotification(_ context.Context, p EventI
 	defer n.mu.Unlock()
 	n.calls = append(n.calls, p)
 	return nil
+}
+
+func (n *invitesSent) TriggerEventNotice(_ context.Context, p EventNoticePayload) error {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.notices = append(n.notices, p)
+	return nil
+}
+
+// noticesOf returns the notices of one type.
+func (n *invitesSent) noticesOf(kind string) []EventNoticePayload {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	var out []EventNoticePayload
+	for _, p := range n.notices {
+		if p.Data["notification_type"] == kind {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 type eventFixture struct {
@@ -39,7 +60,9 @@ func newEventFixture(t *testing.T) *eventFixture {
 	f := newSwipeFixture(t, 100)
 	repo := impl.NewEventRepository(f.db)
 	n := &invitesSent{}
-	return &eventFixture{swipeFixture: f, svc: NewEventService(repo, impl.NewUserRepo(f.db), n), repo: repo, notify: n}
+	users := impl.NewUserRepo(f.db)
+	reports := NewReportService(impl.NewReportRepository(f.db), impl.NewEntityRepository(f.db), f.blocks()).WithEvents(repo, users)
+	return &eventFixture{swipeFixture: f, svc: NewEventService(repo, users, impl.NewBlockRepository(f.db), reports, n), repo: repo, notify: n}
 }
 
 // event creates an event in the given status, run by the given organizers.
@@ -104,7 +127,7 @@ func TestEventVisibilityAndRoles(t *testing.T) {
 	if _, err := f.svc.Get(ctx, stranger.ID, e.ID); !errors.Is(err, ErrEventNotFound) {
 		t.Fatalf("a stranger sees the event: %v", err)
 	}
-	if _, _, err := f.svc.Participants(ctx, bob.ID, e.ID, repository.Page{}); !errors.Is(err, ErrEventNotFound) {
+	if _, err := f.svc.Participants(ctx, bob.ID, e.ID, repository.Page{}); !errors.Is(err, ErrEventNotFound) {
 		t.Fatalf("an invitee sees the participants: %v", err)
 	}
 
@@ -125,9 +148,9 @@ func TestEventVisibilityAndRoles(t *testing.T) {
 		t.Errorf("bob's events = %+v", m)
 	}
 	// Organizers are not participants.
-	rows, total, err := f.svc.Participants(ctx, org.ID, e.ID, repository.Page{})
-	if err != nil || total != 1 || rows[0].UserID == nil || *rows[0].UserID != alice.ID {
-		t.Fatalf("participants = %+v (%d), %v; want only alice", rows, total, err)
+	list, err := f.svc.Participants(ctx, org.ID, e.ID, repository.Page{})
+	if err != nil || list.Total != 1 || list.Rows[0].UserID == nil || *list.Rows[0].UserID != alice.ID {
+		t.Fatalf("participants = %+v, %v; want only alice", list, err)
 	}
 }
 
@@ -410,12 +433,12 @@ func TestEventParticipantsHideBlockedPeople(t *testing.T) {
 		t.Fatal(err)
 	}
 	names := func(viewer *entities.User) map[string]bool {
-		rows, _, err := f.svc.Participants(ctx, viewer.ID, e.ID, repository.Page{})
+		list, err := f.svc.Participants(ctx, viewer.ID, e.ID, repository.Page{})
 		if err != nil {
 			t.Fatal(err)
 		}
 		out := map[string]bool{}
-		for _, r := range rows {
+		for _, r := range list.Rows {
 			out[r.Name] = true
 		}
 		return out

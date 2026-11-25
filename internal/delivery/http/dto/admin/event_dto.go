@@ -79,3 +79,26 @@ type EventInviteResponse struct {
 	Invitee   *EventPerson `json:"invitee,omitempty"`
 	UsedBy    *EventPerson `json:"used_by,omitempty"`
 }
+
+type EventResultResponse struct {
+	Rank      int        `json:"rank"`
+	Likes     int        `json:"likes"`
+	EntityID  uuid.UUID  `json:"entity_id"`
+	UserID    *uuid.UUID `json:"user_id,omitempty"`
+	Name      string     `json:"name"`
+	PhotoURL  string     `json:"photo_url,omitempty"`
+	ReachedAt time.Time  `json:"reached_at"`
+}
+
+type EventCommentResponse struct {
+	ID        uuid.UUID   `json:"id"`
+	ParentID  *uuid.UUID  `json:"parent_id,omitempty"`
+	Body      string      `json:"body"`
+	CreatedAt time.Time   `json:"created_at"`
+	Author    EventPerson `json:"author"`
+	// Target is the participant whose profile it is on.
+	TargetEntityID uuid.UUID  `json:"target_entity_id"`
+	TargetName     string     `json:"target_name"`
+	DeletedAt      *time.Time `json:"deleted_at,omitempty"`
+	DeletedBy      string     `json:"deleted_by,omitempty"` // admin, organizer or participant
+}

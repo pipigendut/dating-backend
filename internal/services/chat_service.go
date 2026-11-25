@@ -116,6 +116,9 @@ func (s *chatService) SendMessage(ctx context.Context, senderID, conversationID 
 	if err := s.requireNotBlocked(ctx, senderID, conversationID); err != nil {
 		return err
 	}
+	if err := s.requireEventChatOpen(ctx, senderID, conversationID); err != nil {
+		return err
+	}
 
 	media, err := s.messageAttachment(ctx, senderID, messageType, content, mediaID)
 	if err != nil {
@@ -367,6 +370,26 @@ func (s *chatService) NotifyBlockChange(ctx context.Context, userID, entityID uu
 			})
 		}
 	}
+}
+
+// requireEventChatOpen refuses messages in an event chat once the event is
+// not running, from someone who no longer takes part, or between people who
+// blocked each other.
+func (s *chatService) requireEventChatOpen(ctx context.Context, senderID, conversationID uuid.UUID) error {
+	st, err := s.repo.EventChatState(ctx, conversationID, senderID)
+	if err != nil {
+		return err
+	}
+	if !st.IsEvent {
+		return nil
+	}
+	if st.Blocked {
+		return ErrBlocked
+	}
+	if !st.Ongoing || !st.SenderIn {
+		return ErrEventChatClosed
+	}
+	return nil
 }
 
 // requireNotBlocked refuses new activity in a conversation locked by a block.

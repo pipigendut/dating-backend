@@ -303,3 +303,90 @@ func (h *Handler) ListEventInvites(c *gin.Context) {
 		}
 	}), p, total))
 }
+
+// ListEventResults godoc
+// @Summary  The frozen ranking of an ended event
+// @Tags     admin-events
+// @Security AdminBearer
+// @Param    id path string true "Event ID"
+// @Success  200 {object} base.BaseResponse{data=admindto.Paginated[admindto.EventResultResponse]}
+// @Router   /events/{id}/results [get]
+func (h *Handler) ListEventResults(c *gin.Context) {
+	id, ok := pathID(c, "id")
+	if !ok {
+		return
+	}
+	p := page(c)
+	rows, total, err := h.svc.Events.Results(c.Request.Context(), id, p)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	base.OK(c, paginated(mapEach(rows, func(r *repository.EventResultRow) admindto.EventResultResponse {
+		out := admindto.EventResultResponse{Rank: r.Rank, Likes: r.Likes, EntityID: r.EntityID, UserID: r.UserID, Name: r.Name, ReachedAt: r.ReachedAt}
+		if r.Photo != nil {
+			out.PhotoURL = h.svc.Media.URL(r.Photo)
+		}
+		return out
+	}), p, total))
+}
+
+// ListEventComments godoc
+// @Summary  Every comment of the event, newest first (deleted ones included)
+// @Tags     admin-events
+// @Security AdminBearer
+// @Param    id path string true "Event ID"
+// @Success  200 {object} base.BaseResponse{data=admindto.Paginated[admindto.EventCommentResponse]}
+// @Router   /events/{id}/comments [get]
+func (h *Handler) ListEventComments(c *gin.Context) {
+	id, ok := pathID(c, "id")
+	if !ok {
+		return
+	}
+	p := page(c)
+	rows, total, err := h.svc.Events.Comments(c.Request.Context(), id, p)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	base.OK(c, paginated(mapEach(rows, func(r *repository.EventCommentRow) admindto.EventCommentResponse {
+		out := admindto.EventCommentResponse{
+			ID: r.ID, ParentID: r.ParentID, Body: r.Body, CreatedAt: r.CreatedAt,
+			Author:         admindto.EventPerson{UserID: r.AuthorUserID, Name: r.AuthorName},
+			TargetEntityID: r.TargetEntityID, TargetName: r.TargetName, DeletedAt: r.DeletedAt,
+		}
+		switch {
+		case r.DeletedByAdminID != nil:
+			out.DeletedBy = "admin"
+		case r.DeletedByUserID != nil && *r.DeletedByUserID == r.AuthorUserID:
+			out.DeletedBy = "author"
+		case r.DeletedByUserID != nil:
+			out.DeletedBy = "organizer or profile owner"
+		}
+		return out
+	}), p, total))
+}
+
+// DeleteEventComment godoc
+// @Summary  Delete a comment of the event
+// @Tags     admin-events
+// @Security AdminBearer
+// @Param    id path string true "Event ID"
+// @Param    comment_id path string true "Comment ID"
+// @Success  200 {object} base.BaseResponse
+// @Router   /events/{id}/comments/{comment_id} [delete]
+func (h *Handler) DeleteEventComment(c *gin.Context) {
+	id, ok := pathID(c, "id")
+	if !ok {
+		return
+	}
+	commentID, ok := pathID(c, "comment_id")
+	if !ok {
+		return
+	}
+	if err := h.svc.Events.DeleteComment(c.Request.Context(), actor(c), id, commentID); err != nil {
+		fail(c, err)
+		return
+	}
+	base.OK(c, nil)
+}

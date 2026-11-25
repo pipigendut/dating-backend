@@ -132,3 +132,57 @@ type EventParticipant struct {
 }
 
 func (EventParticipant) TableName() string { return "event_participants" }
+
+// EventLike is a participant liking another, once.
+type EventLike struct {
+	EventID       uuid.UUID `gorm:"type:uuid;primaryKey"`
+	LikerEntityID uuid.UUID `gorm:"type:uuid;primaryKey"`
+	LikedEntityID uuid.UUID `gorm:"type:uuid;primaryKey"`
+	CreatedAt     time.Time
+}
+
+func (EventLike) TableName() string { return "event_likes" }
+
+// EventMatch is a mutual like; Entity1ID < Entity2ID.
+type EventMatch struct {
+	ID        uuid.UUID `gorm:"type:uuid;primaryKey"`
+	CreatedAt time.Time
+	EventID   uuid.UUID `gorm:"type:uuid"`
+	Entity1ID uuid.UUID `gorm:"type:uuid"`
+	Entity2ID uuid.UUID `gorm:"type:uuid"`
+}
+
+func (EventMatch) TableName() string { return "event_matches" }
+
+// MaxEventCommentLength bounds a comment, in characters.
+const MaxEventCommentLength = 1000
+
+// EventComment is a comment on a participant's profile, or a reply to one
+// (ParentID, always a top-level comment).
+type EventComment struct {
+	ID               uuid.UUID `gorm:"type:uuid;primaryKey"`
+	CreatedAt        time.Time
+	EventID          uuid.UUID  `gorm:"type:uuid"`
+	TargetEntityID   uuid.UUID  `gorm:"type:uuid"`
+	AuthorUserID     uuid.UUID  `gorm:"type:uuid"`
+	ParentID         *uuid.UUID `gorm:"type:uuid"`
+	Body             string
+	DeletedAt        *time.Time
+	DeletedByUserID  *uuid.UUID `gorm:"type:uuid"`
+	DeletedByAdminID *uuid.UUID `gorm:"type:uuid"`
+
+	Author *User `gorm:"foreignKey:AuthorUserID"`
+}
+
+func (EventComment) TableName() string { return "event_comments" }
+
+// EventResult is a participant's place in the frozen ranking.
+type EventResult struct {
+	EventID   uuid.UUID `gorm:"type:uuid;primaryKey"`
+	EntityID  uuid.UUID `gorm:"type:uuid;primaryKey"`
+	Likes     int
+	Rank      int
+	ReachedAt time.Time
+}
+
+func (EventResult) TableName() string { return "event_results" }

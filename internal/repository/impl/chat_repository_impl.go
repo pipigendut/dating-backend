@@ -93,6 +93,8 @@ func (r *chatRepository) GetNewMatches(ctx context.Context, userID uuid.UUID, li
 		Select("conversations.*").
 		Joins("JOIN conversation_participants cp ON cp.conversation_id = conversations.id").
 		Where("cp.user_id = ? AND conversations.last_message_id IS NULL AND conversations.visible_at <= ?", userID, time.Now()).
+		// Event chats live inside their event, not in the app's lists.
+		Where("conversations.type <> ?", entities.ConversationTypeEvent).
 		Order("conversations.created_at DESC").
 		Limit(limit)
 
@@ -155,6 +157,7 @@ func (r *chatRepository) GetUserConversations(ctx context.Context, userID uuid.U
 		Select("conversations.*").
 		Joins("JOIN conversation_participants cp ON cp.conversation_id = conversations.id").
 		Where("cp.user_id = ? AND conversations.last_message_id IS NOT NULL AND conversations.visible_at <= ?", userID, time.Now()).
+		Where("conversations.type <> ?", entities.ConversationTypeEvent).
 		Order("conversations.last_message_at DESC").
 		Limit(limit)
 
@@ -314,4 +317,18 @@ func (r *chatRepository) PurgeDeletedMessages(ctx context.Context, deletedBefore
 			LIMIT ?
 		)`, deletedBefore, limit)
 	return res.RowsAffected, res.Error
+}
+
+func (r *chatRepository) EventChatState(ctx context.Context, conversationID, senderID uuid.UUID) (repository.EventChatState, error) {
+	var st repository.EventChatState
+	err := r.db.WithContext(ctx).Raw(`
+		SELECT c.type = 'event' AS is_event,
+		       COALESCE(e.status = 'ongoing', false) AS ongoing,
+		       EXISTS (SELECT 1 FROM event_participants p JOIN users u ON u.entity_id = p.entity_id
+		               WHERE p.event_id = c.event_id AND u.id = @sender AND p.removed_at IS NULL) AS sender_in,
+		       COALESCE((SELECT entities_blocked(m.entity1_id, m.entity2_id) FROM event_matches m WHERE m.id = c.event_match_id), false) AS blocked
+		FROM conversations c
+		LEFT JOIN events e ON e.id = c.event_id
+		WHERE c.id = @conv`, sql.Named("conv", conversationID), sql.Named("sender", senderID)).Scan(&st).Error
+	return st, err
 }

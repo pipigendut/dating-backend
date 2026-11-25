@@ -108,6 +108,11 @@ func (w *NotificationWorker) HandleNotificationGroupTask(ctx context.Context, t 
 			"sender_id":         lastMsg.SenderID.String(),
 			"type":              string(conv.Type),
 		}
+		// An event chat opens inside its event in the app.
+		if conv.Type == entities.ConversationTypeEvent && conv.EventID != nil {
+			data["notification_type"] = "event_message"
+			data["event_id"] = conv.EventID.String()
+		}
 
 		if sender != nil {
 			data["sender_name"] = sender.FullName
@@ -369,4 +374,25 @@ func (w *NotificationWorker) HandleEventInviteTask(ctx context.Context, t *asynq
 	}
 	log.Printf("[FCM] Sending event invite notification to user %s", p.UserID)
 	return w.push.SendMulticast(ctx, tokens, "You're invited to an event 🎉", fmt.Sprintf("You were invited to %s. Open Swipee to join.", p.EventTitle), data)
+}
+
+// HandleEventNoticeTask sends a worded event notification (a match, a
+// comment, the results) to its users.
+func (w *NotificationWorker) HandleEventNoticeTask(ctx context.Context, t *asynq.Task) error {
+	var p services.EventNoticePayload
+	if err := json.Unmarshal(t.Payload(), &p); err != nil {
+		return fmt.Errorf("json.Unmarshal failed: %v: %w", err, asynq.SkipRetry)
+	}
+	if w.push == nil {
+		return nil
+	}
+	var tokens []string
+	for _, userID := range p.UserIDs {
+		tokens = append(tokens, w.getTokensForUser(ctx, userID)...)
+	}
+	if len(tokens) == 0 {
+		return nil
+	}
+	log.Printf("[FCM] Sending %s to %d user(s)", p.Data["notification_type"], len(p.UserIDs))
+	return w.push.SendMulticast(ctx, tokens, p.Title, p.Body, p.Data)
 }

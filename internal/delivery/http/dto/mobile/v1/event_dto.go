@@ -60,6 +60,8 @@ type EventParticipantResponse struct {
 	PhotoURL   string     `json:"photo_url,omitempty"`
 	IsVerified bool       `json:"is_verified"`
 	JoinedAt   time.Time  `json:"joined_at"`
+	// LikedByMe: the viewing participant liked them.
+	LikedByMe bool `json:"liked_by_me"`
 }
 
 // EventInviteResponse is an invite as its organizers see it.
@@ -113,4 +115,81 @@ type EventInvitePage struct {
 	Page     int                   `json:"page"`
 	PageSize int                   `json:"page_size"`
 	Total    int64                 `json:"total"`
+}
+
+// EventPersonCard is someone in an event, as lists show them.
+type EventPersonCard struct {
+	EntityID   uuid.UUID  `json:"entity_id"`
+	UserID     *uuid.UUID `json:"user_id,omitempty"`
+	Name       string     `json:"name"`
+	Age        int        `json:"age"`
+	PhotoURL   string     `json:"photo_url,omitempty"`
+	IsVerified bool       `json:"is_verified"`
+}
+
+type EventMatchResponse struct {
+	MatchID        uuid.UUID       `json:"match_id"`
+	MatchedAt      time.Time       `json:"matched_at"`
+	Person         EventPersonCard `json:"person"`
+	ConversationID *uuid.UUID      `json:"conversation_id,omitempty"`
+	LastMessage    string          `json:"last_message,omitempty"`
+	LastMessageAt  *time.Time      `json:"last_message_at,omitempty"`
+}
+
+// EventProfileResponse is a participant's profile inside an event.
+type EventProfileResponse struct {
+	EntityID  uuid.UUID           `json:"entity_id"`
+	Profile   UserResponse        `json:"profile"`
+	LikedByMe bool                `json:"liked_by_me"`
+	Match     *EventMatchResponse `json:"match,omitempty"`
+}
+
+type EventLikeResponse struct {
+	Matched        bool       `json:"matched"`
+	ConversationID *uuid.UUID `json:"conversation_id,omitempty"`
+}
+
+type EventCommentResponse struct {
+	ID        uuid.UUID              `json:"id"`
+	ParentID  *uuid.UUID             `json:"parent_id,omitempty"`
+	Body      string                 `json:"body"`
+	CreatedAt time.Time              `json:"created_at"`
+	Author    EventPersonCard        `json:"author"`
+	CanDelete bool                   `json:"can_delete"`
+	Replies   []EventCommentResponse `json:"replies,omitempty"`
+}
+
+type EventCommentPage struct {
+	Items    []EventCommentResponse `json:"items"`
+	Page     int                    `json:"page"`
+	PageSize int                    `json:"page_size"`
+	Total    int64                  `json:"total"`
+}
+
+type AddEventCommentRequest struct {
+	Body string `json:"body" binding:"required"`
+	// ParentID replies to a comment (a reply to a reply goes under the same
+	// top-level comment).
+	ParentID *uuid.UUID `json:"parent_id"`
+}
+
+type ReportEventCommentRequest struct {
+	Reason  string `json:"reason" binding:"required"`
+	Details string `json:"details"`
+}
+
+type EventResultResponse struct {
+	Rank   int             `json:"rank"`
+	Likes  int             `json:"likes"`
+	Person EventPersonCard `json:"person"`
+}
+
+// EventResultsResponse is the frozen ranking: the top 10 and your own place
+// for a participant, every place (paged) for an organizer.
+type EventResultsResponse struct {
+	Items    []EventResultResponse `json:"items"`
+	Total    int64                 `json:"total"`
+	Page     int                   `json:"page"`
+	PageSize int                   `json:"page_size"`
+	Mine     *EventResultResponse  `json:"mine,omitempty"`
 }

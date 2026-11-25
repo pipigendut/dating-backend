@@ -16,7 +16,7 @@ import (
 func (f *fixture) eventService() *EventService {
 	auditor := NewAuditor(impl.NewAuditRepository(f.db))
 	users := NewUserService(impl.NewBackofficeRepository(f.db), impl.NewCatalogRepository(f.db), impl.NewSessionRepo(f.db), nil, auditor)
-	return NewEventService(impl.NewEventRepository(f.db), users, nil, auditor)
+	return NewEventService(impl.NewEventRepository(f.db), users, nil, nil, auditor)
 }
 
 func validEvent() SaveEventInput {

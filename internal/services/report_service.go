@@ -26,12 +26,21 @@ const (
 type ReportService struct {
 	reports  repository.ReportRepository
 	entities repository.EntityRepository
-	blocks   *BlockService // may be nil
+	events   repository.EventRepository // may be nil
+	users    repository.UserRepository  // may be nil (needed with events)
+	blocks   *BlockService              // may be nil
 	now      func() time.Time
 }
 
 func NewReportService(reports repository.ReportRepository, entityRepo repository.EntityRepository, blocks *BlockService) *ReportService {
 	return &ReportService{reports: reports, entities: entityRepo, blocks: blocks, now: time.Now}
+}
+
+// WithEvents lets reports say which event they come from (checking the
+// reporter belongs to it).
+func (s *ReportService) WithEvents(events repository.EventRepository, users repository.UserRepository) *ReportService {
+	s.events, s.users = events, users
+	return s
 }
 
 // RecentEndedChats lists who the user chatted with in chats that ended
@@ -53,6 +62,29 @@ type ReportInput struct {
 	ConversationID *uuid.UUID
 	// AlsoBlock blocks the reported entity as well.
 	AlsoBlock bool
+
+	// EventID is set when reporting from inside an event; the reporter must
+	// organize it or take part in it.
+	EventID *uuid.UUID
+	// EventComment is set when reporting a comment in an event: the comment
+	// becomes the evidence. EventCommentAuthor is its author's name.
+	EventComment       *entities.EventComment
+	EventCommentAuthor string
+}
+
+// inEvent reports whether userID organizes or takes part in the event.
+func (s *ReportService) inEvent(ctx context.Context, userID, eventID uuid.UUID) (bool, error) {
+	if s.events == nil || s.users == nil {
+		return false, nil
+	}
+	if org, err := s.events.IsOrganizer(ctx, eventID, userID); err != nil || org {
+		return org, err
+	}
+	user, err := s.users.GetByID(userID)
+	if err != nil {
+		return false, err
+	}
+	return s.events.IsParticipant(ctx, eventID, user.EntityID)
 }
 
 // Report files a report. Reporting the same entity again while the first
@@ -98,7 +130,22 @@ func (s *ReportService) Report(ctx context.Context, userID uuid.UUID, in ReportI
 		TargetName:       targetName,
 		TargetUserIDs:    targetUsers,
 	}
-	if in.ConversationID != nil {
+	if in.EventID != nil {
+		ok, err := s.inEvent(ctx, userID, *in.EventID)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return fmt.Errorf("%w: you are not in that event", ErrInvalidReport)
+		}
+		report.EventID = in.EventID
+	}
+	if c := in.EventComment; c != nil {
+		report.EventCommentID = &c.ID
+		report.Evidence = []entities.ReportMessage{{
+			SenderID: c.AuthorUserID, SenderName: in.EventCommentAuthor, Type: "comment", Content: c.Body, SentAt: c.CreatedAt,
+		}}
+	} else if in.ConversationID != nil {
 		msgs, ok, err := s.reports.ChatEvidence(ctx, *in.ConversationID, userID, in.EntityID, reportEvidenceMessages)
 		if err != nil {
 			return err

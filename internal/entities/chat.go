@@ -11,6 +11,9 @@ type ConversationType string
 const (
 	ConversationTypeDirect ConversationType = "direct"
 	ConversationTypeGroup  ConversationType = "group"
+	// ConversationTypeEvent is the chat of an event match: kept out of the
+	// app's own chat lists, read-only once the event is over.
+	ConversationTypeEvent ConversationType = "event"
 )
 
 type Conversation struct {
@@ -27,6 +30,10 @@ type Conversation struct {
 	// evidence, then purged.
 	EndedEntity1ID *uuid.UUID `gorm:"type:uuid" json:"-"`
 	EndedEntity2ID *uuid.UUID `gorm:"type:uuid" json:"-"`
+
+	// Set on an event match's chat (Type event).
+	EventID      *uuid.UUID `gorm:"type:uuid" json:"-"`
+	EventMatchID *uuid.UUID `gorm:"type:uuid" json:"-"`
 
 	Participants []ConversationParticipant `gorm:"foreignKey:ConversationID" json:"participants,omitempty"`
 	Messages     []Message                 `gorm:"foreignKey:ConversationID" json:"messages,omitempty"`

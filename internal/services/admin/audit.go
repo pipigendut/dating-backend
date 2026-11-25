@@ -25,6 +25,7 @@ const (
 	ActionEventOrganizerAdd      = "event.organizer_add"
 	ActionEventOrganizerRemove   = "event.organizer_remove"
 	ActionEventParticipantRemove = "event.participant_remove"
+	ActionEventCommentDelete     = "event.comment_delete"
 	ActionMediaDelete            = "media.delete"
 	ActionConfigUpdate           = "config.update"
 	ActionConfigReload           = "config.reload"
