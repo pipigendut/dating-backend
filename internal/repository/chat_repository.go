@@ -15,6 +15,10 @@ type ChatRepository interface {
 	// limit chats that ended (an unmatch or a disbanded group) before the
 	// given time, and returns how many it deleted.
 	PurgeEndedConversations(ctx context.Context, endedBefore time.Time, limit int) (int64, error)
+	// PurgeDeletedMessages deletes for good up to limit messages that were
+	// hidden (soft-deleted, e.g. those of a deleted account in a group chat)
+	// before the given time, and returns how many it deleted.
+	PurgeDeletedMessages(ctx context.Context, deletedBefore time.Time, limit int) (int64, error)
 	BlockStatus(ctx context.Context, userID uuid.UUID, conversationIDs []uuid.UUID) (map[uuid.UUID]entities.ConversationBlock, error)
 	// ConversationsAffectedByBlock returns the conversations whose lock can
 	// change when userID blocks or unblocks entityID: between the user (or a

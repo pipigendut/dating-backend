@@ -61,7 +61,9 @@ func (r *reportRepository) ChatEvidence(ctx context.Context, conversationID, rep
 	return msgs, true, err
 }
 
-// lastMessages returns the last messages of a conversation, oldest first.
+// lastMessages returns the last messages of a conversation, oldest first,
+// including messages hidden within EndedChatRetention (those of a deleted
+// account).
 func (r *reportRepository) lastMessages(ctx context.Context, conversationID uuid.UUID, limit int) ([]entities.ReportMessage, error) {
 	var msgs []entities.ReportMessage
 	err := r.db.WithContext(ctx).Raw(`
@@ -71,10 +73,10 @@ func (r *reportRepository) lastMessages(ctx context.Context, conversationID uuid
 			       m.created_at AS sent_at
 			FROM messages m
 			LEFT JOIN users u ON u.id = m.sender_id
-			WHERE m.conversation_id = ? AND m.deleted_at IS NULL
+			WHERE m.conversation_id = ? AND (m.deleted_at IS NULL OR m.deleted_at >= ?)
 			ORDER BY m.created_at DESC
 			LIMIT ?
-		) last ORDER BY sent_at`, conversationID, limit).Scan(&msgs).Error
+		) last ORDER BY sent_at`, conversationID, time.Now().Add(-entities.EndedChatRetention), limit).Scan(&msgs).Error
 	return msgs, err
 }
 

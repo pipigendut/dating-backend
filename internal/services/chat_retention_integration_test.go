@@ -2,10 +2,13 @@ package services
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/hibiken/asynq"
+	"github.com/pipigendut/dating-backend/internal/background/jobs"
 	"github.com/pipigendut/dating-backend/internal/entities"
 	"github.com/pipigendut/dating-backend/internal/repository/impl"
 )
@@ -211,5 +214,114 @@ func TestEndedChatsArePurgedAfterTheRetention(t *testing.T) {
 		if rep.ConversationID != nil || len(rep.Evidence) != 1 || rep.Evidence[0].Content != "old chat" {
 			t.Fatalf("report after the purge = %+v", rep)
 		}
+	}
+}
+
+func (f *swipeFixture) deleteAccount(u *entities.User) {
+	f.t.Helper()
+	if err := f.db.Delete(&entities.User{}, "id = ?", u.ID).Error; err != nil {
+		f.t.Fatal(err)
+	}
+	payload, _ := json.Marshal(jobs.UserCleanupPayload{UserID: u.ID})
+	if err := jobs.NewUserCleanupHandler(f.db, nil).ProcessTask(context.Background(), asynq.NewTask(jobs.TaskUserCleanup, payload)); err != nil {
+		f.t.Fatalf("account cleanup: %v", err)
+	}
+}
+
+func TestDeletedAccountChatsAreKeptForReports(t *testing.T) {
+	ctx := context.Background()
+	f := newSwipeFixture(t, 100)
+	alice, bob, carol, dave, erin, zoe := f.user("alice"), f.user("bob"), f.user("carol"), f.user("dave"), f.user("erin"), f.user("zoe")
+	chats := impl.NewChatRepository(f.db)
+
+	// bob and alice chat directly.
+	direct := f.chatWith(bob, alice, bob.EntityID, alice.EntityID, "pay me", "no", "you will regret it")
+	// bob is in carol's group, which chats with dave; dave replies to bob.
+	carolsGroup := f.group("carol & bob", carol, bob)
+	groupChat := f.chatWith(carol, dave, carolsGroup.EntityID, dave.EntityID, "hi from carol", "hi dave here")
+	bobsLine := &entities.Message{ConversationID: groupChat.ID, SenderID: bob.ID, Type: entities.MessageTypeText, Content: "bob says something nasty"}
+	bobsLine.ID = uuid.New()
+	if err := chats.CreateMessage(ctx, bobsLine); err != nil {
+		t.Fatal(err)
+	}
+	reply := &entities.Message{ConversationID: groupChat.ID, SenderID: dave.ID, Type: entities.MessageTypeText, Content: "what?", ReplyToID: &bobsLine.ID}
+	reply.ID = uuid.New()
+	if err := chats.CreateMessage(ctx, reply); err != nil {
+		t.Fatal(err)
+	}
+	// bob owns a group (with erin) that chats with zoe.
+	bobsGroup := f.group("bob & erin", bob, erin)
+	owned := f.chatWith(bob, zoe, bobsGroup.EntityID, zoe.EntityID, "hey zoe", "hi")
+
+	f.deleteAccount(bob)
+
+	// The direct chat ended: gone for alice, messages kept.
+	if in, _ := chats.IsParticipant(ctx, direct.ID, alice.ID); in {
+		t.Fatal("alice still has the chat with the deleted account")
+	}
+	if n := f.count("SELECT count(*) FROM messages WHERE conversation_id = ?", direct.ID); n != 3 {
+		t.Fatalf("direct chat messages kept = %d, want 3", n)
+	}
+	// In carol's group chat, bob's message is hidden from the others but kept.
+	shown, _ := chats.GetConversationMessages(ctx, groupChat.ID, 50, 0)
+	for _, m := range shown {
+		if m.SenderID == bob.ID {
+			t.Fatal("the deleted account's message is still shown in the group chat")
+		}
+	}
+	if len(shown) != 3 {
+		t.Fatalf("group chat shows %d messages, want the 3 others", len(shown))
+	}
+	if n := f.count("SELECT count(*) FROM messages WHERE id = ?", bobsLine.ID); n != 1 {
+		t.Fatal("the hidden message was deleted at once")
+	}
+	if in, _ := chats.IsParticipant(ctx, groupChat.ID, carol.ID); !in {
+		t.Fatal("carol lost her group chat")
+	}
+	// bob's own group's chat with zoe ended, messages kept.
+	if in, _ := chats.IsParticipant(ctx, owned.ID, zoe.ID); in {
+		t.Fatal("zoe still has the chat with the deleted account's group")
+	}
+	if n := f.count("SELECT count(*) FROM messages WHERE conversation_id = ?", owned.ID); n != 2 {
+		t.Fatalf("owned group chat messages kept = %d, want 2", n)
+	}
+
+	// alice can still report bob, with the chat as evidence.
+	r := f.reports()
+	if err := r.Report(ctx, alice.ID, ReportInput{EntityID: bob.EntityID, Reason: entities.ReportReasonHarassment}); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.reportsOn(bob.EntityID); len(got) != 1 || len(got[0].Evidence) != 3 || got[0].Evidence[2].Content != "you will regret it" {
+		t.Fatalf("report on the deleted account = %+v", got)
+	}
+	// dave's report from the group chat includes bob's hidden message.
+	if err := r.Report(ctx, dave.ID, ReportInput{EntityID: carolsGroup.EntityID, Reason: entities.ReportReasonHarassment, ConversationID: &groupChat.ID}); err != nil {
+		t.Fatal(err)
+	}
+	ev := f.reportsOn(carolsGroup.EntityID)[0].Evidence
+	found := false
+	for _, m := range ev {
+		found = found || m.Content == "bob says something nasty"
+	}
+	if !found {
+		t.Fatalf("the hidden message is missing from the evidence: %+v", ev)
+	}
+
+	// After the retention everything of bob's goes; dave's reply stays.
+	f.db.Exec("UPDATE messages SET deleted_at = now() - interval '31 days' WHERE id = ?", bobsLine.ID)
+	f.db.Exec("UPDATE conversations SET deleted_at = now() - interval '31 days' WHERE id IN (?, ?)", direct.ID, owned.ID)
+	cutoff := time.Now().Add(-entities.EndedChatRetention)
+	if _, err := chats.PurgeDeletedMessages(ctx, cutoff, 100); err != nil {
+		t.Fatalf("purging hidden messages: %v", err)
+	}
+	if _, err := chats.PurgeEndedConversations(ctx, cutoff, 100); err != nil {
+		t.Fatal(err)
+	}
+	if n := f.count("SELECT count(*) FROM messages WHERE id = ? OR conversation_id IN (?, ?)", bobsLine.ID, direct.ID, owned.ID); n != 0 {
+		t.Fatalf("%d messages of the deleted account survived the purge", n)
+	}
+	var kept entities.Message
+	if err := f.db.First(&kept, "id = ?", reply.ID).Error; err != nil || kept.ReplyToID != nil {
+		t.Fatalf("dave's reply after the purge: %+v, %v", kept.ReplyToID, err)
 	}
 }

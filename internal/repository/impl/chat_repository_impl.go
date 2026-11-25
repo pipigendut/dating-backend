@@ -304,3 +304,14 @@ func (r *chatRepository) PurgeEndedConversations(ctx context.Context, endedBefor
 		)`, endedBefore, limit)
 	return res.RowsAffected, res.Error
 }
+
+func (r *chatRepository) PurgeDeletedMessages(ctx context.Context, deletedBefore time.Time, limit int) (int64, error) {
+	res := r.db.WithContext(ctx).Exec(`
+		DELETE FROM messages WHERE id IN (
+			SELECT id FROM messages
+			WHERE deleted_at IS NOT NULL AND deleted_at < ?
+			ORDER BY deleted_at
+			LIMIT ?
+		)`, deletedBefore, limit)
+	return res.RowsAffected, res.Error
+}

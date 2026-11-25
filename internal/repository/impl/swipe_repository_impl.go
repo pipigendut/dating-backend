@@ -2,7 +2,6 @@ package impl
 
 import (
 	"context"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/pipigendut/dating-backend/internal/entities"
@@ -88,26 +87,11 @@ func (r *swipeRepository) DeleteMatch(ctx context.Context, entity1ID, entity2ID 
 		// 1. Find Match to get ID
 		var match entities.Match
 		if err := tx.Where("entity1_id = ? AND entity2_id = ?", id1, id2).First(&match).Error; err == nil {
-			// 2. End the chat. Removing its participants closes it for both
-			// sides at once (every chat endpoint checks them). Its messages
-			// stay for EndedChatRetention, so someone cannot unmatch to erase
-			// what they wrote before being reported; a purge removes them later.
-			var conv entities.Conversation
-			if err := tx.Where("entity_id = ?", match.ID).First(&conv).Error; err == nil {
-				if err := tx.Where("conversation_id = ?", conv.ID).Delete(&entities.ConversationParticipant{}).Error; err != nil {
-					return err
-				}
-				if err := tx.Where("conversation_id = ?", conv.ID).Delete(&entities.MessageRead{}).Error; err != nil {
-					return err
-				}
-				if err := tx.Model(&entities.Conversation{}).Where("id = ?", conv.ID).Updates(map[string]any{
-					"entity_id":        nil,
-					"ended_entity1_id": match.Entity1ID,
-					"ended_entity2_id": match.Entity2ID,
-					"deleted_at":       time.Now(),
-				}).Error; err != nil {
-					return err
-				}
+			// 2. End the chat: gone for both at once, but its messages are kept
+			// for EndedChatRetention, so someone cannot unmatch to erase what
+			// they wrote before being reported.
+			if err := EndMatchChats(tx, []uuid.UUID{match.ID}); err != nil {
+				return err
 			}
 
 			// 3. Delete Match

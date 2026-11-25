@@ -167,7 +167,8 @@ func (a *App) Run() {
 }
 
 // purgeEndedChats periodically deletes, for good, chats that ended (by an
-// unmatch or a disbanded group) more than EndedChatRetention ago. Every
+// unmatch, a deleted account or a disbanded group) and hidden messages (of a
+// deleted account in a group chat) more than EndedChatRetention ago. Every
 // instance runs it; the delete is idempotent. Attachments of the deleted
 // messages are then removed by purgeAbandonedMedia.
 func purgeEndedChats(chats repository.ChatRepository) {
@@ -178,20 +179,29 @@ func purgeEndedChats(chats repository.ChatRepository) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for range ticker.C {
-		total := int64(0)
-		for {
-			n, err := chats.PurgeEndedConversations(context.Background(), time.Now().Add(-entities.EndedChatRetention), batch)
-			if err != nil {
-				log.Printf("[Chat] purge of ended chats failed: %v", err)
-				break
+		cutoff := time.Now().Add(-entities.EndedChatRetention)
+		for _, p := range []struct {
+			what  string
+			purge func(context.Context, time.Time, int) (int64, error)
+		}{
+			{"ended chat(s)", chats.PurgeEndedConversations},
+			{"hidden message(s)", chats.PurgeDeletedMessages},
+		} {
+			total := int64(0)
+			for {
+				n, err := p.purge(context.Background(), cutoff, batch)
+				if err != nil {
+					log.Printf("[Chat] purge of %s failed: %v", p.what, err)
+					break
+				}
+				total += n
+				if n < batch {
+					break
+				}
 			}
-			total += n
-			if n < batch {
-				break
+			if total > 0 {
+				log.Printf("[Chat] purged %d %s", total, p.what)
 			}
-		}
-		if total > 0 {
-			log.Printf("[Chat] purged %d ended chat(s)", total)
 		}
 	}
 }

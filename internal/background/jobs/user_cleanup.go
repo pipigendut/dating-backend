@@ -10,6 +10,7 @@ import (
 	"github.com/hibiken/asynq"
 	"github.com/pipigendut/dating-backend/internal/background"
 	"github.com/pipigendut/dating-backend/internal/entities"
+	"github.com/pipigendut/dating-backend/internal/repository/impl"
 	"gorm.io/gorm"
 )
 
@@ -61,6 +62,16 @@ func (h *UserCleanupHandler) ProcessTask(ctx context.Context, t *asynq.Task) err
 			if err := tx.Unscoped().Where("swiper_entity_id = ? OR swiped_entity_id = ?", entityID, entityID).Delete(&entities.Swipe{}).Error; err != nil {
 				return fmt.Errorf("failed to delete swipes: %w", err)
 			}
+			// The chats of these matches end like after an unmatch: gone for
+			// the other person at once, messages kept for EndedChatRetention
+			// so they can still be reported, then purged.
+			var matchIDs []uuid.UUID
+			if err := tx.Model(&entities.Match{}).Where("entity1_id = ? OR entity2_id = ?", entityID, entityID).Pluck("id", &matchIDs).Error; err != nil {
+				return fmt.Errorf("failed to find matches: %w", err)
+			}
+			if err := impl.EndMatchChats(tx, matchIDs); err != nil {
+				return fmt.Errorf("failed to end match chats: %w", err)
+			}
 			if err := tx.Unscoped().Where("entity1_id = ? OR entity2_id = ?", entityID, entityID).Delete(&entities.Match{}).Error; err != nil {
 				return fmt.Errorf("failed to delete matches: %w", err)
 			}
@@ -89,20 +100,19 @@ func (h *UserCleanupHandler) ProcessTask(ctx context.Context, t *asynq.Task) err
 			// b. Identify conversation type
 			var conv entities.Conversation
 			if err := tx.Unscoped().First(&conv, "id = ?", cp.ConversationID).Error; err == nil {
-				// If it's a direct chat, we purge the whole conversation
+				// A direct chat ends (match chats already did in stage 1): hidden
+				// for everyone, messages kept for EndedChatRetention, then purged.
 				if conv.Type == entities.ConversationTypeDirect {
-					if err := tx.Unscoped().Where("conversation_id = ?", cp.ConversationID).Delete(&entities.Message{}).Error; err != nil {
-						return fmt.Errorf("failed to delete messages in direct chat: %w", err)
-					}
 					if err := tx.Unscoped().Where("conversation_id = ?", cp.ConversationID).Delete(&entities.ConversationParticipant{}).Error; err != nil {
 						return fmt.Errorf("failed to delete participants in direct chat: %w", err)
 					}
-					if err := tx.Unscoped().Delete(&conv).Error; err != nil {
-						return fmt.Errorf("failed to delete direct conversation record: %w", err)
+					if err := tx.Delete(&conv).Error; err != nil {
+						return fmt.Errorf("failed to end direct conversation: %w", err)
 					}
 				} else {
-					// Group chat: only remove this user's trace
-					if err := tx.Unscoped().Where("conversation_id = ? AND sender_id = ?", cp.ConversationID, userID).Delete(&entities.Message{}).Error; err != nil {
+					// Group chat: hide this user's messages from the others now
+					// (soft delete); they are purged after EndedChatRetention.
+					if err := tx.Where("conversation_id = ? AND sender_id = ?", cp.ConversationID, userID).Delete(&entities.Message{}).Error; err != nil {
 						return fmt.Errorf("failed to delete user messages in group: %w", err)
 					}
 					if err := tx.Unscoped().Delete(&cp).Error; err != nil {
@@ -145,20 +155,16 @@ func (h *UserCleanupHandler) ProcessTask(ctx context.Context, t *asynq.Task) err
 					return fmt.Errorf("failed to pluck match IDs for group: %w", err)
 				}
 
-				// Find all conversation IDs linked to this group (internal squad chat) or matches
+				// The group's match chats end like after an unmatch (kept for
+				// EndedChatRetention, then purged).
+				if err := impl.EndMatchChats(tx, matchIDs); err != nil {
+					return fmt.Errorf("failed to end group match chats: %w", err)
+				}
+
+				// The group's own (internal squad) chat, if any, goes at once.
 				var convIDs []uuid.UUID
 				if err := tx.Model(&entities.Conversation{}).Where("entity_id = ?", groupEntityID).Pluck("id", &convIDs).Error; err != nil {
 					return fmt.Errorf("failed to pluck internal squad chat IDs: %w", err)
-				}
-
-				if len(matchIDs) > 0 {
-					var matchConvIDs []uuid.UUID
-					if err := tx.Model(&entities.Conversation{}).
-						Where("entity_id IN ?", matchIDs).
-						Pluck("id", &matchConvIDs).Error; err != nil {
-						return fmt.Errorf("failed to pluck match conversation IDs for group: %w", err)
-					}
-					convIDs = append(convIDs, matchConvIDs...)
 				}
 
 				if len(convIDs) > 0 {
