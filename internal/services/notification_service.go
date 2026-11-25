@@ -17,7 +17,10 @@ const (
 	TaskTypeNotificationLike  = "notification:like"
 	// TaskTypeNotificationVerification tells a user an admin decided their face verification.
 	TaskTypeNotificationVerification = "notification:verification"
-	NotificationDebounceSec          = 10
+	// TaskTypeNotificationReportReviewed tells reporters a moderator reviewed
+	// their report.
+	TaskTypeNotificationReportReviewed = "notification:report_reviewed"
+	NotificationDebounceSec            = 10
 )
 
 type NotificationTaskPayload struct {
@@ -45,11 +48,18 @@ type VerificationNotificationPayload struct {
 	ReviewNote string    `json:"review_note,omitempty"`
 }
 
+// ReportReviewedPayload names the users whose reports a moderator closed.
+// The notice does not say what was decided.
+type ReportReviewedPayload struct {
+	UserIDs []uuid.UUID `json:"user_ids"`
+}
+
 type NotificationService interface {
 	TriggerChatNotification(ctx context.Context, conversationID, lastMessageID uuid.UUID) error
 	TriggerMatchNotification(ctx context.Context, swiperEntityID, swipedEntityID, matchID uuid.UUID) error
 	TriggerLikeNotification(ctx context.Context, likerEntityID, targetEntityID uuid.UUID, isCrush bool) error
 	TriggerVerificationNotification(ctx context.Context, payload VerificationNotificationPayload) error
+	TriggerReportReviewedNotification(ctx context.Context, userIDs []uuid.UUID) error
 }
 
 type notificationService struct {
@@ -127,6 +137,16 @@ func (s *notificationService) TriggerVerificationNotification(ctx context.Contex
 	payload, _ := json.Marshal(p)
 	// Retried by the queue if FCM is briefly unavailable; the decision itself is already saved.
 	task := asynq.NewTask(TaskTypeNotificationVerification, payload, asynq.MaxRetry(5))
+	_, err := s.asynqClient.EnqueueContext(ctx, task)
+	return err
+}
+
+func (s *notificationService) TriggerReportReviewedNotification(ctx context.Context, userIDs []uuid.UUID) error {
+	if len(userIDs) == 0 {
+		return nil
+	}
+	payload, _ := json.Marshal(ReportReviewedPayload{UserIDs: userIDs})
+	task := asynq.NewTask(TaskTypeNotificationReportReviewed, payload, asynq.MaxRetry(5))
 	_, err := s.asynqClient.EnqueueContext(ctx, task)
 	return err
 }

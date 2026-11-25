@@ -145,7 +145,7 @@ func initAdmin(infra *Infrastructure, repos *Repositories, svcs *Services, chatH
 		Auth:          authSvc,
 		Accounts:      adminsvc.NewAccountService(repos.Admin, repos.Role, authSvc, auditor),
 		Users:         usersSvc,
-		Reports:       adminsvc.NewReportService(repos.Report, usersSvc, auditor),
+		Reports:       adminsvc.NewReportService(repos.Report, usersSvc, svcs.Notification, auditor),
 		Verifications: adminsvc.NewVerificationService(svcs.Verify, auditor),
 		Media:         adminsvc.NewMediaService(repos.Backoffice, svcs.Media, auditor),
 		Configs:       adminsvc.NewConfigService(svcs.Config, func() error { return seeds.SeedMasterData(infra.DB) }, auditor),

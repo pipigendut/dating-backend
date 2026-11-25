@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"slices"
 	"strings"
 	"time"
@@ -20,11 +21,36 @@ type ReportService struct {
 	reports repository.ReportRepository
 	users   *UserService
 	auditor *Auditor
+	notify  reviewNotifier // may be nil
 	now     func() time.Time
 }
 
-func NewReportService(reports repository.ReportRepository, users *UserService, auditor *Auditor) *ReportService {
-	return &ReportService{reports: reports, users: users, auditor: auditor, now: time.Now}
+// reviewNotifier tells reporters their report was reviewed.
+type reviewNotifier interface {
+	TriggerReportReviewedNotification(ctx context.Context, userIDs []uuid.UUID) error
+}
+
+func NewReportService(reports repository.ReportRepository, users *UserService, notify reviewNotifier, auditor *Auditor) *ReportService {
+	return &ReportService{reports: reports, users: users, notify: notify, auditor: auditor, now: time.Now}
+}
+
+// tellReporters lets each reporter know, once, that their report was
+// reviewed. A failure is logged: the decision itself is already saved.
+func (s *ReportService) tellReporters(ctx context.Context, reporters []uuid.UUID) {
+	if s.notify == nil || len(reporters) == 0 {
+		return
+	}
+	seen := map[uuid.UUID]bool{}
+	var unique []uuid.UUID
+	for _, id := range reporters {
+		if !seen[id] {
+			seen[id] = true
+			unique = append(unique, id)
+		}
+	}
+	if err := s.notify.TriggerReportReviewedNotification(ctx, unique); err != nil {
+		log.Printf("[Reports] failed to notify %d reporter(s): %v", len(unique), err)
+	}
 }
 
 // ReportDetail is a report with the people behind the reported entity, so a
@@ -102,7 +128,7 @@ func (s *ReportService) closed(ctx context.Context, id uuid.UUID) error {
 
 // Dismiss closes a report without action.
 func (s *ReportService) Dismiss(ctx context.Context, actor Actor, id uuid.UUID, note string) error {
-	ok, err := s.reports.Resolve(ctx, id, repository.ReportResolution{
+	reporter, ok, err := s.reports.Resolve(ctx, id, repository.ReportResolution{
 		Status:  entities.ReportStatusDismissed,
 		AdminID: actor.adminID(),
 		Note:    strings.TrimSpace(note),
@@ -115,6 +141,7 @@ func (s *ReportService) Dismiss(ctx context.Context, actor Actor, id uuid.UUID, 
 		return s.closed(ctx, id)
 	}
 	s.auditor.Record(ctx, actor, ActionReportDismiss, "report", id.String(), map[string]any{"note": strings.TrimSpace(note)})
+	s.tellReporters(ctx, []uuid.UUID{reporter})
 	return nil
 }
 
@@ -156,7 +183,7 @@ func (s *ReportService) Act(ctx context.Context, actor Actor, id uuid.UUID, in A
 	if err := s.users.Ban(ctx, actor, in.UserID, in.BanReason); err != nil {
 		return 0, err
 	}
-	closed, err := s.reports.ResolveOpenOnEntity(ctx, item.ReportedEntityID, repository.ReportResolution{
+	reporters, err := s.reports.ResolveOpenOnEntity(ctx, item.ReportedEntityID, repository.ReportResolution{
 		Status:       entities.ReportStatusActioned,
 		AdminID:      actor.adminID(),
 		Note:         strings.TrimSpace(in.Note),
@@ -166,8 +193,10 @@ func (s *ReportService) Act(ctx context.Context, actor Actor, id uuid.UUID, in A
 	if err != nil {
 		return 0, err
 	}
+	closed := int64(len(reporters))
 	s.auditor.Record(ctx, actor, ActionReportAction, "report", id.String(), map[string]any{
 		"banned_user_id": in.UserID, "reports_closed": closed, "note": strings.TrimSpace(in.Note),
 	})
+	s.tellReporters(ctx, reporters)
 	return closed, nil
 }

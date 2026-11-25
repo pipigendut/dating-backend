@@ -320,3 +320,31 @@ func verificationMessage(p services.VerificationNotificationPayload) (title, bod
 	}
 	return "Verification not approved", body
 }
+
+// HandleReportReviewedTask tells reporters a moderator reviewed their report.
+// It never says what was decided: a reporter learns neither that someone was
+// banned nor that their report was dismissed.
+func (w *NotificationWorker) HandleReportReviewedTask(ctx context.Context, t *asynq.Task) error {
+	var p services.ReportReviewedPayload
+	if err := json.Unmarshal(t.Payload(), &p); err != nil {
+		return fmt.Errorf("json.Unmarshal failed: %v: %w", err, asynq.SkipRetry)
+	}
+	if w.push == nil {
+		return nil
+	}
+	var tokens []string
+	for _, userID := range p.UserIDs {
+		tokens = append(tokens, w.getTokensForUser(ctx, userID)...)
+	}
+	if len(tokens) == 0 {
+		return nil
+	}
+	title, body := reportReviewedMessage()
+	data := map[string]string{"notification_type": "report_reviewed"}
+	log.Printf("[FCM] Sending report reviewed notification to %d user(s)", len(p.UserIDs))
+	return w.push.SendMulticast(ctx, tokens, title, body, data)
+}
+
+func reportReviewedMessage() (title, body string) {
+	return "We reviewed your report", "Thanks for helping keep Swipee safe. Our team looked into what you reported."
+}

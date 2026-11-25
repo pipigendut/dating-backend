@@ -39,12 +39,12 @@ type ReportRepository interface {
 	// TargetSnapshot describes an entity as a report keeps it: its type, name
 	// and the users behind it.
 	TargetSnapshot(ctx context.Context, entityID uuid.UUID) (entityType, name string, userIDs []uuid.UUID, err error)
-	// Resolve closes one open report. It reports false when the report is not
-	// open (any more).
-	Resolve(ctx context.Context, id uuid.UUID, res ReportResolution) (bool, error)
+	// Resolve closes one open report and returns its reporter. It reports
+	// false when the report is not open (any more).
+	Resolve(ctx context.Context, id uuid.UUID, res ReportResolution) (uuid.UUID, bool, error)
 	// ResolveOpenOnEntity closes every open report on an entity and returns
-	// how many it closed.
-	ResolveOpenOnEntity(ctx context.Context, entityID uuid.UUID, res ReportResolution) (int64, error)
+	// the reporters of the reports it closed (one per report).
+	ResolveOpenOnEntity(ctx context.Context, entityID uuid.UUID, res ReportResolution) ([]uuid.UUID, error)
 }
 
 // EndedChatPartner is the other side of a chat that ended.

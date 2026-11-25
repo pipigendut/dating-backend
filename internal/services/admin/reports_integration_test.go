@@ -13,10 +13,24 @@ import (
 	"github.com/pipigendut/dating-backend/internal/services"
 )
 
+// notified records whom the report service told their report was reviewed.
+type notified struct{ calls [][]uuid.UUID }
+
+func (n *notified) TriggerReportReviewedNotification(_ context.Context, ids []uuid.UUID) error {
+	n.calls = append(n.calls, ids)
+	return nil
+}
+
 func (f *fixture) reportService() *ReportService {
+	svc, _ := f.reportServiceNotifying()
+	return svc
+}
+
+func (f *fixture) reportServiceNotifying() (*ReportService, *notified) {
 	auditor := NewAuditor(impl.NewAuditRepository(f.db))
 	users := NewUserService(impl.NewBackofficeRepository(f.db), impl.NewCatalogRepository(f.db), impl.NewSessionRepo(f.db), nil, auditor)
-	return NewReportService(impl.NewReportRepository(f.db), users, auditor)
+	n := &notified{}
+	return NewReportService(impl.NewReportRepository(f.db), users, n, auditor), n
 }
 
 func (f *fixture) fileReport(by *entities.User, entityID uuid.UUID, reason entities.ReportReason) uuid.UUID {
@@ -228,5 +242,45 @@ func TestReportOnAGroupSurvivesTheGroup(t *testing.T) {
 	// Nobody else through it.
 	if _, err := svc.Act(ctx, mod, filed.ID, ActInput{UserID: alice.ID, BanReason: "x"}); err == nil {
 		t.Fatal("acted on a closed report")
+	}
+}
+
+func TestReportersAreToldTheirReportWasReviewed(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	svc, n := f.reportServiceNotifying()
+	mod := f.actorFor(f.admin(f.role(false, rbac.ReportsView, rbac.ReportsManage, rbac.UsersManage)))
+	alice, bob, carol, dave := f.appUser("Alice"), f.appUser("Bob"), f.appUser("Carol"), f.appUser("Dave")
+
+	// Dismissing one report tells its reporter.
+	onDave := f.fileReport(alice, dave.EntityID, entities.ReportReasonFakeProfile)
+	if err := svc.Dismiss(ctx, mod, onDave, ""); err != nil {
+		t.Fatal(err)
+	}
+	if len(n.calls) != 1 || len(n.calls[0]) != 1 || n.calls[0][0] != alice.ID {
+		t.Fatalf("after dismissing: notified %v, want [alice]", n.calls)
+	}
+
+	// Acting on one report closes all on bob and tells every reporter once.
+	first := f.fileReport(alice, bob.EntityID, entities.ReportReasonHarassment)
+	f.fileReport(carol, bob.EntityID, entities.ReportReasonScam)
+	if _, err := svc.Act(ctx, mod, first, ActInput{UserID: bob.ID, BanReason: "harassment"}); err != nil {
+		t.Fatal(err)
+	}
+	last := n.calls[len(n.calls)-1]
+	got := map[uuid.UUID]bool{}
+	for _, id := range last {
+		got[id] = true
+	}
+	if len(n.calls) != 2 || len(last) != 2 || !got[alice.ID] || !got[carol.ID] {
+		t.Fatalf("after acting: notified %v, want alice and carol once each", n.calls)
+	}
+
+	// A refused action (already closed) tells nobody.
+	if err := svc.Dismiss(ctx, mod, onDave, ""); err == nil {
+		t.Fatal("dismissed twice")
+	}
+	if len(n.calls) != 2 {
+		t.Fatalf("a refused dismiss notified: %v", n.calls)
 	}
 }

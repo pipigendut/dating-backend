@@ -211,29 +211,31 @@ func (r *reportRepository) EntityUserIDs(ctx context.Context, entityID uuid.UUID
 	return ids, err
 }
 
-func resolutionUpdates(res repository.ReportResolution) map[string]any {
-	return map[string]any{
-		"status":               res.Status,
-		"resolved_at":          res.At,
-		"resolved_by_admin_id": res.AdminID,
-		"resolution_note":      res.Note,
-		"action_user_id":       res.ActionUserID,
-		"updated_at":           res.At,
+// resolve closes the open reports matching where and returns their reporters.
+func (r *reportRepository) resolve(ctx context.Context, res repository.ReportResolution, where string, arg uuid.UUID) ([]uuid.UUID, error) {
+	var reporters []uuid.UUID
+	err := r.db.WithContext(ctx).Raw(`
+		UPDATE user_reports
+		SET status = @status, resolved_at = @at, resolved_by_admin_id = @admin, resolution_note = @note,
+		    action_user_id = @action_user, updated_at = @at
+		WHERE `+where+` = @arg AND status = 'open'
+		RETURNING reporter_user_id`,
+		sql.Named("status", res.Status), sql.Named("at", res.At), sql.Named("admin", res.AdminID),
+		sql.Named("note", res.Note), sql.Named("action_user", res.ActionUserID), sql.Named("arg", arg)).
+		Scan(&reporters).Error
+	return reporters, err
+}
+
+func (r *reportRepository) Resolve(ctx context.Context, id uuid.UUID, res repository.ReportResolution) (uuid.UUID, bool, error) {
+	reporters, err := r.resolve(ctx, res, "id", id)
+	if err != nil || len(reporters) == 0 {
+		return uuid.Nil, false, err
 	}
+	return reporters[0], true, nil
 }
 
-func (r *reportRepository) Resolve(ctx context.Context, id uuid.UUID, res repository.ReportResolution) (bool, error) {
-	tx := r.db.WithContext(ctx).Model(&entities.UserReport{}).
-		Where("id = ? AND status = ?", id, entities.ReportStatusOpen).
-		Updates(resolutionUpdates(res))
-	return tx.RowsAffected > 0, tx.Error
-}
-
-func (r *reportRepository) ResolveOpenOnEntity(ctx context.Context, entityID uuid.UUID, res repository.ReportResolution) (int64, error) {
-	tx := r.db.WithContext(ctx).Model(&entities.UserReport{}).
-		Where("reported_entity_id = ? AND status = ?", entityID, entities.ReportStatusOpen).
-		Updates(resolutionUpdates(res))
-	return tx.RowsAffected, tx.Error
+func (r *reportRepository) ResolveOpenOnEntity(ctx context.Context, entityID uuid.UUID, res repository.ReportResolution) ([]uuid.UUID, error) {
+	return r.resolve(ctx, res, "reported_entity_id", entityID)
 }
 
 func (r *reportRepository) RecentEndedChats(ctx context.Context, userID uuid.UUID, since time.Time) ([]repository.EndedChatPartner, error) {

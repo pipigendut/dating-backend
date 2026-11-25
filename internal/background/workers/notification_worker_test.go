@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -107,4 +108,46 @@ func TestVerificationNotification(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
+}
+
+func TestReportReviewedNotification(t *testing.T) {
+	ctx := context.Background()
+	alice, carol, nodevice := uuid.New(), uuid.New(), uuid.New()
+	devices := fakeDevices{tokens: map[uuid.UUID][]string{alice: {"a-phone"}, carol: {"c-phone", "c-tablet"}}}
+	task := func(ids ...uuid.UUID) *asynq.Task {
+		b, _ := json.Marshal(services.ReportReviewedPayload{UserIDs: ids})
+		return asynq.NewTask(services.TaskTypeNotificationReportReviewed, b)
+	}
+
+	push := &fakePush{}
+	w := NewNotificationWorker(nil, nil, nil, devices, nil, nil, push)
+	if err := w.HandleReportReviewedTask(ctx, task(alice, carol, nodevice)); err != nil {
+		t.Fatal(err)
+	}
+	if len(push.sent) != 1 || len(push.sent[0].tokens) != 3 {
+		t.Fatalf("sent = %+v, want one push to all three devices", push.sent)
+	}
+	got := push.sent[0]
+	if got.data["notification_type"] != "report_reviewed" || got.title == "" {
+		t.Fatalf("push = %+v", got)
+	}
+	// The notice must not reveal the decision.
+	for _, word := range []string{"ban", "dismiss", "action", "remov", "suspend"} {
+		if strings.Contains(strings.ToLower(got.title+" "+got.body), word) {
+			t.Fatalf("the notice reveals the outcome (%q): %q / %q", word, got.title, got.body)
+		}
+	}
+
+	// Nobody with a device: nothing sent, no error.
+	push = &fakePush{}
+	w = NewNotificationWorker(nil, nil, nil, devices, nil, nil, push)
+	if err := w.HandleReportReviewedTask(ctx, task(nodevice)); err != nil || len(push.sent) != 0 {
+		t.Fatalf("err %v, sent %+v", err, push.sent)
+	}
+	// An FCM failure is returned, so the queue retries.
+	push = &fakePush{err: errors.New("fcm unavailable")}
+	w = NewNotificationWorker(nil, nil, nil, devices, nil, nil, push)
+	if err := w.HandleReportReviewedTask(ctx, task(alice)); err == nil {
+		t.Fatal("an FCM failure was swallowed")
+	}
 }
