@@ -10,6 +10,7 @@ import (
 	"github.com/pipigendut/dating-backend/internal/rbac"
 	"github.com/pipigendut/dating-backend/internal/repository"
 	"github.com/pipigendut/dating-backend/internal/repository/impl"
+	"github.com/pipigendut/dating-backend/internal/services"
 )
 
 func (f *fixture) reportService() *ReportService {
@@ -176,5 +177,56 @@ func TestActingOnAReportBansAndClosesTheOthers(t *testing.T) {
 	}
 	if r := f.reportStatus(onGroup); r.Status != entities.ReportStatusActioned || *r.ActionUserID != dave.ID {
 		t.Fatalf("group report = %+v", r)
+	}
+}
+
+// A report on a group outlives the group: it keeps the group's name and
+// members from when it was filed, and a moderator can still act on them.
+func TestReportOnAGroupSurvivesTheGroup(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	svc := f.reportService()
+	mod := f.actorFor(f.admin(f.role(false, rbac.ReportsView, rbac.ReportsManage, rbac.UsersManage)))
+	appReports := services.NewReportService(impl.NewReportRepository(f.db), impl.NewEntityRepository(f.db), nil)
+
+	alice, bob, dave := f.appUser("Alice"), f.appUser("Bob"), f.appUser("Dave")
+	group := f.appGroup("Bob & Dave", bob, dave)
+	if err := appReports.Report(ctx, alice.ID, services.ReportInput{EntityID: group.EntityID, Reason: entities.ReportReasonHarassment, Details: "dave threatened me"}); err != nil {
+		t.Fatal(err)
+	}
+	var filed entities.UserReport
+	if err := f.db.First(&filed, "reported_entity_id = ?", group.EntityID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if filed.TargetType != "group" || filed.TargetName != "Bob & Dave" || len(filed.TargetUserIDs) != 2 {
+		t.Fatalf("snapshot = %q %q %v", filed.TargetType, filed.TargetName, filed.TargetUserIDs)
+	}
+
+	// The owner disbands the group.
+	if err := impl.NewGroupRepository(f.db).DisbandGroup(ctx, group.ID, group.EntityID); err != nil {
+		t.Fatal(err)
+	}
+
+	d, err := svc.Get(ctx, filed.ID)
+	if err != nil {
+		t.Fatalf("the report did not survive the group: %v", err)
+	}
+	if !d.TargetDeleted || d.TargetName != "Bob & Dave" || d.TargetType != "group" || len(d.Members) != 2 {
+		t.Fatalf("report after disbanding = deleted %v, %q %q, %d members", d.TargetDeleted, d.TargetType, d.TargetName, len(d.Members))
+	}
+	// It is still among the reports about dave.
+	if _, total, _ := svc.List(ctx, repository.ReportFilter{UserID: &dave.ID}); total != 1 {
+		t.Fatalf("reports about dave after the group is gone = %d, want 1", total)
+	}
+	// And the moderator can still ban the member responsible.
+	if _, err := svc.Act(ctx, mod, filed.ID, ActInput{UserID: dave.ID, BanReason: "threats"}); err != nil {
+		t.Fatal(err)
+	}
+	if u, _ := svc.users.Get(ctx, dave.ID); u.Status != entities.UserStatusBanned {
+		t.Fatal("dave was not banned")
+	}
+	// Nobody else through it.
+	if _, err := svc.Act(ctx, mod, filed.ID, ActInput{UserID: alice.ID, BanReason: "x"}); err == nil {
+		t.Fatal("acted on a closed report")
 	}
 }

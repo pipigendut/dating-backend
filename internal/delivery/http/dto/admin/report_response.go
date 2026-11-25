@@ -48,6 +48,9 @@ type ReportTarget struct {
 	Type     string     `json:"type"`              // user or group
 	UserID   *uuid.UUID `json:"user_id,omitempty"` // set for a user
 	Name     string     `json:"name"`
+	// Deleted: the group was disbanded or the account deleted since; the
+	// name is the one it had when reported.
+	Deleted bool `json:"deleted"`
 }
 
 type ReportMessage struct {

@@ -17,6 +17,7 @@ func toReport(r *repository.ReportItem) admindto.ReportResponse {
 		ReporterTotal: r.ReporterTotal,
 		Target: admindto.ReportTarget{
 			EntityID: r.ReportedEntityID, Type: r.TargetType, UserID: r.TargetUserID, Name: r.TargetName,
+			Deleted: r.TargetDeleted,
 		},
 		OpenOnTarget:   r.OpenOnTarget,
 		FromChat:       r.ConversationID != nil || len(r.Evidence) > 0,

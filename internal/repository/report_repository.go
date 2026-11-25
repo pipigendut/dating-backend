@@ -36,6 +36,9 @@ type ReportRepository interface {
 	// EntityUserIDs returns the users behind an entity: the user itself, or
 	// the members of a group.
 	EntityUserIDs(ctx context.Context, entityID uuid.UUID) ([]uuid.UUID, error)
+	// TargetSnapshot describes an entity as a report keeps it: its type, name
+	// and the users behind it.
+	TargetSnapshot(ctx context.Context, entityID uuid.UUID) (entityType, name string, userIDs []uuid.UUID, err error)
 	// Resolve closes one open report. It reports false when the report is not
 	// open (any more).
 	Resolve(ctx context.Context, id uuid.UUID, res ReportResolution) (bool, error)
@@ -88,6 +91,9 @@ type ReportItem struct {
 	TargetName   string     // the user's name or the group's name
 	// OpenOnTarget counts open reports on the same entity, from anyone.
 	OpenOnTarget int64
+	// TargetDeleted: the reported user or group no longer exists (a disbanded
+	// group, or a deleted account); names come from the report's copy.
+	TargetDeleted bool
 	// ReporterTotal counts every report the reporter filed, so a moderator can
 	// spot someone reporting everyone.
 	ReporterTotal  int64

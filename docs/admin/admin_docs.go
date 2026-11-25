@@ -3762,6 +3762,10 @@ const docTemplateadmin = `{
         "admindto.ReportTarget": {
             "type": "object",
             "properties": {
+                "deleted": {
+                    "description": "Deleted: the group was disbanded or the account deleted since; the\nname is the one it had when reported.",
+                    "type": "boolean"
+                },
                 "entity_id": {
                     "type": "string"
                 },

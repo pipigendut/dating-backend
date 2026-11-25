@@ -590,6 +590,11 @@ definitions:
     type: object
   admindto.ReportTarget:
     properties:
+      deleted:
+        description: |-
+          Deleted: the group was disbanded or the account deleted since; the
+          name is the one it had when reported.
+        type: boolean
       entity_id:
         type: string
       name:

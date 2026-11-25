@@ -84,12 +84,19 @@ func (s *ReportService) Report(ctx context.Context, userID uuid.UUID, in ReportI
 		return ErrCannotReportSelf
 	}
 
+	targetType, targetName, targetUsers, err := s.reports.TargetSnapshot(ctx, in.EntityID)
+	if err != nil {
+		return err
+	}
 	report := &entities.UserReport{
 		ReporterUserID:   userID,
 		ReportedEntityID: in.EntityID,
 		Reason:           in.Reason,
 		Details:          details,
 		Status:           entities.ReportStatusOpen,
+		TargetType:       targetType,
+		TargetName:       targetName,
+		TargetUserIDs:    targetUsers,
 	}
 	if in.ConversationID != nil {
 		msgs, ok, err := s.reports.ChatEvidence(ctx, *in.ConversationID, userID, in.EntityID, reportEvidenceMessages)

@@ -56,7 +56,7 @@ func (s *ReportService) Get(ctx context.Context, id uuid.UUID) (*ReportDetail, e
 	if err != nil {
 		return nil, err
 	}
-	ids, err := s.reports.EntityUserIDs(ctx, item.ReportedEntityID)
+	ids, err := s.behind(ctx, item)
 	if err != nil {
 		return nil, err
 	}
@@ -72,6 +72,23 @@ func (s *ReportService) Get(ctx context.Context, id uuid.UUID) (*ReportDetail, e
 		detail.Members = append(detail.Members, *u)
 	}
 	return detail, nil
+}
+
+// behind returns the users a report is about: the reported user, or the
+// group's members. For a group that is gone, the members it had when the
+// report was filed; a moderator can still act on them.
+func (s *ReportService) behind(ctx context.Context, item *repository.ReportItem) ([]uuid.UUID, error) {
+	if item.TargetDeleted && len(item.TargetUserIDs) > 0 {
+		return item.TargetUserIDs, nil
+	}
+	ids, err := s.reports.EntityUserIDs(ctx, item.ReportedEntityID)
+	if err != nil {
+		return nil, err
+	}
+	if len(ids) == 0 {
+		return item.TargetUserIDs, nil
+	}
+	return ids, nil
 }
 
 // closed explains why a report could not be resolved: it does not exist, or
@@ -128,7 +145,7 @@ func (s *ReportService) Act(ctx context.Context, actor Actor, id uuid.UUID, in A
 	if item.Status != entities.ReportStatusOpen {
 		return 0, fmt.Errorf("%w: the report was already resolved", ErrConflict)
 	}
-	behind, err := s.reports.EntityUserIDs(ctx, item.ReportedEntityID)
+	behind, err := s.behind(ctx, item)
 	if err != nil {
 		return 0, err
 	}

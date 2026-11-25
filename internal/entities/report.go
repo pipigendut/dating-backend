@@ -60,6 +60,13 @@ type UserReport struct {
 	Evidence         []ReportMessage `gorm:"serializer:json;type:jsonb"`
 	Status           ReportStatus    `gorm:"type:varchar(20);not null;default:'open'"`
 
+	// A copy of the target taken when the report was filed, so the report
+	// still makes sense after the user or group is gone (ReportedEntityID
+	// may then point nowhere): its type, name and the users behind it.
+	TargetType    string      `gorm:"type:varchar(20);not null;default:''"`
+	TargetName    string      `gorm:"type:text;not null;default:''"`
+	TargetUserIDs []uuid.UUID `gorm:"serializer:json;type:jsonb;not null;default:'[]'"`
+
 	ResolvedAt        *time.Time
 	ResolvedByAdminID *uuid.UUID `gorm:"type:uuid"`
 	ResolutionNote    string     `gorm:"type:text;not null;default:''"`

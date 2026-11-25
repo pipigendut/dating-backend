@@ -393,3 +393,23 @@ func TestRecentEndedChatsListsWhoCanStillBeReported(t *testing.T) {
 		t.Fatalf("zoe's ended chats = %+v", list)
 	}
 }
+
+// Deleting the account that owns a group deletes the group, not the reports
+// on it.
+func TestReportOnAGroupSurvivesItsOwnersAccountDeletion(t *testing.T) {
+	ctx := context.Background()
+	f := newSwipeFixture(t, 100)
+	alice, erin, zoe := f.user("alice"), f.user("erin"), f.user("zoe")
+	group := f.group("erin & zoe", erin, zoe)
+	if err := f.reports().Report(ctx, alice.ID, ReportInput{EntityID: group.EntityID, Reason: entities.ReportReasonScam}); err != nil {
+		t.Fatal(err)
+	}
+	f.deleteAccount(erin)
+	got := f.reportsOn(group.EntityID)
+	if len(got) != 1 || got[0].TargetName != "erin & zoe" || len(got[0].TargetUserIDs) != 2 {
+		t.Fatalf("reports on the group after its owner deleted their account = %+v", got)
+	}
+	if n := f.count("SELECT count(*) FROM entities WHERE id = ?", group.EntityID); n != 0 {
+		t.Fatal("test setup: the group's entity should be gone")
+	}
+}

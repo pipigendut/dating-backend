@@ -128,15 +128,16 @@ func (r *reportRepository) LatestChatEvidence(ctx context.Context, reporterUserI
 const reportItemSelect = `
 	SELECT r.*,
 	       COALESCE(ru.full_name, '') AS reporter_name,
-	       e.type AS target_type,
+	       COALESCE(e.type, NULLIF(r.target_type, ''), '') AS target_type,
 	       tu.id AS target_user_id,
-	       COALESCE(tu.full_name, g.name, '') AS target_name,
+	       COALESCE(tu.full_name, g.name, NULLIF(r.target_name, ''), '') AS target_name,
+	       (e.id IS NULL OR tu.deleted_at IS NOT NULL) AS target_deleted,
 	       (SELECT count(*) FROM user_reports o WHERE o.reported_entity_id = r.reported_entity_id AND o.status = 'open') AS open_on_target,
 	       (SELECT count(*) FROM user_reports o WHERE o.reporter_user_id = r.reporter_user_id) AS reporter_total,
 	       COALESCE(a.name, '') AS resolved_by_name,
 	       COALESCE(au.full_name, '') AS action_user_name
 	FROM user_reports r
-	JOIN entities e ON e.id = r.reported_entity_id
+	LEFT JOIN entities e ON e.id = r.reported_entity_id
 	LEFT JOIN users ru ON ru.id = r.reporter_user_id
 	LEFT JOIN users tu ON tu.entity_id = r.reported_entity_id
 	LEFT JOIN groups g ON g.entity_id = r.reported_entity_id
@@ -151,8 +152,11 @@ func (r *reportRepository) List(ctx context.Context, filter repository.ReportFil
 		args["status"] = filter.Status
 	}
 	if filter.UserID != nil {
+		// On them, on a group they are in now, or on a group they were in when
+		// it was reported (the group may be gone since).
 		where = append(where, `(r.reported_entity_id IN (SELECT entity_id FROM users WHERE id = @user)
-			OR r.reported_entity_id IN (SELECT g2.entity_id FROM groups g2 JOIN group_members gm ON gm.group_id = g2.id WHERE gm.user_id = @user))`)
+			OR r.reported_entity_id IN (SELECT g2.entity_id FROM groups g2 JOIN group_members gm ON gm.group_id = g2.id WHERE gm.user_id = @user)
+			OR r.target_user_ids @> jsonb_build_array(CAST(@user AS text)))`)
 		args["user"] = *filter.UserID
 	}
 	cond := ""
@@ -181,6 +185,24 @@ func (r *reportRepository) Get(ctx context.Context, id uuid.UUID) (*repository.R
 		return nil, gorm.ErrRecordNotFound
 	}
 	return &items[0], nil
+}
+
+func (r *reportRepository) TargetSnapshot(ctx context.Context, entityID uuid.UUID) (string, string, []uuid.UUID, error) {
+	var row struct {
+		Type string
+		Name string
+	}
+	db := r.db.WithContext(ctx)
+	if err := db.Raw(`
+		SELECT e.type, COALESCE(u.full_name, g.name, '') AS name
+		FROM entities e
+		LEFT JOIN users u ON u.entity_id = e.id
+		LEFT JOIN groups g ON g.entity_id = e.id
+		WHERE e.id = ?`, entityID).Scan(&row).Error; err != nil {
+		return "", "", nil, err
+	}
+	ids, err := r.EntityUserIDs(ctx, entityID)
+	return row.Type, row.Name, ids, err
 }
 
 func (r *reportRepository) EntityUserIDs(ctx context.Context, entityID uuid.UUID) ([]uuid.UUID, error) {
