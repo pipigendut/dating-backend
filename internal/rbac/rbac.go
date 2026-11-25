@@ -20,6 +20,9 @@ const (
 	VerificationsView   Permission = "verifications.view"
 	VerificationsReview Permission = "verifications.review"
 
+	ReportsView   Permission = "reports.view"
+	ReportsManage Permission = "reports.manage" // dismiss reports, or act on them (banning also needs users.manage)
+
 	MediaView   Permission = "media.view"
 	MediaDelete Permission = "media.delete"
 
@@ -58,6 +61,9 @@ var Catalog = []Definition{
 
 	{VerificationsView, "Verifications", "View face verification requests"},
 	{VerificationsReview, "Verifications", "Approve or reject face verification requests"},
+
+	{ReportsView, "Reports", "View reports users filed about other users and groups"},
+	{ReportsManage, "Reports", "Dismiss reports or act on them (banning also needs \"Ban and unban users\")"},
 
 	{MediaView, "Media", "Browse uploaded photos and attachments"},
 	{MediaDelete, "Media", "Delete uploaded photos and attachments"},

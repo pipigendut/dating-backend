@@ -40,6 +40,11 @@ var (
 	// not existing, or (in a chat) the conversation is locked.
 	ErrBlocked = errors.New("this conversation is no longer available")
 
+	// Reporting
+	ErrCannotReportSelf = errors.New("you cannot report yourself or your own group")
+	ErrInvalidReport    = errors.New("invalid report")
+	ErrReportNotInChat  = errors.New("this conversation is not between you and the reported user")
+
 	// Media
 	ErrMediaNotFound        = errors.New("media not found")
 	ErrMediaForbidden       = errors.New("media does not belong to this user")

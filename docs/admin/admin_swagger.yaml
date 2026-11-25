@@ -1,5 +1,21 @@
 basePath: /api/admin
 definitions:
+  admindto.ActOnReportRequest:
+    properties:
+      ban_reason:
+        maxLength: 500
+        type: string
+      note:
+        maxLength: 1000
+        type: string
+      user_id:
+        description: 'UserID is whom to ban: the reported user or a member of the
+          reported group.'
+        type: string
+    required:
+    - ban_reason
+    - user_id
+    type: object
   admindto.AdResponse:
     properties:
       created_at:
@@ -146,6 +162,12 @@ definitions:
     - mime_type
     - purpose
     - size_bytes
+    type: object
+  admindto.DismissReportRequest:
+    properties:
+      note:
+        maxLength: 1000
+        type: string
     type: object
   admindto.FeatureRequest:
     properties:
@@ -352,6 +374,19 @@ definitions:
       total:
         type: integer
     type: object
+  admindto.Paginated-admindto_ReportResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/admindto.ReportResponse'
+        type: array
+      page:
+        type: integer
+      page_size:
+        type: integer
+      total:
+        type: integer
+    type: object
   admindto.Paginated-admindto_UserListItem:
     properties:
       items:
@@ -444,6 +479,127 @@ definitions:
         type: string
     required:
     - note
+    type: object
+  admindto.ReportActionResponse:
+    properties:
+      reports_closed:
+        type: integer
+    type: object
+  admindto.ReportDetailResponse:
+    properties:
+      action_user:
+        $ref: '#/definitions/admindto.ReportPerson'
+      created_at:
+        type: string
+      details:
+        type: string
+      evidence:
+        items:
+          $ref: '#/definitions/admindto.ReportMessage'
+        type: array
+      from_chat:
+        type: boolean
+      id:
+        type: string
+      members:
+        description: Members are the reported user, or the members of the reported
+          group.
+        items:
+          $ref: '#/definitions/admindto.UserListItem'
+        type: array
+      open_on_target:
+        description: OpenOnTarget counts open reports on the same user or group, from
+          anyone.
+        type: integer
+      reason:
+        type: string
+      reporter:
+        $ref: '#/definitions/admindto.ReportPerson'
+      reporter_total:
+        description: ReporterTotal counts every report the reporter filed.
+        type: integer
+      resolution_note:
+        type: string
+      resolved_at:
+        type: string
+      resolved_by:
+        type: string
+      status:
+        description: open, dismissed or actioned
+        type: string
+      target:
+        $ref: '#/definitions/admindto.ReportTarget'
+    type: object
+  admindto.ReportMessage:
+    properties:
+      content:
+        type: string
+      from_reporter:
+        description: FromReporter marks messages the reporter sent.
+        type: boolean
+      sender_id:
+        type: string
+      sender_name:
+        type: string
+      sent_at:
+        type: string
+      type:
+        type: string
+    type: object
+  admindto.ReportPerson:
+    properties:
+      name:
+        type: string
+      user_id:
+        type: string
+    type: object
+  admindto.ReportResponse:
+    properties:
+      action_user:
+        $ref: '#/definitions/admindto.ReportPerson'
+      created_at:
+        type: string
+      details:
+        type: string
+      from_chat:
+        type: boolean
+      id:
+        type: string
+      open_on_target:
+        description: OpenOnTarget counts open reports on the same user or group, from
+          anyone.
+        type: integer
+      reason:
+        type: string
+      reporter:
+        $ref: '#/definitions/admindto.ReportPerson'
+      reporter_total:
+        description: ReporterTotal counts every report the reporter filed.
+        type: integer
+      resolution_note:
+        type: string
+      resolved_at:
+        type: string
+      resolved_by:
+        type: string
+      status:
+        description: open, dismissed or actioned
+        type: string
+      target:
+        $ref: '#/definitions/admindto.ReportTarget'
+    type: object
+  admindto.ReportTarget:
+    properties:
+      entity_id:
+        type: string
+      name:
+        type: string
+      type:
+        description: user or group
+        type: string
+      user_id:
+        description: set for a user
+        type: string
     type: object
   admindto.ResetPasswordRequest:
     properties:
@@ -2071,6 +2227,134 @@ paths:
       summary: Update a plan, replacing its prices and features
       tags:
       - admin-subscriptions
+  /reports:
+    get:
+      parameters:
+      - description: open, dismissed or actioned
+        in: query
+        name: status
+        type: string
+      - description: Only reports about this user (on them or a group they are in)
+        in: query
+        name: user_id
+        type: string
+      - description: Page
+        in: query
+        name: page
+        type: integer
+      - description: Page size
+        in: query
+        name: page_size
+        type: integer
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.Paginated-admindto_ReportResponse'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Reports users filed, newest first
+      tags:
+      - admin-reports
+  /reports/{id}:
+    get:
+      parameters:
+      - description: Report ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.ReportDetailResponse'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: One report with its chat evidence and the people it is about
+      tags:
+      - admin-reports
+  /reports/{id}/action:
+    post:
+      description: Also needs the users.manage permission.
+      parameters:
+      - description: Report ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Whom to ban and why
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/admindto.ActOnReportRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.ReportActionResponse'
+              type: object
+        "403":
+          description: Missing users.manage
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+        "409":
+          description: Already resolved
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - AdminBearer: []
+      summary: Ban the reported user (or a member of the reported group) and close
+        every open report on them
+      tags:
+      - admin-reports
+  /reports/{id}/dismiss:
+    post:
+      parameters:
+      - description: Report ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Note
+        in: body
+        name: request
+        schema:
+          $ref: '#/definitions/admindto.DismissReportRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.ReportDetailResponse'
+              type: object
+        "409":
+          description: Already resolved
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - AdminBearer: []
+      summary: Close a report without action
+      tags:
+      - admin-reports
   /roles:
     get:
       responses:

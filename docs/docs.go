@@ -1799,6 +1799,57 @@ const docTemplate = `{
                 }
             }
         },
+        "/reports": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Reasons: fake_profile, inappropriate_content, harassment, scam, underage, other (\"other\" needs details). From a chat, pass conversation_id: the last messages are kept as evidence. also_block blocks them too. Reporting again while a report is still open files nothing new.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "reports"
+                ],
+                "summary": "Report a user or a group to the moderators",
+                "parameters": [
+                    {
+                        "description": "The report",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dtov1.ReportRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid report, yourself, or a chat you are not in",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "No such user or group",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/swipe": {
             "post": {
                 "security": [
@@ -3295,6 +3346,33 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/dtov1.PhotoRequest"
                     }
+                }
+            }
+        },
+        "dtov1.ReportRequest": {
+            "type": "object",
+            "required": [
+                "entity_id",
+                "reason"
+            ],
+            "properties": {
+                "also_block": {
+                    "description": "AlsoBlock blocks the reported user or group as well.",
+                    "type": "boolean"
+                },
+                "conversation_id": {
+                    "description": "ConversationID is set when reporting from a chat; the last messages are\nkept as evidence.",
+                    "type": "string"
+                },
+                "details": {
+                    "type": "string"
+                },
+                "entity_id": {
+                    "type": "string"
+                },
+                "reason": {
+                    "description": "Reason is one of: fake_profile, inappropriate_content, harassment, scam,\nunderage, other. \"other\" needs details.",
+                    "type": "string"
                 }
             }
         },

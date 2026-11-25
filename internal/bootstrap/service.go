@@ -34,6 +34,7 @@ type Services struct {
 	Notification       services.NotificationService
 	Config             services.ConfigService
 	Block              *services.BlockService
+	Report             *services.ReportService
 }
 
 // initServices initializes all service layer implementations
@@ -106,6 +107,8 @@ func initServices(infra *Infrastructure, repos *Repositories, asynqClient *asynq
 
 	gifSvc := services.NewGifService(gifProvider)
 
+	blockSvc := services.NewBlockService(repos.Block, repos.Entity, chatSvc)
+
 	return &Services{
 		User:               userSvc,
 		Auth:               authSvc,
@@ -122,7 +125,8 @@ func initServices(infra *Infrastructure, repos *Repositories, asynqClient *asynq
 		Media:              mediaSvc,
 		Notification:       notifySvc,
 		Config:             configSvc,
-		Block:              services.NewBlockService(repos.Block, repos.Entity, chatSvc),
+		Block:              blockSvc,
+		Report:             services.NewReportService(repos.Report, repos.Entity, blockSvc),
 	}
 }
 
@@ -130,11 +134,13 @@ func initServices(infra *Infrastructure, repos *Repositories, asynqClient *asynq
 func initAdmin(infra *Infrastructure, repos *Repositories, svcs *Services, chatHub *wshub.Hub) (*adminhandler.Handler, *adminsvc.AuthService) {
 	auditor := adminsvc.NewAuditor(repos.Audit)
 	authSvc := adminsvc.NewAuthService(repos.Admin, auditor)
+	usersSvc := adminsvc.NewUserService(repos.Backoffice, repos.Catalog, repos.Session, chatHub, auditor)
 
 	handler := adminhandler.New(adminhandler.Services{
 		Auth:          authSvc,
 		Accounts:      adminsvc.NewAccountService(repos.Admin, repos.Role, authSvc, auditor),
-		Users:         adminsvc.NewUserService(repos.Backoffice, repos.Catalog, repos.Session, chatHub, auditor),
+		Users:         usersSvc,
+		Reports:       adminsvc.NewReportService(repos.Report, usersSvc, auditor),
 		Verifications: adminsvc.NewVerificationService(svcs.Verify, auditor),
 		Media:         adminsvc.NewMediaService(repos.Backoffice, svcs.Media, auditor),
 		Configs:       adminsvc.NewConfigService(svcs.Config, func() error { return seeds.SeedMasterData(infra.DB) }, auditor),

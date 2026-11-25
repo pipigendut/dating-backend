@@ -1,0 +1,102 @@
+package services
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+	"github.com/pipigendut/dating-backend/internal/entities"
+	"github.com/pipigendut/dating-backend/internal/repository"
+	"gorm.io/gorm"
+)
+
+const (
+	// MaxReportDetails bounds the free text of a report, in characters.
+	MaxReportDetails = 1000
+	// reportEvidenceMessages is how many of the last chat messages a report
+	// made from a chat keeps.
+	reportEvidenceMessages = 30
+)
+
+// ReportService lets users report other users or groups to the moderators.
+type ReportService struct {
+	reports  repository.ReportRepository
+	entities repository.EntityRepository
+	blocks   *BlockService // may be nil
+}
+
+func NewReportService(reports repository.ReportRepository, entityRepo repository.EntityRepository, blocks *BlockService) *ReportService {
+	return &ReportService{reports: reports, entities: entityRepo, blocks: blocks}
+}
+
+// ReportInput is what a user fills in to report someone.
+type ReportInput struct {
+	EntityID uuid.UUID
+	Reason   entities.ReportReason
+	Details  string
+	// ConversationID is set when reporting from a chat: the last messages are
+	// kept with the report.
+	ConversationID *uuid.UUID
+	// AlsoBlock blocks the reported entity as well.
+	AlsoBlock bool
+}
+
+// Report files a report. Reporting the same entity again while the first
+// report is still open succeeds without filing a second one (a block asked
+// for is still applied).
+func (s *ReportService) Report(ctx context.Context, userID uuid.UUID, in ReportInput) error {
+	if !in.Reason.IsValid() {
+		return fmt.Errorf("%w: unknown reason", ErrInvalidReport)
+	}
+	details := strings.TrimSpace(in.Details)
+	if utf8.RuneCountInString(details) > MaxReportDetails {
+		return fmt.Errorf("%w: details must be at most %d characters", ErrInvalidReport, MaxReportDetails)
+	}
+	if in.Reason == entities.ReportReasonOther && details == "" {
+		return fmt.Errorf("%w: describe the problem when the reason is \"other\"", ErrInvalidReport)
+	}
+
+	if _, err := s.entities.GetByID(ctx, in.EntityID); err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return ErrEntityNotFound
+		}
+		return err
+	}
+	own, err := s.entities.IsOwnedBy(ctx, in.EntityID, userID)
+	if err != nil {
+		return err
+	}
+	if own {
+		return ErrCannotReportSelf
+	}
+
+	report := &entities.UserReport{
+		ReporterUserID:   userID,
+		ReportedEntityID: in.EntityID,
+		Reason:           in.Reason,
+		Details:          details,
+		Status:           entities.ReportStatusOpen,
+	}
+	if in.ConversationID != nil {
+		msgs, ok, err := s.reports.ChatEvidence(ctx, *in.ConversationID, userID, in.EntityID, reportEvidenceMessages)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return ErrReportNotInChat
+		}
+		report.ConversationID = in.ConversationID
+		report.Evidence = msgs
+	}
+	if _, err := s.reports.Create(ctx, report); err != nil {
+		return err
+	}
+
+	if in.AlsoBlock && s.blocks != nil {
+		return s.blocks.Block(ctx, userID, in.EntityID)
+	}
+	return nil
+}

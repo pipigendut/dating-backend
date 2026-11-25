@@ -1898,6 +1898,227 @@ const docTemplateadmin = `{
                 }
             }
         },
+        "/reports": {
+            "get": {
+                "security": [
+                    {
+                        "AdminBearer": []
+                    }
+                ],
+                "tags": [
+                    "admin-reports"
+                ],
+                "summary": "Reports users filed, newest first",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "open, dismissed or actioned",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only reports about this user (on them or a group they are in)",
+                        "name": "user_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size",
+                        "name": "page_size",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/admindto.Paginated-admindto_ReportResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/reports/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "AdminBearer": []
+                    }
+                ],
+                "tags": [
+                    "admin-reports"
+                ],
+                "summary": "One report with its chat evidence and the people it is about",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Report ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/admindto.ReportDetailResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/reports/{id}/action": {
+            "post": {
+                "security": [
+                    {
+                        "AdminBearer": []
+                    }
+                ],
+                "description": "Also needs the users.manage permission.",
+                "tags": [
+                    "admin-reports"
+                ],
+                "summary": "Ban the reported user (or a member of the reported group) and close every open report on them",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Report ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Whom to ban and why",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/admindto.ActOnReportRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/admindto.ReportActionResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "403": {
+                        "description": "Missing users.manage",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Already resolved",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/reports/{id}/dismiss": {
+            "post": {
+                "security": [
+                    {
+                        "AdminBearer": []
+                    }
+                ],
+                "tags": [
+                    "admin-reports"
+                ],
+                "summary": "Close a report without action",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Report ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Note",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/admindto.DismissReportRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/admindto.ReportDetailResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "409": {
+                        "description": "Already resolved",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/roles": {
             "get": {
                 "security": [
@@ -2666,6 +2887,27 @@ const docTemplateadmin = `{
         }
     },
     "definitions": {
+        "admindto.ActOnReportRequest": {
+            "type": "object",
+            "required": [
+                "ban_reason",
+                "user_id"
+            ],
+            "properties": {
+                "ban_reason": {
+                    "type": "string",
+                    "maxLength": 500
+                },
+                "note": {
+                    "type": "string",
+                    "maxLength": 1000
+                },
+                "user_id": {
+                    "description": "UserID is whom to ban: the reported user or a member of the reported group.",
+                    "type": "string"
+                }
+            }
+        },
         "admindto.AdResponse": {
             "type": "object",
             "properties": {
@@ -2880,6 +3122,15 @@ const docTemplateadmin = `{
                 },
                 "size_bytes": {
                     "type": "integer"
+                }
+            }
+        },
+        "admindto.DismissReportRequest": {
+            "type": "object",
+            "properties": {
+                "note": {
+                    "type": "string",
+                    "maxLength": 1000
                 }
             }
         },
@@ -3190,6 +3441,26 @@ const docTemplateadmin = `{
                 }
             }
         },
+        "admindto.Paginated-admindto_ReportResponse": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/admindto.ReportResponse"
+                    }
+                },
+                "page": {
+                    "type": "integer"
+                },
+                "page_size": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
         "admindto.Paginated-admindto_UserListItem": {
             "type": "object",
             "properties": {
@@ -3328,6 +3599,181 @@ const docTemplateadmin = `{
             ],
             "properties": {
                 "note": {
+                    "type": "string"
+                }
+            }
+        },
+        "admindto.ReportActionResponse": {
+            "type": "object",
+            "properties": {
+                "reports_closed": {
+                    "type": "integer"
+                }
+            }
+        },
+        "admindto.ReportDetailResponse": {
+            "type": "object",
+            "properties": {
+                "action_user": {
+                    "$ref": "#/definitions/admindto.ReportPerson"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "details": {
+                    "type": "string"
+                },
+                "evidence": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/admindto.ReportMessage"
+                    }
+                },
+                "from_chat": {
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "members": {
+                    "description": "Members are the reported user, or the members of the reported group.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/admindto.UserListItem"
+                    }
+                },
+                "open_on_target": {
+                    "description": "OpenOnTarget counts open reports on the same user or group, from anyone.",
+                    "type": "integer"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "reporter": {
+                    "$ref": "#/definitions/admindto.ReportPerson"
+                },
+                "reporter_total": {
+                    "description": "ReporterTotal counts every report the reporter filed.",
+                    "type": "integer"
+                },
+                "resolution_note": {
+                    "type": "string"
+                },
+                "resolved_at": {
+                    "type": "string"
+                },
+                "resolved_by": {
+                    "type": "string"
+                },
+                "status": {
+                    "description": "open, dismissed or actioned",
+                    "type": "string"
+                },
+                "target": {
+                    "$ref": "#/definitions/admindto.ReportTarget"
+                }
+            }
+        },
+        "admindto.ReportMessage": {
+            "type": "object",
+            "properties": {
+                "content": {
+                    "type": "string"
+                },
+                "from_reporter": {
+                    "description": "FromReporter marks messages the reporter sent.",
+                    "type": "boolean"
+                },
+                "sender_id": {
+                    "type": "string"
+                },
+                "sender_name": {
+                    "type": "string"
+                },
+                "sent_at": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
+        "admindto.ReportPerson": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string"
+                },
+                "user_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "admindto.ReportResponse": {
+            "type": "object",
+            "properties": {
+                "action_user": {
+                    "$ref": "#/definitions/admindto.ReportPerson"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "details": {
+                    "type": "string"
+                },
+                "from_chat": {
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "open_on_target": {
+                    "description": "OpenOnTarget counts open reports on the same user or group, from anyone.",
+                    "type": "integer"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "reporter": {
+                    "$ref": "#/definitions/admindto.ReportPerson"
+                },
+                "reporter_total": {
+                    "description": "ReporterTotal counts every report the reporter filed.",
+                    "type": "integer"
+                },
+                "resolution_note": {
+                    "type": "string"
+                },
+                "resolved_at": {
+                    "type": "string"
+                },
+                "resolved_by": {
+                    "type": "string"
+                },
+                "status": {
+                    "description": "open, dismissed or actioned",
+                    "type": "string"
+                },
+                "target": {
+                    "$ref": "#/definitions/admindto.ReportTarget"
+                }
+            }
+        },
+        "admindto.ReportTarget": {
+            "type": "object",
+            "properties": {
+                "entity_id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "type": {
+                    "description": "user or group",
+                    "type": "string"
+                },
+                "user_id": {
+                    "description": "set for a user",
                     "type": "string"
                 }
             }

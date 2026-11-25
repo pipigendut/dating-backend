@@ -17,6 +17,8 @@ const (
 	ActionUserGrantItem       = "user.grant_consumable"
 	ActionVerificationApprove = "verification.approve"
 	ActionVerificationReject  = "verification.reject"
+	ActionReportDismiss       = "report.dismiss"
+	ActionReportAction        = "report.action"
 	ActionMediaDelete         = "media.delete"
 	ActionConfigUpdate        = "config.update"
 	ActionConfigReload        = "config.reload"

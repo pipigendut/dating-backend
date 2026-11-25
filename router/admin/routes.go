@@ -74,6 +74,12 @@ func Register(r *gin.Engine, cfg Config) {
 	verifications.POST("/:id/approve", can(rbac.VerificationsReview), h.ApproveVerification)
 	verifications.POST("/:id/reject", can(rbac.VerificationsReview), h.RejectVerification)
 
+	reports := secured.Group("/reports")
+	reports.GET("", can(rbac.ReportsView), h.ListReports)
+	reports.GET("/:id", can(rbac.ReportsView), h.GetReport)
+	reports.POST("/:id/dismiss", can(rbac.ReportsManage), h.DismissReport)
+	reports.POST("/:id/action", can(rbac.ReportsManage), h.ActOnReport) // banning also needs users.manage (service)
+
 	media := secured.Group("/media")
 	media.GET("", can(rbac.MediaView), h.ListMedia)
 	media.DELETE("/:id", can(rbac.MediaDelete), h.DeleteMedia)
