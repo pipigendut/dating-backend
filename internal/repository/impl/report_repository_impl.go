@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/pipigendut/dating-backend/internal/entities"
@@ -56,9 +57,14 @@ func (r *reportRepository) ChatEvidence(ctx context.Context, conversationID, rep
 	if err != nil || !ok {
 		return nil, false, err
 	}
+	msgs, err := r.lastMessages(ctx, conversationID, limit)
+	return msgs, true, err
+}
 
+// lastMessages returns the last messages of a conversation, oldest first.
+func (r *reportRepository) lastMessages(ctx context.Context, conversationID uuid.UUID, limit int) ([]entities.ReportMessage, error) {
 	var msgs []entities.ReportMessage
-	err = db.Raw(`
+	err := r.db.WithContext(ctx).Raw(`
 		SELECT * FROM (
 			SELECT m.sender_id, COALESCE(u.full_name, '') AS sender_name, m.type,
 			       CASE WHEN m.type IN ('text', 'gif') THEN m.content ELSE '' END AS content,
@@ -69,7 +75,52 @@ func (r *reportRepository) ChatEvidence(ctx context.Context, conversationID, rep
 			ORDER BY m.created_at DESC
 			LIMIT ?
 		) last ORDER BY sent_at`, conversationID, limit).Scan(&msgs).Error
-	return msgs, true, err
+	return msgs, err
+}
+
+func (r *reportRepository) LatestChatEvidence(ctx context.Context, reporterUserID, reportedEntityID uuid.UUID, endedSince time.Time, limit int) (uuid.UUID, []entities.ReportMessage, bool, error) {
+	var ids []uuid.UUID
+	// Open chats: the reporter takes part, and the reported entity is a side
+	// of the match or one of the other people in it. Ended chats: no
+	// participants are left, so the recorded sides decide: the reporter is
+	// behind one side, and the reported entity is the other side or one of
+	// the users behind it.
+	err := r.db.WithContext(ctx).Raw(`
+		WITH mine AS (
+			SELECT u.entity_id AS id FROM users u WHERE u.id = @reporter
+			UNION
+			SELECT g.entity_id FROM groups g JOIN group_members gm ON gm.group_id = g.id WHERE gm.user_id = @reporter
+		), theirs AS (
+			SELECT CAST(@entity AS uuid) AS id
+			UNION
+			SELECT u.entity_id FROM users u WHERE u.id IN (SELECT user_id FROM entity_user_ids(@entity))
+		), open_chats AS (
+			SELECT c.id, c.last_message_at
+			FROM conversation_participants me
+			JOIN conversations c ON c.id = me.conversation_id AND c.deleted_at IS NULL
+			LEFT JOIN matches m ON m.id = c.entity_id
+			WHERE me.user_id = @reporter
+			  AND (@entity IN (m.entity1_id, m.entity2_id)
+			       OR @entity IN (SELECT u.entity_id
+			                      FROM conversation_participants p JOIN users u ON u.id = p.user_id
+			                      WHERE p.conversation_id = c.id AND p.user_id <> @reporter))
+		), ended_chats AS (
+			SELECT c.id, c.last_message_at
+			FROM conversations c
+			WHERE c.deleted_at >= @since
+			  AND ((c.ended_entity1_id IN (SELECT id FROM mine) AND c.ended_entity2_id IN (SELECT id FROM theirs))
+			    OR (c.ended_entity2_id IN (SELECT id FROM mine) AND c.ended_entity1_id IN (SELECT id FROM theirs)))
+		)
+		SELECT id FROM (SELECT * FROM open_chats UNION ALL SELECT * FROM ended_chats) chats
+		ORDER BY last_message_at DESC
+		LIMIT 1`,
+		sql.Named("reporter", reporterUserID), sql.Named("entity", reportedEntityID), sql.Named("since", endedSince)).
+		Scan(&ids).Error
+	if err != nil || len(ids) == 0 {
+		return uuid.Nil, nil, false, err
+	}
+	msgs, err := r.lastMessages(ctx, ids[0], limit)
+	return ids[0], msgs, err == nil, err
 }
 
 const reportItemSelect = `

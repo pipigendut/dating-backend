@@ -22,6 +22,12 @@ type Conversation struct {
 	LastMessageAt time.Time        `gorm:"index" json:"last_message_at"`
 	VisibleAt     time.Time        `gorm:"index" json:"visible_at"` // When this conversation becomes visible
 
+	// The two sides of the match, recorded when an unmatch ends the chat
+	// (DeletedAt). The messages are kept for EndedChatRetention as report
+	// evidence, then purged.
+	EndedEntity1ID *uuid.UUID `gorm:"type:uuid" json:"-"`
+	EndedEntity2ID *uuid.UUID `gorm:"type:uuid" json:"-"`
+
 	Participants []ConversationParticipant `gorm:"foreignKey:ConversationID" json:"participants,omitempty"`
 	Messages     []Message                 `gorm:"foreignKey:ConversationID" json:"messages,omitempty"`
 
@@ -36,6 +42,10 @@ type ConversationBlock struct {
 	// ByMe: the requesting user made the block, so they can lift it.
 	ByMe bool
 }
+
+// EndedChatRetention is how long the messages of a chat ended by an unmatch
+// are kept, so the other person can still report what was said.
+const EndedChatRetention = 30 * 24 * time.Hour
 
 type ConversationParticipant struct {
 	BaseModel

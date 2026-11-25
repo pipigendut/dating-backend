@@ -13,6 +13,8 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/hibiken/asynq"
 	"github.com/pipigendut/dating-backend/internal/delivery/http/middleware"
+	"github.com/pipigendut/dating-backend/internal/entities"
+	"github.com/pipigendut/dating-backend/internal/repository"
 	"github.com/pipigendut/dating-backend/internal/services"
 	wshub "github.com/pipigendut/dating-backend/internal/websocket/hub"
 	"github.com/pipigendut/dating-backend/pkg/auth"
@@ -45,6 +47,7 @@ func NewApp() *App {
 	mediaSvc := initMediaService(infra, repos)
 	asynqClient, asynqServer := initWorkers(infra, repos, mediaSvc)
 	go purgeAbandonedMedia(mediaSvc)
+	go purgeEndedChats(repos.Chat)
 
 	// Services and Handlers
 	svcs := initServices(infra, repos, asynqClient, chatHub, mediaSvc)
@@ -161,6 +164,36 @@ func (a *App) Run() {
 	}
 
 	log.Println("Server exiting")
+}
+
+// purgeEndedChats periodically deletes, for good, chats that ended (by an
+// unmatch or a disbanded group) more than EndedChatRetention ago. Every
+// instance runs it; the delete is idempotent. Attachments of the deleted
+// messages are then removed by purgeAbandonedMedia.
+func purgeEndedChats(chats repository.ChatRepository) {
+	const (
+		interval = time.Hour
+		batch    = 500
+	)
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for range ticker.C {
+		total := int64(0)
+		for {
+			n, err := chats.PurgeEndedConversations(context.Background(), time.Now().Add(-entities.EndedChatRetention), batch)
+			if err != nil {
+				log.Printf("[Chat] purge of ended chats failed: %v", err)
+				break
+			}
+			total += n
+			if n < batch {
+				break
+			}
+		}
+		if total > 0 {
+			log.Printf("[Chat] purged %d ended chat(s)", total)
+		}
+	}
 }
 
 // purgeAbandonedMedia periodically removes media nothing refers to: uploads

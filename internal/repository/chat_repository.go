@@ -11,6 +11,10 @@ import (
 type ChatRepository interface {
 	// BlockStatus reports, for each conversation, whether its two sides are
 	// blocked and whether userID made the block.
+	// PurgeEndedConversations deletes for good, with their messages, up to
+	// limit chats that ended (an unmatch or a disbanded group) before the
+	// given time, and returns how many it deleted.
+	PurgeEndedConversations(ctx context.Context, endedBefore time.Time, limit int) (int64, error)
 	BlockStatus(ctx context.Context, userID uuid.UUID, conversationIDs []uuid.UUID) (map[uuid.UUID]entities.ConversationBlock, error)
 	// ConversationsAffectedByBlock returns the conversations whose lock can
 	// change when userID blocks or unblocks entityID: between the user (or a

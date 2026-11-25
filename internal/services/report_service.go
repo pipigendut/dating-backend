@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -26,10 +27,11 @@ type ReportService struct {
 	reports  repository.ReportRepository
 	entities repository.EntityRepository
 	blocks   *BlockService // may be nil
+	now      func() time.Time
 }
 
 func NewReportService(reports repository.ReportRepository, entityRepo repository.EntityRepository, blocks *BlockService) *ReportService {
-	return &ReportService{reports: reports, entities: entityRepo, blocks: blocks}
+	return &ReportService{reports: reports, entities: entityRepo, blocks: blocks, now: time.Now}
 }
 
 // ReportInput is what a user fills in to report someone.
@@ -37,8 +39,9 @@ type ReportInput struct {
 	EntityID uuid.UUID
 	Reason   entities.ReportReason
 	Details  string
-	// ConversationID is set when reporting from a chat: the last messages are
-	// kept with the report.
+	// ConversationID is set when reporting from a chat: its last messages are
+	// kept with the report. Without it, the most recent chat with them (open,
+	// or ended by an unmatch within EndedChatRetention) is used, if any.
 	ConversationID *uuid.UUID
 	// AlsoBlock blocks the reported entity as well.
 	AlsoBlock bool
@@ -90,6 +93,16 @@ func (s *ReportService) Report(ctx context.Context, userID uuid.UUID, in ReportI
 		}
 		report.ConversationID = in.ConversationID
 		report.Evidence = msgs
+	} else {
+		since := s.now().Add(-entities.EndedChatRetention)
+		convID, msgs, ok, err := s.reports.LatestChatEvidence(ctx, userID, in.EntityID, since, reportEvidenceMessages)
+		if err != nil {
+			return err
+		}
+		if ok {
+			report.ConversationID = &convID
+			report.Evidence = msgs
+		}
 	}
 	if _, err := s.reports.Create(ctx, report); err != nil {
 		return err

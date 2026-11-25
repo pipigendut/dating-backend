@@ -291,3 +291,16 @@ func (r *chatRepository) GetUserPresence(ctx context.Context, userID uuid.UUID) 
 	}
 	return &presence, nil
 }
+
+func (r *chatRepository) PurgeEndedConversations(ctx context.Context, endedBefore time.Time, limit int) (int64, error) {
+	// Messages, participants and read receipts go with the conversation (ON
+	// DELETE CASCADE); a report keeps its own copy of the evidence.
+	res := r.db.WithContext(ctx).Exec(`
+		DELETE FROM conversations WHERE id IN (
+			SELECT id FROM conversations
+			WHERE deleted_at IS NOT NULL AND deleted_at < ?
+			ORDER BY deleted_at
+			LIMIT ?
+		)`, endedBefore, limit)
+	return res.RowsAffected, res.Error
+}

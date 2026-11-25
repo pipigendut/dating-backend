@@ -991,7 +991,9 @@ func (s *swipeService) requireEntityOwner(ctx context.Context, userID, entityID 
 }
 
 // DeleteMatch unmatches swiperEntityID from targetEntityID on behalf of userID.
-// It removes the match, its conversation and messages, and both swipes.
+// It removes the match and both swipes, and ends their chat: it disappears for
+// both sides at once, but its messages are kept for EndedChatRetention as
+// evidence should one of them report the other.
 func (s *swipeService) DeleteMatch(ctx context.Context, userID, swiperEntityID, targetEntityID uuid.UUID) error {
 	if err := s.requireEntityOwner(ctx, userID, swiperEntityID); err != nil {
 		return err

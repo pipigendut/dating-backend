@@ -18,6 +18,11 @@ type ReportRepository interface {
 	// as report evidence. It reports false when the reporter is not in the
 	// conversation or the reported entity is not part of it.
 	ChatEvidence(ctx context.Context, conversationID, reporterUserID, reportedEntityID uuid.UUID, limit int) ([]entities.ReportMessage, bool, error)
+	// LatestChatEvidence finds the most recent chat between the reporter and
+	// the reported entity, open or ended by an unmatch since endedSince, and
+	// returns its last messages like ChatEvidence. It reports false when there
+	// is none.
+	LatestChatEvidence(ctx context.Context, reporterUserID, reportedEntityID uuid.UUID, endedSince time.Time, limit int) (uuid.UUID, []entities.ReportMessage, bool, error)
 
 	// List returns reports for the dashboard, newest first.
 	List(ctx context.Context, filter ReportFilter) ([]ReportItem, int64, error)
