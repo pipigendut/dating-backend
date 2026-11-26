@@ -13,11 +13,13 @@ type BaseResponse struct {
 	Errors  interface{} `json:"errors,omitempty"`
 }
 
+// JSON sends data in the envelope. Lists in it are never null: an empty one
+// is sent as [].
 func JSON(c *gin.Context, status int, message string, data interface{}) {
 	c.JSON(status, BaseResponse{
 		Status:  status,
 		Message: message,
-		Data:    data,
+		Data:    withEmptyLists(data),
 	})
 }
 
