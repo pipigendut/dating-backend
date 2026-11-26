@@ -19,6 +19,7 @@ var (
 	// The two swipe messages are shown verbatim to the user in the app.
 	ErrInsufficientCrushBalance = errors.New("Insufficient crush balance") //nolint:staticcheck // ST1005: user-facing text
 	ErrDailySwipeLimitReached   = errors.New("Daily swipe limit reached")  //nolint:staticcheck // ST1005: user-facing text
+	ErrDailyLikeLimitReached    = errors.New("Daily like limit reached")   //nolint:staticcheck // ST1005: user-facing text
 	// Rewinding a pass.
 	ErrRewindNotInPlan = errors.New("rewind is part of a subscription")
 	ErrNothingToRewind = errors.New("only your last swipe can be rewound")

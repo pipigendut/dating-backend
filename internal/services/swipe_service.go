@@ -29,6 +29,9 @@ type SwipeService interface {
 	RewindSwipe(ctx context.Context, userID, swiperEntityID, swipedEntityID uuid.UUID) error
 }
 
+// FeatureUnlimitedLikes is the plan feature that lifts max_limit_likes_free.
+const FeatureUnlimitedLikes = "unlimited_likes"
+
 // FeatureRewind is the plan feature that allows rewinding a pass.
 const FeatureRewind = "rewind"
 
@@ -645,6 +648,18 @@ func (s *swipeService) CreateSwipe(ctx context.Context, swiperUserID, swiperEnti
 		return nil, nil, ErrEntityNotFound
 	}
 
+	// Likes per day are limited unless the plan has unlimited likes.
+	likeLimit := 0
+	if direction == entities.SwipeDirectionLike {
+		unlimited, _, err := s.subscription.HasFeature(ctx, swiperUserID, FeatureUnlimitedLikes)
+		if err != nil {
+			return nil, nil, err
+		}
+		if !unlimited {
+			likeLimit = s.config.GetInt("max_limit_likes_free", 50)
+		}
+	}
+
 	var match *entities.Match
 	var matchedEntity *entities.Entity
 
@@ -685,6 +700,20 @@ func (s *swipeService) CreateSwipe(ctx context.Context, swiperUserID, swiperEnti
 				return ErrDailySwipeLimitReached
 			}
 			user.SwipeCountToday++
+		}
+
+		// The user row is locked, so two likes at once cannot both pass.
+		if likeLimit > 0 {
+			var likedToday int64
+			if err := tx.Model(&entities.Swipe{}).
+				Where("swiper_entity_id = ? AND swiped_entity_id <> ? AND direction = ? AND updated_at >= ?",
+					swiperEntityID, swipedEntityID, entities.SwipeDirectionLike, today).
+				Count(&likedToday).Error; err != nil {
+				return err
+			}
+			if likedToday >= int64(likeLimit) {
+				return ErrDailyLikeLimitReached
+			}
 		}
 
 		if err := tx.Save(&user).Error; err != nil {

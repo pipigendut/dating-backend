@@ -42,12 +42,13 @@ func (c fakeConfig) GetInt(key string, def int) int {
 // the users whose plan includes rewind.
 type fakeSubscription struct {
 	SubscriptionService
-	crushes map[uuid.UUID]int
-	rewind  map[uuid.UUID]bool
+	crushes   map[uuid.UUID]int
+	rewind    map[uuid.UUID]bool
+	unlimited map[uuid.UUID]bool // unlimited likes
 }
 
 func (s *fakeSubscription) HasFeature(_ context.Context, userID uuid.UUID, key string) (bool, interface{}, error) {
-	ok := key == FeatureRewind && s.rewind[userID]
+	ok := (key == FeatureRewind && s.rewind[userID]) || (key == FeatureUnlimitedLikes && s.unlimited[userID])
 	return ok, ok, nil
 }
 
@@ -697,5 +698,48 @@ func TestCrushRaisesTheSenderInTheDeck(t *testing.T) {
 	f.db.Model(&entities.User{}).Where("id = ?", bob.ID).Update("last_active_at", time.Now().Add(-5*time.Hour))
 	if got := order(); len(got) != 2 || got[0] != bob.EntityID {
 		t.Fatalf("after the crush: %v, want bob first", got)
+	}
+}
+
+func TestDailyLikeLimit(t *testing.T) {
+	f := newSwipeFixture(t, 100)
+	f.svc.(*swipeService).config = fakeConfig{ints: map[string]int{"max_free_swipes_per_day": 100, "max_limit_likes_free": 2}}
+	alice := f.user("alice")
+	others := []*entities.User{f.user("b"), f.user("c"), f.user("d"), f.user("e")}
+
+	for _, o := range others[:2] {
+		if _, err := f.swipe(alice, alice.EntityID, o.EntityID, entities.SwipeDirectionLike); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := f.swipe(alice, alice.EntityID, others[2].EntityID, entities.SwipeDirectionLike); !errors.Is(err, ErrDailyLikeLimitReached) {
+		t.Fatalf("third like: err = %v, want ErrDailyLikeLimitReached", err)
+	}
+	// Passes and crushes do not count, and liking again someone already liked
+	// today is not a new like.
+	if _, err := f.swipe(alice, alice.EntityID, others[2].EntityID, entities.SwipeDirectionPass); err != nil {
+		t.Fatalf("a pass over the like limit: %v", err)
+	}
+	f.subs.crushes[alice.ID] = 1
+	if _, err := f.swipe(alice, alice.EntityID, others[3].EntityID, entities.SwipeDirectionCrush); err != nil {
+		t.Fatalf("a crush over the like limit: %v", err)
+	}
+	if _, err := f.swipe(alice, alice.EntityID, others[0].EntityID, entities.SwipeDirectionLike); err != nil {
+		t.Fatalf("liking the same person again: %v", err)
+	}
+
+	// Likes from yesterday do not count.
+	f.db.Exec(`UPDATE swipes SET updated_at = NOW() - INTERVAL '2 days' WHERE swiper_entity_id = ?`, alice.EntityID)
+	if _, err := f.swipe(alice, alice.EntityID, others[2].EntityID, entities.SwipeDirectionLike); err != nil {
+		t.Fatalf("a like the next day: %v", err)
+	}
+
+	// A plan with unlimited likes is not limited.
+	bob := f.user("bob")
+	f.subs.unlimited = map[uuid.UUID]bool{bob.ID: true}
+	for _, o := range others {
+		if _, err := f.swipe(bob, bob.EntityID, o.EntityID, entities.SwipeDirectionLike); err != nil {
+			t.Fatalf("unlimited likes: %v", err)
+		}
 	}
 }
