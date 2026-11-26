@@ -2937,7 +2937,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Records a user's swipe (LIKE, PASS, or CRUSH; DISLIKE is accepted as an old name of PASS) on a target entity and checks for a mutual match.",
+                "description": "Records a user's swipe (LIKE, PASS, or CRUSH) on a target entity and checks for a mutual match.",
                 "consumes": [
                     "application/json"
                 ],
@@ -5101,8 +5101,7 @@ const docTemplate = `{
                     "enum": [
                         "LIKE",
                         "PASS",
-                        "CRUSH",
-                        "DISLIKE"
+                        "CRUSH"
                     ]
                 },
                 "swiped_entity_id": {

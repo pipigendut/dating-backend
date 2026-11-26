@@ -1,6 +1,3 @@
--- A swipe to the left is a "pass" everywhere: the stored direction and its
--- config. (Candidate filtering already looked for 'PASS', so passed profiles
--- were not kept out for pass_recycle_minutes until now.)
 UPDATE swipes SET direction = 'PASS' WHERE direction = 'DISLIKE';
 
 UPDATE app_configs SET key = 'pass_recycle_minutes', updated_at = now()

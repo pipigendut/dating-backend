@@ -114,7 +114,7 @@ func (h *SwipeHandler) GetCandidates(c *gin.Context) {
 
 // Swipe godoc
 // @Summary      Record a swipe
-// @Description  Records a user's swipe (LIKE, PASS, or CRUSH; DISLIKE is accepted as an old name of PASS) on a target entity and checks for a mutual match.
+// @Description  Records a user's swipe (LIKE, PASS, or CRUSH) on a target entity and checks for a mutual match.
 // @Tags         swipe
 // @Accept       json
 // @Produce      json
@@ -131,11 +131,7 @@ func (h *SwipeHandler) Swipe(c *gin.Context) {
 		return
 	}
 
-	direction := req.Direction
-	if direction == entities.SwipeDirectionPassLegacy {
-		direction = entities.SwipeDirectionPass
-	}
-	match, matchedEntity, err := h.swipeService.CreateSwipe(c.Request.Context(), userID, req.SwiperEntityID, req.SwipedEntityID, direction)
+	match, matchedEntity, err := h.swipeService.CreateSwipe(c.Request.Context(), userID, req.SwiperEntityID, req.SwipedEntityID, req.Direction)
 	if err != nil {
 		base.Error(c, swipeErrorStatus(err), err.Error(), "Failed to record swipe")
 		return

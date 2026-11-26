@@ -510,8 +510,7 @@ func TestRewindSwipe(t *testing.T) {
 }
 
 // A pass keeps the profile out of the deck for pass_recycle_minutes, then it
-// can come back. (The filter looked for 'PASS' while passes were stored as
-// 'DISLIKE', so passed profiles came straight back.)
+// can come back.
 func TestPassKeepsAProfileOutOfTheDeck(t *testing.T) {
 	f := newSwipeFixture(t, 100)
 	alice, bob, carol := f.user("alice"), f.user("bob"), f.user("carol")

@@ -9,12 +9,9 @@ import (
 type SwipeDirection string
 
 const (
-	SwipeDirectionLike SwipeDirection = "LIKE"
-	SwipeDirectionPass SwipeDirection = "PASS"
-	// SwipeDirectionPassLegacy is the old name of a pass, still accepted
-	// from app versions that send it.
-	SwipeDirectionPassLegacy SwipeDirection = "DISLIKE"
-	SwipeDirectionCrush      SwipeDirection = "CRUSH"
+	SwipeDirectionLike  SwipeDirection = "LIKE"
+	SwipeDirectionPass  SwipeDirection = "PASS"
+	SwipeDirectionCrush SwipeDirection = "CRUSH"
 )
 
 type Swipe struct {

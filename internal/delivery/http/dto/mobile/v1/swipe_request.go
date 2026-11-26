@@ -5,12 +5,11 @@ import (
 	"github.com/pipigendut/dating-backend/internal/entities"
 )
 
-// SwipeRequest records a swipe. Direction is LIKE, PASS or CRUSH; DISLIKE, the
-// old name of PASS, is still accepted from older app versions.
+// SwipeRequest records a swipe: LIKE, PASS or CRUSH.
 type SwipeRequest struct {
 	SwiperEntityID uuid.UUID               `json:"swiper_entity_id" binding:"required"`
 	SwipedEntityID uuid.UUID               `json:"swiped_entity_id" binding:"required"`
-	Direction      entities.SwipeDirection `json:"direction" binding:"required,oneof=LIKE PASS CRUSH DISLIKE" swaggertype:"string"`
+	Direction      entities.SwipeDirection `json:"direction" binding:"required,oneof=LIKE PASS CRUSH" swaggertype:"string"`
 }
 
 // RewindSwipeRequest names the pass to take back: the swiper's most recent swipe.
