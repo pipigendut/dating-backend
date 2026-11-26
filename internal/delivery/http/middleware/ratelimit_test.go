@@ -12,6 +12,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/pipigendut/dating-backend/pkg/auth"
 )
 
 // memoryCounter is an in-process windowCounter.
@@ -157,4 +158,108 @@ func TestLimiterFailsOpen(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestLimitHeaders(t *testing.T) {
+	f := newLimiterFixture()
+	mw := f.limiter.PerIP("login", 2, time.Minute)
+
+	rec := request(mw, "203.0.113.7", nil)
+	if rec.Header().Get("X-RateLimit-Limit") != "2" || rec.Header().Get("X-RateLimit-Remaining") != "1" {
+		t.Fatalf("first request headers: limit %q remaining %q, want 2 and 1",
+			rec.Header().Get("X-RateLimit-Limit"), rec.Header().Get("X-RateLimit-Remaining"))
+	}
+	request(mw, "203.0.113.7", nil)
+	rec = request(mw, "203.0.113.7", nil)
+	if rec.Code != http.StatusTooManyRequests || rec.Header().Get("X-RateLimit-Remaining") != "0" {
+		t.Fatalf("over the limit: status %d remaining %q, want 429 and 0", rec.Code, rec.Header().Get("X-RateLimit-Remaining"))
+	}
+
+	var none *RateLimiter
+	if rec := request(none.PerIP("login", 2, time.Minute), "203.0.113.7", nil); rec.Header().Get("X-RateLimit-Limit") != "" {
+		t.Fatal("headers were sent without a limiter")
+	}
+}
+
+// TestAuthThenLimit runs the real AuthMiddleware combined with a per-user
+// limit, the way every signed-in route of the app is wired.
+func TestAuthThenLimit(t *testing.T) {
+	f := newLimiterFixture()
+	mw := Then(AuthMiddleware(), f.limiter.PerUser("api", 2, time.Minute))
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	_ = r.SetTrustedProxies(nil)
+	handled := 0
+	r.GET("/x", mw, func(c *gin.Context) {
+		handled++
+		if _, ok := c.Get("userID"); !ok {
+			t.Error("the handler ran without a user")
+		}
+		c.Status(http.StatusOK)
+	})
+	send := func(token string) int {
+		req := httptest.NewRequest(http.MethodGet, "/x", nil)
+		req.RemoteAddr = "203.0.113.7:50000"
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, req)
+		return rec.Code
+	}
+
+	// Unauthenticated requests are refused by auth and never counted.
+	for i := 0; i < 5; i++ {
+		if code := send("not-a-token"); code != http.StatusUnauthorized {
+			t.Fatalf("bad token: status %d, want 401", code)
+		}
+	}
+	if len(f.counter.hits) != 0 {
+		t.Fatalf("refused requests were counted: %v", f.counter.hits)
+	}
+
+	alice, err := auth.GenerateToken(uuid.New())
+	if err != nil {
+		t.Fatal(err)
+	}
+	bob, _ := auth.GenerateToken(uuid.New())
+	for i := 1; i <= 2; i++ {
+		if code := send(alice); code != http.StatusOK {
+			t.Fatalf("alice's request %d: status %d, want 200", i, code)
+		}
+	}
+	if code := send(alice); code != http.StatusTooManyRequests {
+		t.Fatalf("alice's third request: status %d, want 429", code)
+	}
+	if code := send(bob); code != http.StatusOK {
+		t.Fatalf("bob, at the same address, was limited by alice: status %d", code)
+	}
+	if handled != 3 {
+		t.Fatalf("handler ran %d times, want 3 (once per allowed request)", handled)
+	}
+}
+
+func TestAllow(t *testing.T) {
+	f := newLimiterFixture()
+	for i := 0; i < 2; i++ {
+		if ok, _ := f.limiter.Allow(context.Background(), "chat", "u1", 2, time.Minute); !ok {
+			t.Fatalf("hit %d refused", i+1)
+		}
+	}
+	ok, retry := f.limiter.Allow(context.Background(), "chat", "u1", 2, time.Minute)
+	if ok || retry != 50*time.Second {
+		t.Fatalf("third hit: ok %v retry %v, want refused with 50s left", ok, retry)
+	}
+	if ok, _ := f.limiter.Allow(context.Background(), "chat", "u2", 2, time.Minute); !ok {
+		t.Fatal("another subject was refused")
+	}
+
+	var none *RateLimiter
+	if ok, _ := none.Allow(context.Background(), "chat", "u1", 0, time.Minute); !ok {
+		t.Fatal("a nil limiter refused")
+	}
+	f.counter.err = errors.New("redis down")
+	if ok, _ := f.limiter.Allow(context.Background(), "chat", "u1", 2, time.Minute); !ok {
+		t.Fatal("refused while the counter is down")
+	}
 }

@@ -1,6 +1,8 @@
 package v1
 
 import (
+	"time"
+
 	"github.com/gin-gonic/gin"
 	handlerv1 "github.com/pipigendut/dating-backend/internal/delivery/http/handler/mobile/v1"
 	"github.com/pipigendut/dating-backend/internal/delivery/http/middleware"
@@ -38,6 +40,11 @@ type RouterConfig struct {
 
 func RegisterRoutes(r *gin.Engine, h *Handlers, cfg RouterConfig) {
 	v1 := r.Group("/api/v1")
+
+	// Every signed-in request also counts towards a per-user baseline, well
+	// above what the app does, against scripts scraping or hammering the API.
+	// It is per user, not per address: many phones share a carrier's address.
+	cfg.AuthMiddleware = middleware.Then(cfg.AuthMiddleware, cfg.RateLimiter.PerUser("api", 300, time.Minute))
 
 	registerAuthRoutes(v1, h, cfg)
 	registerMasterRoutes(v1, h, cfg)

@@ -141,7 +141,7 @@ func TestEventChatIsReadOnlyOnceTheEventEnds(t *testing.T) {
 		t.Fatalf("match: %+v, %v", out, err)
 	}
 	chatRepo := impl.NewChatRepository(f.db)
-	chat := NewChatService(chatRepo, nil, nil, nil, nil, nil, nil)
+	chat := NewChatService(chatRepo, nil, nil, nil, nil, nil, nil, nil)
 
 	st, err := chatRepo.EventChatState(ctx, out.ConversationID, alice.ID)
 	if err != nil || !st.IsEvent || !st.Ongoing || !st.SenderIn || st.Blocked {

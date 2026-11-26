@@ -28,4 +28,6 @@ type ErrorPayload struct {
 	Reason string `json:"reason,omitempty"`
 	// Request is the event type that failed, e.g. SEND_MESSAGE.
 	Request EventType `json:"request,omitempty"`
+	// RetryAfter is in seconds, with reason "rate_limited".
+	RetryAfter int `json:"retry_after,omitempty"`
 }

@@ -1,6 +1,10 @@
 package v1
 
-import "github.com/gin-gonic/gin"
+import (
+	"time"
+
+	"github.com/gin-gonic/gin"
+)
 
 func registerMonetizationRoutes(v1 *gin.RouterGroup, h *Handlers, cfg RouterConfig) {
 	mon := v1.Group("/monetization")
@@ -13,9 +17,11 @@ func registerMonetizationRoutes(v1 *gin.RouterGroup, h *Handlers, cfg RouterConf
 		monAuth := mon.Group("/")
 		monAuth.Use(cfg.AuthMiddleware)
 		{
+			// A purchase is a few taps; repeats this fast are a stuck client or a script.
+			purchase := cfg.RateLimiter.PerUser("purchase", 10, time.Minute)
 			monAuth.GET("/status", h.Monetization.GetStatus)
-			monAuth.POST("/purchase/consumable", h.Monetization.PurchaseConsumable)
-			monAuth.POST("/purchase/plan", h.Monetization.PurchasePlan)
+			monAuth.POST("/purchase/consumable", purchase, h.Monetization.PurchaseConsumable)
+			monAuth.POST("/purchase/plan", purchase, h.Monetization.PurchasePlan)
 		}
 	}
 
@@ -23,6 +29,6 @@ func registerMonetizationRoutes(v1 *gin.RouterGroup, h *Handlers, cfg RouterConf
 	boosts.Use(cfg.AuthMiddleware)
 	{
 		boosts.GET("/availability", h.Monetization.GetBoostAvailability)
-		boosts.POST("/activate", h.Monetization.ActivateBoost)
+		boosts.POST("/activate", cfg.RateLimiter.PerUser("purchase", 10, time.Minute), h.Monetization.ActivateBoost)
 	}
 }

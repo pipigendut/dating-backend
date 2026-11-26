@@ -1,6 +1,7 @@
 package v1
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 
@@ -72,6 +73,12 @@ func (h *GifHandler) SendGifMessage(c *gin.Context) {
 	}, nil)
 	if err != nil {
 		if status, ok := chatAccessErrorStatus(err); ok {
+			var limited *services.TooManyMessagesError
+			if errors.As(err, &limited) {
+				c.Header("Retry-After", strconv.Itoa(int(limited.RetryAfter.Seconds())+1))
+				base.Error(c, status, "You are sending messages too fast. Please wait a moment.", nil)
+				return
+			}
 			base.Error(c, status, "Failed to send GIF message", err.Error())
 			return
 		}

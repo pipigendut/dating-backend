@@ -27,6 +27,8 @@ func chatAccessErrorStatus(err error) (int, bool) {
 		return http.StatusBadRequest, true
 	case errors.Is(err, services.ErrBlocked), errors.Is(err, services.ErrEventChatClosed):
 		return http.StatusForbidden, true
+	case errors.Is(err, services.ErrTooManyMessages):
+		return http.StatusTooManyRequests, true
 	}
 	return 0, false
 }

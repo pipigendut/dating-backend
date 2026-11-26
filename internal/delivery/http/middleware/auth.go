@@ -32,9 +32,9 @@ func AuthMiddleware() gin.HandlerFunc {
 			return
 		}
 
-		// Set userID in context
+		// Set userID in context. No c.Next(): gin moves on by itself, and
+		// this way the middleware can be combined with Then.
 		c.Set("userID", claims.UserID)
-		c.Next()
 	}
 }
 

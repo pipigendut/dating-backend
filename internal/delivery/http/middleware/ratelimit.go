@@ -72,33 +72,81 @@ func (l *RateLimiter) PerUser(scope string, max int, window time.Duration) gin.H
 	})
 }
 
+// Allow records one hit of subject under scope and reports whether it is within
+// max per window, and if not, how long until the window resets. It is for
+// limits outside HTTP routes (chat messages over the WebSocket). A nil
+// limiter allows everything; so does an unreachable counter (logged), so a
+// Redis hiccup never takes the app down with it.
+func (l *RateLimiter) Allow(ctx context.Context, scope, subject string, max int, window time.Duration) (bool, time.Duration) {
+	d := l.hit(ctx, scope, subject, max, window)
+	return d.allowed, d.retryAfter
+}
+
+// decision is the outcome of one hit.
+type decision struct {
+	allowed    bool
+	remaining  int
+	retryAfter time.Duration
+	counted    bool // false when there is no counter or it failed
+}
+
+func (l *RateLimiter) hit(ctx context.Context, scope, subject string, max int, window time.Duration) decision {
+	if l == nil || l.counter == nil {
+		return decision{allowed: true}
+	}
+	// Fixed window: every key is bound to the window it was created in.
+	now := l.now()
+	windowStart := now.Truncate(window)
+	key := fmt.Sprintf("ratelimit:%s:%s:%d", scope, subject, windowStart.Unix())
+
+	count, err := l.counter.Hit(ctx, key, window)
+	if err != nil {
+		log.Printf("[RateLimit] counter unavailable for %s, letting the request through: %v", scope, err)
+		return decision{allowed: true}
+	}
+	d := decision{allowed: count <= int64(max), remaining: max - int(count), counted: true}
+	if d.remaining < 0 {
+		d.remaining = 0
+	}
+	if !d.allowed {
+		d.retryAfter = windowStart.Add(window).Sub(now)
+	}
+	return d
+}
+
 func (l *RateLimiter) limit(scope string, max int, window time.Duration, subject func(*gin.Context) string) gin.HandlerFunc {
 	if l == nil || l.counter == nil {
 		return func(c *gin.Context) { c.Next() }
 	}
 
 	return func(c *gin.Context) {
-		// Fixed window: every key is bound to the window it was created in.
-		now := l.now()
-		windowStart := now.Truncate(window)
-		key := fmt.Sprintf("ratelimit:%s:%s:%d", scope, subject(c), windowStart.Unix())
-
-		count, err := l.counter.Hit(c.Request.Context(), key, window)
-		if err != nil {
-			// A Redis hiccup must not take the API down with it.
-			log.Printf("[RateLimit] counter unavailable for %s, letting the request through: %v", scope, err)
-			c.Next()
-			return
+		d := l.hit(c.Request.Context(), scope, subject(c), max, window)
+		if d.counted {
+			// The tightest limit on the route wins the headers: they run in
+			// order and a later (route) limit overwrites an earlier (baseline) one.
+			c.Header("X-RateLimit-Limit", strconv.Itoa(max))
+			c.Header("X-RateLimit-Remaining", strconv.Itoa(d.remaining))
 		}
-
-		if count > int64(max) {
-			retryAfter := int(windowStart.Add(window).Sub(now).Seconds()) + 1
-			c.Header("Retry-After", strconv.Itoa(retryAfter))
+		if !d.allowed {
+			c.Header("Retry-After", strconv.Itoa(int(d.retryAfter.Seconds())+1))
 			base.Error(c, http.StatusTooManyRequests, "Too many requests, please slow down", nil)
 			c.Abort()
 			return
 		}
-
 		c.Next()
+	}
+}
+
+// Then runs first and, unless it aborted the request, next. first must not
+// call c.Next() itself (AuthMiddleware does not). It lets a route-wide
+// middleware such as authentication carry a limit that needs its result (the
+// user) without listing both on every route.
+func Then(first, next gin.HandlerFunc) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		first(c)
+		if c.IsAborted() {
+			return
+		}
+		next(c)
 	}
 }

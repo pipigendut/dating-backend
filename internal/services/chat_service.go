@@ -46,7 +46,21 @@ type localBroadcaster interface {
 	BroadcastEvent(event wsmsg.WSEvent, targetUserID uuid.UUID)
 }
 
+// MessageLimiter caps how fast one user sends chat messages, over every path
+// (WebSocket, GIF endpoint). middleware.RateLimiter implements it; nil allows all.
+type MessageLimiter interface {
+	Allow(ctx context.Context, scope, subject string, max int, window time.Duration) (bool, time.Duration)
+}
+
+// Chat message limits per user: a burst a person typing quickly never reaches,
+// and an hourly cap that stops scripted messages to many matches.
+const (
+	MessagesPerMinute = 30
+	MessagesPerHour   = 300
+)
+
 type chatService struct {
+	limiter   MessageLimiter
 	media     chatMedia
 	repo      repository.ChatRepository
 	userRepo  repository.UserRepository
@@ -56,8 +70,9 @@ type chatService struct {
 	hub       localBroadcaster
 }
 
-func NewChatService(repo repository.ChatRepository, userRepo repository.UserRepository, swipeRepo repository.SwipeRepository, redisRepo repository.RedisRepository, notifySvc NotificationService, hub localBroadcaster, media chatMedia) ChatService {
+func NewChatService(repo repository.ChatRepository, userRepo repository.UserRepository, swipeRepo repository.SwipeRepository, redisRepo repository.RedisRepository, notifySvc NotificationService, hub localBroadcaster, media chatMedia, limiter MessageLimiter) ChatService {
 	return &chatService{
+		limiter:   limiter,
 		media:     media,
 		repo:      repo,
 		userRepo:  userRepo,
@@ -66,6 +81,27 @@ func NewChatService(repo repository.ChatRepository, userRepo repository.UserRepo
 		notifySvc: notifySvc,
 		hub:       hub,
 	}
+}
+
+// allowMessage applies the per-user message limits.
+func (s *chatService) allowMessage(ctx context.Context, senderID uuid.UUID) error {
+	if s.limiter == nil || isNilInterface(s.limiter) {
+		return nil
+	}
+	subject := senderID.String()
+	for _, l := range []struct {
+		scope  string
+		max    int
+		window time.Duration
+	}{
+		{"chat-message", MessagesPerMinute, time.Minute},
+		{"chat-message-hour", MessagesPerHour, time.Hour},
+	} {
+		if ok, retry := s.limiter.Allow(ctx, l.scope, subject, l.max, l.window); !ok {
+			return &TooManyMessagesError{RetryAfter: retry}
+		}
+	}
+	return nil
 }
 
 // participantsFor returns the user IDs in a conversation after verifying that
@@ -117,6 +153,11 @@ func (s *chatService) SendMessage(ctx context.Context, senderID, conversationID 
 		return err
 	}
 	if err := s.requireEventChatOpen(ctx, senderID, conversationID); err != nil {
+		return err
+	}
+	// Counted only for messages that could be sent, so a refused one (blocked,
+	// closed) does not use up the allowance.
+	if err := s.allowMessage(ctx, senderID); err != nil {
 		return err
 	}
 

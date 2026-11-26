@@ -9,6 +9,7 @@ import (
 
 	"github.com/hibiken/asynq"
 	adminhandler "github.com/pipigendut/dating-backend/internal/delivery/http/handler/admin"
+	"github.com/pipigendut/dating-backend/internal/delivery/http/middleware"
 	"github.com/pipigendut/dating-backend/internal/infra/seeds"
 	"github.com/pipigendut/dating-backend/internal/providers/gif"
 	"github.com/pipigendut/dating-backend/internal/providers/gif/klipy"
@@ -19,6 +20,8 @@ import (
 
 // Services holds all service instances
 type Services struct {
+	// RateLimiter is nil without Redis; its limits then let everything through.
+	RateLimiter        *middleware.RateLimiter
 	User               *services.UserService
 	Auth               *services.AuthService
 	Master             *services.MasterService
@@ -92,7 +95,9 @@ func initServices(infra *Infrastructure, repos *Repositories, asynqClient *asynq
 
 	verifySvc := services.NewVerificationService(repos.User, repos.Verification, mediaSvc, infra.FaceVerify, infra.Redis, configSvc, notifySvc)
 
-	chatSvc := services.NewChatService(repos.Chat, repos.User, repos.Swipe, repos.Redis, notifySvc, chatHub, mediaSvc)
+	// Without Redis this is nil and the limits become pass-through.
+	rateLimiter := middleware.NewRateLimiter(infra.Redis)
+	chatSvc := services.NewChatService(repos.Chat, repos.User, repos.Swipe, repos.Redis, notifySvc, chatHub, mediaSvc, rateLimiter)
 
 	entitySvc := services.NewEntityService(repos.Entity, repos.User)
 	groupSvc := services.NewGroupService(repos.Group, repos.Entity, repos.User)
@@ -117,6 +122,7 @@ func initServices(infra *Infrastructure, repos *Repositories, asynqClient *asynq
 	reportSvc := services.NewReportService(repos.Report, repos.Entity, blockSvc).WithEvents(repos.Event, repos.User)
 
 	return &Services{
+		RateLimiter:        rateLimiter,
 		User:               userSvc,
 		Auth:               authSvc,
 		Master:             masterSvc,

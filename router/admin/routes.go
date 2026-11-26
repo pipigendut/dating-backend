@@ -48,9 +48,12 @@ func Register(r *gin.Engine, cfg Config) {
 	secured.Use(limit.PerIP("admin-api", 600, time.Minute))
 
 	secured.GET("/auth/me", h.Me)
-	secured.POST("/auth/password", h.ChangePassword)
+	// Both check a secret (the current password, a 2FA code): limited against
+	// guessing it from a stolen session.
+	reauth := limit.PerIP("admin-reauth", 10, time.Hour)
+	secured.POST("/auth/password", reauth, h.ChangePassword)
 	secured.GET("/auth/2fa", h.TwoFactorStatus)
-	secured.POST("/auth/2fa/recovery-codes", h.RegenerateRecoveryCodes)
+	secured.POST("/auth/2fa/recovery-codes", reauth, h.RegenerateRecoveryCodes)
 	// Your own sessions need no permission.
 	secured.GET("/auth/sessions", h.ListMySessions)
 	secured.DELETE("/auth/sessions/:sid", h.RevokeMySession)

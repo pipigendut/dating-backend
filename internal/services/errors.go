@@ -1,6 +1,9 @@
 package services
 
-import "errors"
+import (
+	"errors"
+	"time"
+)
 
 // Sentinel errors that handlers match with errors.Is to pick an HTTP status.
 var (
@@ -58,6 +61,9 @@ var (
 	// ErrEventChatClosed: an event chat is read-only once the event is not
 	// running (or the sender no longer takes part).
 	ErrEventChatClosed = errors.New("this event chat is read-only")
+	// ErrTooManyMessages: the sender passed a chat message limit. The error
+	// returned is a *TooManyMessagesError, which says when to try again.
+	ErrTooManyMessages = errors.New("you are sending messages too fast")
 	ErrEventNotOngoing = errors.New("this is only possible while the event is running")
 	// ErrOrganizesOngoingEvent: an organizer cannot delete their account while
 	// an event they organize is running.
@@ -83,3 +89,11 @@ var (
 	ErrInvalidMedia         = errors.New("invalid media")
 	ErrStorageNotConfigured = errors.New("media storage is not configured")
 )
+
+// TooManyMessagesError is ErrTooManyMessages with the time until the limit resets.
+type TooManyMessagesError struct {
+	RetryAfter time.Duration
+}
+
+func (e *TooManyMessagesError) Error() string        { return ErrTooManyMessages.Error() }
+func (e *TooManyMessagesError) Is(target error) bool { return target == ErrTooManyMessages }

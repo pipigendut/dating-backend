@@ -190,6 +190,12 @@ func sendErrorPayload(err error) message.ErrorPayload {
 	switch {
 	case errors.Is(err, services.ErrBlocked):
 		p.Code, p.Reason, p.Message = http.StatusForbidden, "blocked", err.Error()
+	case errors.Is(err, services.ErrTooManyMessages):
+		p.Code, p.Reason, p.Message = http.StatusTooManyRequests, "rate_limited", "You are sending messages too fast. Please wait a moment."
+		var limited *services.TooManyMessagesError
+		if errors.As(err, &limited) {
+			p.RetryAfter = int(limited.RetryAfter.Seconds()) + 1
+		}
 	case errors.Is(err, services.ErrEventChatClosed):
 		p.Code, p.Reason, p.Message = http.StatusForbidden, "event_closed", err.Error()
 	case errors.Is(err, services.ErrNotConversationParticipant):

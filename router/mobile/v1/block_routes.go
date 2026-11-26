@@ -11,7 +11,10 @@ func registerBlockRoutes(v1 *gin.RouterGroup, h *Handlers, cfg RouterConfig) {
 	blocks.Use(cfg.AuthMiddleware)
 	{
 		blocks.GET("", h.Block.ListBlocked)
-		blocks.POST("", cfg.RateLimiter.PerUser("block", 30, time.Minute), h.Block.Block)
-		blocks.DELETE("/:entity_id", h.Block.Unblock)
+		// Blocking and unblocking share one allowance, so toggling cannot be
+		// used to flood the other side with changes.
+		block := cfg.RateLimiter.PerUser("block", 30, time.Minute)
+		blocks.POST("", block, h.Block.Block)
+		blocks.DELETE("/:entity_id", block, h.Block.Unblock)
 	}
 }

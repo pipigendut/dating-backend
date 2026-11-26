@@ -163,7 +163,7 @@ func newChatFixture() chatFixture {
 	f.redis = &fakeRedisRepo{}
 	f.media = newMediaFixture()
 	f.hub = &fakeBroadcaster{}
-	f.svc = NewChatService(f.repo, nil, nil, f.redis, fakeNotify{}, f.hub, f.media.svc)
+	f.svc = NewChatService(f.repo, nil, nil, f.redis, fakeNotify{}, f.hub, f.media.svc, nil)
 	return f
 }
 
@@ -470,5 +470,60 @@ func TestNotifyBlockChangeGivesEachParticipantTheirView(t *testing.T) {
 	}
 	if byMe != 1 {
 		t.Fatalf("%d recipients were told they made the block, want 1", byMe)
+	}
+}
+
+// countingLimiter allows max hits per scope and subject.
+type countingLimiter struct {
+	max  map[string]int
+	hits map[string]int
+}
+
+func (l *countingLimiter) Allow(_ context.Context, scope, subject string, max int, window time.Duration) (bool, time.Duration) {
+	if l.hits == nil {
+		l.hits = map[string]int{}
+	}
+	if m, ok := l.max[scope]; ok {
+		max = m
+	}
+	l.hits[scope+"/"+subject]++
+	return l.hits[scope+"/"+subject] <= max, 7 * time.Second
+}
+
+func TestSendMessageRateLimit(t *testing.T) {
+	ctx := context.Background()
+	f := newChatFixture()
+	limiter := &countingLimiter{max: map[string]int{"chat-message": 2}}
+	f.svc = NewChatService(f.repo, nil, nil, f.redis, fakeNotify{}, f.hub, f.media.svc, limiter)
+
+	// A refused message (blocked) does not use up the allowance.
+	f.repo.blocked = true
+	if err := f.svc.SendMessage(ctx, f.member, f.convID, entities.MessageTypeText, "hi", nil, nil); !errors.Is(err, ErrBlocked) {
+		t.Fatalf("err = %v, want ErrBlocked", err)
+	}
+	f.repo.blocked = false
+
+	for i := 0; i < 2; i++ {
+		if err := f.svc.SendMessage(ctx, f.member, f.convID, entities.MessageTypeText, "hi", nil, nil); err != nil {
+			t.Fatalf("message %d: %v", i+1, err)
+		}
+	}
+	err := f.svc.SendMessage(ctx, f.member, f.convID, entities.MessageTypeText, "hi", nil, nil)
+	var limited *TooManyMessagesError
+	if !errors.Is(err, ErrTooManyMessages) || !errors.As(err, &limited) || limited.RetryAfter != 7*time.Second {
+		t.Fatalf("third message: err = %v, want ErrTooManyMessages retrying after 7s", err)
+	}
+	if f.repo.created != 2 {
+		t.Fatalf("messages stored = %d, want 2", f.repo.created)
+	}
+	if limiter.hits["chat-message-hour/"+f.member.String()] != 2 {
+		t.Fatalf("hourly count = %d, want 2 (the refused one stops at the minute limit)", limiter.hits["chat-message-hour/"+f.member.String()])
+	}
+
+	// Typing indicators are not messages.
+	for i := 0; i < 5; i++ {
+		if err := f.svc.SendTypingEvent(ctx, f.member, f.convID, true); err != nil {
+			t.Fatalf("typing: %v", err)
+		}
 	}
 }

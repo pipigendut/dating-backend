@@ -71,8 +71,7 @@ func NewApp() *App {
 	basicAuthUser, basicAuthPass := basicAuthCredentials(infra.AppEnv)
 	basicAuthMiddleware := middleware.BasicAuthMiddleware(basicAuthUser, basicAuthPass)
 
-	// Without Redis this is nil and the limits become pass-through.
-	rateLimiter := middleware.NewRateLimiter(infra.Redis)
+	rateLimiter := svcs.RateLimiter
 
 	// Setup Global and Versioned Router
 	router.SetupRouter(r, &router.GlobalHandlers{
