@@ -2937,7 +2937,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Records a user's swipe (LIKE, DISLIKE, or CRUSH) on a target entity and checks for a mutual match.",
+                "description": "Records a user's swipe (LIKE, PASS, or CRUSH; DISLIKE is accepted as an old name of PASS) on a target entity and checks for a mutual match.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3260,7 +3260,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Takes back the swiper's most recent swipe when it was a dislike on swiped_entity_id, so the card can be seen again. Likes and crushes cannot be rewound. For plans with the rewind feature. A dislike that had cleared the other side's like restores it.",
+                "description": "Takes back the swiper's most recent swipe when it was a pass on swiped_entity_id, so the card can be seen again. Likes and crushes cannot be rewound. For plans with the rewind feature. A pass that had cleared the other side's like restores it.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3270,10 +3270,10 @@ const docTemplate = `{
                 "tags": [
                     "swipe"
                 ],
-                "summary": "Rewind the last dislike",
+                "summary": "Rewind the last pass",
                 "parameters": [
                     {
-                        "description": "Dislike to rewind",
+                        "description": "Pass to rewind",
                         "name": "request",
                         "in": "body",
                         "required": true,
@@ -3296,7 +3296,7 @@ const docTemplate = `{
                         }
                     },
                     "409": {
-                        "description": "Not the last swipe, or not a dislike",
+                        "description": "Not the last swipe, or not a pass",
                         "schema": {
                             "$ref": "#/definitions/base.BaseResponse"
                         }
@@ -5100,8 +5100,9 @@ const docTemplate = `{
                     "type": "string",
                     "enum": [
                         "LIKE",
-                        "DISLIKE",
-                        "CRUSH"
+                        "PASS",
+                        "CRUSH",
+                        "DISLIKE"
                     ]
                 },
                 "swiped_entity_id": {

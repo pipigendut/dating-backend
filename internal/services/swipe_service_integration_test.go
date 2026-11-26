@@ -358,11 +358,11 @@ func TestRewindSwipe(t *testing.T) {
 			t.Fatalf("err = %v, want ErrRewindNotInPlan", err)
 		}
 		if swipes(f, alice.EntityID, bob.EntityID) != 1 {
-			t.Fatal("the dislike was removed without the feature")
+			t.Fatal("the pass was removed without the feature")
 		}
 	})
 
-	t.Run("a dislike is taken back", func(t *testing.T) {
+	t.Run("a pass is taken back", func(t *testing.T) {
 		f := newSwipeFixture(t, 10)
 		alice, bob := f.user("alice"), f.user("bob")
 		f.subs.rewind[alice.ID] = true
@@ -373,7 +373,7 @@ func TestRewindSwipe(t *testing.T) {
 			t.Fatal(err)
 		}
 		if swipes(f, alice.EntityID, bob.EntityID) != 0 {
-			t.Fatal("the dislike is still there")
+			t.Fatal("the pass is still there")
 		}
 		// Seen again, the card can be liked.
 		if _, err := f.swipe(alice, alice.EntityID, bob.EntityID, entities.SwipeDirectionLike); err != nil {
@@ -389,21 +389,21 @@ func TestRewindSwipe(t *testing.T) {
 		if _, err := f.swipe(alice, alice.EntityID, bob.EntityID, entities.SwipeDirectionLike); err != nil {
 			t.Fatal(err)
 		}
-		if err := f.svc.RewindSwipe(ctx, alice.ID, alice.EntityID, bob.EntityID); !errors.Is(err, ErrRewindOnlyDislike) {
-			t.Fatalf("rewinding a like: err = %v, want ErrRewindOnlyDislike", err)
+		if err := f.svc.RewindSwipe(ctx, alice.ID, alice.EntityID, bob.EntityID); !errors.Is(err, ErrRewindOnlyPass) {
+			t.Fatalf("rewinding a like: err = %v, want ErrRewindOnlyPass", err)
 		}
 		if _, err := f.swipe(alice, alice.EntityID, carol.EntityID, entities.SwipeDirectionCrush); err != nil {
 			t.Fatal(err)
 		}
-		if err := f.svc.RewindSwipe(ctx, alice.ID, alice.EntityID, carol.EntityID); !errors.Is(err, ErrRewindOnlyDislike) {
-			t.Fatalf("rewinding a crush: err = %v, want ErrRewindOnlyDislike", err)
+		if err := f.svc.RewindSwipe(ctx, alice.ID, alice.EntityID, carol.EntityID); !errors.Is(err, ErrRewindOnlyPass) {
+			t.Fatalf("rewinding a crush: err = %v, want ErrRewindOnlyPass", err)
 		}
 		if swipes(f, alice.EntityID, bob.EntityID) != 1 || swipes(f, alice.EntityID, carol.EntityID) != 1 {
 			t.Fatal("a like or a crush was removed")
 		}
 	})
 
-	t.Run("rewinding a dislike brings back the like it cleared", func(t *testing.T) {
+	t.Run("rewinding a pass brings back the like it cleared", func(t *testing.T) {
 		f := newSwipeFixture(t, 10)
 		alice, bob := f.user("alice"), f.user("bob")
 		f.subs.rewind[bob.ID] = true
@@ -413,12 +413,12 @@ func TestRewindSwipe(t *testing.T) {
 		var liked time.Time
 		f.db.Raw(`SELECT created_at FROM swipes WHERE swiper_entity_id = ? AND swiped_entity_id = ?`, alice.EntityID, bob.EntityID).Scan(&liked)
 
-		// Bob dislikes her by mistake: her like is cleared...
+		// Bob passes on her by mistake: her like is cleared...
 		if _, err := f.swipe(bob, bob.EntityID, alice.EntityID, entities.SwipeDirectionPass); err != nil {
 			t.Fatal(err)
 		}
 		if swipes(f, alice.EntityID, bob.EntityID) != 0 {
-			t.Fatal("the dislike did not clear alice's like")
+			t.Fatal("the pass did not clear alice's like")
 		}
 		// ...and comes back, as it was, when he rewinds.
 		if err := f.svc.RewindSwipe(ctx, bob.ID, bob.EntityID, alice.EntityID); err != nil {
@@ -463,7 +463,7 @@ func TestRewindSwipe(t *testing.T) {
 		}
 	})
 
-	t.Run("a like after a dislike blocks rewinding it", func(t *testing.T) {
+	t.Run("a like after a pass blocks rewinding it", func(t *testing.T) {
 		f := newSwipeFixture(t, 10)
 		alice, bob, carol := f.user("alice"), f.user("bob"), f.user("carol")
 		f.subs.rewind[alice.ID] = true
@@ -507,4 +507,33 @@ func TestRewindSwipe(t *testing.T) {
 			t.Fatalf("err = %v, want ErrNotEntityOwner", err)
 		}
 	})
+}
+
+// A pass keeps the profile out of the deck for pass_recycle_minutes, then it
+// can come back. (The filter looked for 'PASS' while passes were stored as
+// 'DISLIKE', so passed profiles came straight back.)
+func TestPassKeepsAProfileOutOfTheDeck(t *testing.T) {
+	f := newSwipeFixture(t, 100)
+	alice, bob, carol := f.user("alice"), f.user("bob"), f.user("carol")
+	if seen := f.userCandidates(alice); !seen[bob.EntityID] || !seen[carol.EntityID] {
+		t.Fatal("the setup is off: alice should see bob and carol")
+	}
+
+	if _, err := f.swipe(alice, alice.EntityID, bob.EntityID, entities.SwipeDirectionPass); err != nil {
+		t.Fatal(err)
+	}
+	var stored string
+	f.db.Raw(`SELECT direction FROM swipes WHERE swiper_entity_id = ? AND swiped_entity_id = ?`, alice.EntityID, bob.EntityID).Scan(&stored)
+	if stored != "PASS" {
+		t.Fatalf("stored direction = %q, want PASS", stored)
+	}
+	if seen := f.userCandidates(alice); seen[bob.EntityID] || !seen[carol.EntityID] {
+		t.Fatalf("right after passing: bob shown = %v (want false), carol = %v", seen[bob.EntityID], seen[carol.EntityID])
+	}
+
+	// After the recycle window (4320 minutes by default) bob can come back.
+	f.db.Exec(`UPDATE swipes SET updated_at = NOW() - INTERVAL '4321 minutes' WHERE swiper_entity_id = ? AND swiped_entity_id = ?`, alice.EntityID, bob.EntityID)
+	if !f.userCandidates(alice)[bob.EntityID] {
+		t.Fatal("bob did not come back after the recycle window")
+	}
 }

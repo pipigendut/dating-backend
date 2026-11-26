@@ -52,7 +52,7 @@ var Defaults = map[string]Default{
 
 	"swipe":        user(60, time.Minute), // faster than a person can swipe: a script
 	"unmatch":      user(30, time.Minute), // unmatch and unlike
-	"swipe-rewind": user(30, time.Minute), // subscribers taking back their last dislike
+	"swipe-rewind": user(30, time.Minute), // subscribers taking back their last pass
 	"block":        user(30, time.Minute), // block and unblock share it, so toggling cannot flood
 	"report":       user(10, time.Hour),   // reports of people, groups and event comments
 

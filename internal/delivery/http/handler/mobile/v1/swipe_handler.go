@@ -114,7 +114,7 @@ func (h *SwipeHandler) GetCandidates(c *gin.Context) {
 
 // Swipe godoc
 // @Summary      Record a swipe
-// @Description  Records a user's swipe (LIKE, DISLIKE, or CRUSH) on a target entity and checks for a mutual match.
+// @Description  Records a user's swipe (LIKE, PASS, or CRUSH; DISLIKE is accepted as an old name of PASS) on a target entity and checks for a mutual match.
 // @Tags         swipe
 // @Accept       json
 // @Produce      json
@@ -131,7 +131,11 @@ func (h *SwipeHandler) Swipe(c *gin.Context) {
 		return
 	}
 
-	match, matchedEntity, err := h.swipeService.CreateSwipe(c.Request.Context(), userID, req.SwiperEntityID, req.SwipedEntityID, req.Direction)
+	direction := req.Direction
+	if direction == entities.SwipeDirectionPassLegacy {
+		direction = entities.SwipeDirectionPass
+	}
+	match, matchedEntity, err := h.swipeService.CreateSwipe(c.Request.Context(), userID, req.SwiperEntityID, req.SwipedEntityID, direction)
 	if err != nil {
 		base.Error(c, swipeErrorStatus(err), err.Error(), "Failed to record swipe")
 		return
@@ -321,16 +325,16 @@ func (h *SwipeHandler) Unlike(c *gin.Context) {
 }
 
 // RewindSwipe godoc
-// @Summary      Rewind the last dislike
-// @Description  Takes back the swiper's most recent swipe when it was a dislike on swiped_entity_id, so the card can be seen again. Likes and crushes cannot be rewound. For plans with the rewind feature. A dislike that had cleared the other side's like restores it.
+// @Summary      Rewind the last pass
+// @Description  Takes back the swiper's most recent swipe when it was a pass on swiped_entity_id, so the card can be seen again. Likes and crushes cannot be rewound. For plans with the rewind feature. A pass that had cleared the other side's like restores it.
 // @Tags         swipe
 // @Accept       json
 // @Produce      json
 // @Security     BearerAuth
-// @Param        request body dtov1.RewindSwipeRequest true "Dislike to rewind"
+// @Param        request body dtov1.RewindSwipeRequest true "Pass to rewind"
 // @Success      200  {object}  base.BaseResponse
 // @Failure      402  {object}  base.BaseResponse "Not in the user's plan"
-// @Failure      409  {object}  base.BaseResponse "Not the last swipe, or not a dislike"
+// @Failure      409  {object}  base.BaseResponse "Not the last swipe, or not a pass"
 // @Router       /swipe/rewind [post]
 func (h *SwipeHandler) RewindSwipe(c *gin.Context) {
 	userID := c.MustGet("userID").(uuid.UUID)
@@ -419,7 +423,7 @@ func swipeErrorStatus(err error) int {
 		return http.StatusTooManyRequests
 	case errors.Is(err, services.ErrInsufficientCrushBalance), errors.Is(err, services.ErrRewindNotInPlan):
 		return http.StatusPaymentRequired
-	case errors.Is(err, services.ErrNothingToRewind), errors.Is(err, services.ErrRewindOnlyDislike):
+	case errors.Is(err, services.ErrNothingToRewind), errors.Is(err, services.ErrRewindOnlyPass):
 		return http.StatusConflict
 	}
 	return http.StatusInternalServerError

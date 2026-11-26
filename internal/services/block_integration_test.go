@@ -23,7 +23,9 @@ func (f *swipeFixture) userCandidates(u *entities.User) map[uuid.UUID]bool {
 	// Each call records impressions, and recently shown profiles are held
 	// back for a while; start clean so only blocks decide.
 	f.db.Exec("DELETE FROM entity_impressions")
-	got, err := f.svc.GetSwipeUserCandidates(context.Background(), u.ID, SwipeFilter{SwiperEntityID: u.EntityID}, 100)
+	// The test database is shared with other tests: ask for every candidate,
+	// not a page that others' users could fill.
+	got, err := f.svc.GetSwipeUserCandidates(context.Background(), u.ID, SwipeFilter{SwiperEntityID: u.EntityID}, 1_000_000)
 	if err != nil {
 		f.t.Fatalf("candidates: %v", err)
 	}

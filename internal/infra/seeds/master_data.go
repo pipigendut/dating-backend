@@ -104,8 +104,8 @@ func SeedMasterData(db *gorm.DB) error {
 			{Key: "incoming_like_delay_free", Value: "0"},
 			// {Key: "incoming_like_delay_premium", Value: "10"},
 			{Key: "incoming_like_delay_premium", Value: "0"},
-			// {Key: "dislike_recycle_minutes", Value: "4320"}, // 3 days default
-			{Key: "dislike_recycle_minutes", Value: "1"}, // 3 days default
+			// {Key: "pass_recycle_minutes", Value: "4320"}, // 3 days default
+			{Key: "pass_recycle_minutes", Value: "1"}, // 3 days default
 			{Key: "max_limit_likes_free", Value: "50"},
 			// {Key: "like_expiry_hours", Value: "72"}, // 3 days default
 			{Key: "like_expiry_hours", Value: "1"},

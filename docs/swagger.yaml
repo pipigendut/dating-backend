@@ -924,8 +924,9 @@ definitions:
       direction:
         enum:
         - LIKE
-        - DISLIKE
+        - PASS
         - CRUSH
+        - DISLIKE
         type: string
       swiped_entity_id:
         type: string
@@ -2871,8 +2872,8 @@ paths:
     post:
       consumes:
       - application/json
-      description: Records a user's swipe (LIKE, DISLIKE, or CRUSH) on a target entity
-        and checks for a mutual match.
+      description: Records a user's swipe (LIKE, PASS, or CRUSH; DISLIKE is accepted
+        as an old name of PASS) on a target entity and checks for a mutual match.
       parameters:
       - description: Swipe action details
         in: body
@@ -3064,12 +3065,12 @@ paths:
     post:
       consumes:
       - application/json
-      description: Takes back the swiper's most recent swipe when it was a dislike
-        on swiped_entity_id, so the card can be seen again. Likes and crushes cannot
-        be rewound. For plans with the rewind feature. A dislike that had cleared
-        the other side's like restores it.
+      description: Takes back the swiper's most recent swipe when it was a pass on
+        swiped_entity_id, so the card can be seen again. Likes and crushes cannot
+        be rewound. For plans with the rewind feature. A pass that had cleared the
+        other side's like restores it.
       parameters:
-      - description: Dislike to rewind
+      - description: Pass to rewind
         in: body
         name: request
         required: true
@@ -3087,12 +3088,12 @@ paths:
           schema:
             $ref: '#/definitions/base.BaseResponse'
         "409":
-          description: Not the last swipe, or not a dislike
+          description: Not the last swipe, or not a pass
           schema:
             $ref: '#/definitions/base.BaseResponse'
       security:
       - BearerAuth: []
-      summary: Rewind the last dislike
+      summary: Rewind the last pass
       tags:
       - swipe
   /swipe/unlike/{entity_id}:

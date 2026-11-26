@@ -155,7 +155,7 @@ var configSpecs = map[string]configSpec{
 	"max_limit_likes_free":                {"Likes a free user may send", nil, "int"},
 	"like_expiry_hours":                   {"Hours before an unanswered like expires", nil, "int"},
 	"boost_duration_minutes":              {"How long a boost lasts", nil, "int"},
-	"dislike_recycle_minutes":             {"Minutes before a passed profile can be shown again", nil, "int"},
+	"pass_recycle_minutes":                {"Minutes before a passed profile can be shown again", nil, "int"},
 	"incoming_like_delay_free":            {"Delay before a free user sees an incoming like (minutes)", nil, "int"},
 	"incoming_like_delay_premium":         {"Delay before a premium user sees an incoming like (minutes)", nil, "int"},
 	"swipe_impression_cooldown_free":      {"Minutes before a free user sees the same profile again", nil, "int"},

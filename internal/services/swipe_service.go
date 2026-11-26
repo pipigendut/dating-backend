@@ -22,12 +22,12 @@ type SwipeService interface {
 	GetLikesSummary(ctx context.Context, userID uuid.UUID) (*LikesSummary, error)
 	Unlike(ctx context.Context, userID, swiperEntityID, targetEntityID uuid.UUID) error
 	// RewindSwipe takes back the swiper's most recent swipe when it was a
-	// dislike (pass) on swipedEntityID, so the card can be seen again. Likes
+	// pass on swipedEntityID, so the card can be seen again. Likes
 	// and crushes are never taken back. Subscribers with the rewind feature only.
 	RewindSwipe(ctx context.Context, userID, swiperEntityID, swipedEntityID uuid.UUID) error
 }
 
-// FeatureRewind is the plan feature that allows rewinding a dislike.
+// FeatureRewind is the plan feature that allows rewinding a pass.
 const FeatureRewind = "rewind"
 
 type SwipeFilter struct {
@@ -105,7 +105,7 @@ func (s *swipeService) GetSwipeUserCandidates(ctx context.Context, userID uuid.U
 	cooldownBoost := s.config.GetFloat("swipe_impression_cooldown_boost", 3.0)
 	cooldownPremium := s.config.GetFloat("swipe_impression_cooldown_premium", 10.0)
 	cooldownFree := s.config.GetFloat("swipe_impression_cooldown_free", 1.0)
-	recycleMinutes := s.config.GetFloat("dislike_recycle_minutes", 4320.0)
+	recycleMinutes := s.config.GetFloat("pass_recycle_minutes", 4320.0)
 
 	// 2. Get swiper user
 	var swiperUser entities.User
@@ -319,7 +319,7 @@ func (s *swipeService) GetSwipeGroupCandidates(ctx context.Context, userID uuid.
 	cooldownBoost := s.config.GetFloat("swipe_impression_cooldown_boost", 3.0)
 	cooldownPremium := s.config.GetFloat("swipe_impression_cooldown_premium", 10.0)
 	cooldownFree := s.config.GetFloat("swipe_impression_cooldown_free", 1.0)
-	recycleMinutes := s.config.GetFloat("dislike_recycle_minutes", 4320.0)
+	recycleMinutes := s.config.GetFloat("pass_recycle_minutes", 4320.0)
 
 	// 2. Get group swiper and all member user IDs
 	var g entities.Group
@@ -1115,16 +1115,16 @@ func (s *swipeService) RewindSwipe(ctx context.Context, userID, swiperEntityID, 
 		if err != nil {
 			return err
 		}
-		// ...and only a dislike: a like or a crush has been sent and stays.
+		// ...and only a pass: a like or a crush has been sent and stays.
 		if last.Direction != entities.SwipeDirectionPass {
-			return ErrRewindOnlyDislike
+			return ErrRewindOnlyPass
 		}
 
 		if err := tx.Delete(&last).Error; err != nil {
 			return err
 		}
 
-		// The dislike had cleared their like: it comes back as it was.
+		// The pass had cleared their like: it comes back as it was.
 		if last.ClearedLikeDirection != nil {
 			restored := entities.Swipe{
 				SwiperEntityID: swipedEntityID,
