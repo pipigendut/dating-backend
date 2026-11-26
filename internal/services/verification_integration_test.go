@@ -133,7 +133,7 @@ func TestVerificationAutomaticMode(t *testing.T) {
 	})
 
 	t.Run("a non-matching selfie is rejected with a reason", func(t *testing.T) {
-		f := newVerificationFixture(t, "auto") // the value used before engines were named: ONNX
+		f := newVerificationFixture(t, `"auto_onnx"`)
 		f.faces.score = 0.1
 		u := f.userWithPhoto("auto-mismatch")
 

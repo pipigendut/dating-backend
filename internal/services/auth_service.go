@@ -310,7 +310,7 @@ func (u *AuthService) LoginWithGoogle(dto GoogleLoginDTO) (string, string, *enti
 	if user != nil && user.DeletedAt != nil && user.DeletedAt.Valid {
 		// Restore user (Undelete)
 		newUser.DeletedAt = nil
-		// RE-CREATE ENTITY (Legacy entity was hard-deleted during cleanup)
+		// A new entity: the account cleanup deleted the old one.
 		ent := &entities.Entity{Type: entities.EntityTypeUser}
 		if err := u.entityRepo.Create(context.Background(), ent); err != nil {
 			log.Printf("[LoginWithGoogle] Error re-creating entity for restored user: %v", err)
@@ -542,7 +542,7 @@ func (u *AuthService) RegisterEmail(dto RegisterEmailDTO) (string, string, *enti
 	if existingUser != nil && existingUser.DeletedAt != nil && existingUser.DeletedAt.Valid {
 		// Specifically nullify the soft-delete timestamp
 		user.DeletedAt = nil
-		// RE-CREATE ENTITY (Legacy entity was hard-deleted during cleanup)
+		// A new entity: the account cleanup deleted the old one.
 		ent := &entities.Entity{Type: entities.EntityTypeUser}
 		if err := u.entityRepo.Create(context.Background(), ent); err != nil {
 			log.Printf("[RegisterEmail] Error re-creating entity for restored user: %v", err)

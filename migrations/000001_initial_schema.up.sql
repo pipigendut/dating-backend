@@ -1,578 +1,1601 @@
--- Tables for Master Data
-CREATE TABLE master_genders (
-    id UUID PRIMARY KEY,
-    created_at TIMESTAMP WITH TIME ZONE,
-    updated_at TIMESTAMP WITH TIME ZONE,
-    code VARCHAR(255) UNIQUE,
-    name TEXT,
-    icon TEXT,
-    is_active BOOLEAN DEFAULT TRUE
+-- Swipee database schema.
+
+CREATE TABLE admin_audit_logs (
+    id uuid NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    admin_id uuid,
+    action character varying(100) NOT NULL,
+    target_type character varying(50) DEFAULT ''::character varying NOT NULL,
+    target_id character varying(100) DEFAULT ''::character varying NOT NULL,
+    details jsonb,
+    ip character varying(64) DEFAULT ''::character varying NOT NULL
 );
 
-CREATE TABLE master_relationship_types (
-    id UUID PRIMARY KEY,
-    created_at TIMESTAMP WITH TIME ZONE,
-    updated_at TIMESTAMP WITH TIME ZONE,
-    code VARCHAR(255) UNIQUE,
-    name TEXT,
-    icon TEXT,
-    is_active BOOLEAN DEFAULT TRUE
+CREATE TABLE admin_recovery_codes (
+    id uuid NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    admin_id uuid NOT NULL,
+    code_hash text NOT NULL,
+    used_at timestamp with time zone
+);
+
+CREATE TABLE admin_sessions (
+    id uuid NOT NULL,
+    created_at timestamp with time zone,
+    updated_at timestamp with time zone,
+    admin_id uuid NOT NULL,
+    token_hash text NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    revoked_at timestamp with time zone,
+    user_agent text DEFAULT ''::text NOT NULL,
+    ip character varying(64) DEFAULT ''::character varying NOT NULL,
+    family_id uuid NOT NULL,
+    signed_in_at timestamp with time zone NOT NULL,
+    ended_at timestamp with time zone
+);
+
+CREATE TABLE admins (
+    id uuid NOT NULL,
+    created_at timestamp with time zone,
+    updated_at timestamp with time zone,
+    email character varying(255) NOT NULL,
+    name character varying(255) NOT NULL,
+    password_hash text NOT NULL,
+    role_id uuid NOT NULL,
+    is_active boolean DEFAULT true NOT NULL,
+    last_login_at timestamp with time zone,
+    failed_login_count integer DEFAULT 0 NOT NULL,
+    locked_until timestamp with time zone,
+    totp_secret text,
+    totp_enabled_at timestamp with time zone,
+    totp_last_step bigint
+);
+
+CREATE TABLE advertisements (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    source character varying(50) NOT NULL,
+    placement character varying(50) NOT NULL,
+    image_url text,
+    link text,
+    sponsor character varying(255),
+    is_active boolean DEFAULT true,
+    sort_order integer DEFAULT 0,
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
+    updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
+    media_id uuid
+);
+
+CREATE TABLE app_configs (
+    id uuid NOT NULL,
+    created_at timestamp with time zone,
+    updated_at timestamp with time zone,
+    key character varying(255),
+    value jsonb,
+    description text
+);
+
+CREATE TABLE auth_providers (
+    id uuid NOT NULL,
+    created_at timestamp with time zone,
+    updated_at timestamp with time zone,
+    user_id uuid NOT NULL,
+    provider character varying(255),
+    provider_user_id character varying(255)
+);
+
+CREATE TABLE consumable_packages (
+    id uuid NOT NULL,
+    created_at timestamp with time zone,
+    updated_at timestamp with time zone,
+    name text,
+    item_type character varying(255) NOT NULL,
+    amount integer NOT NULL,
+    price numeric NOT NULL,
+    is_active boolean DEFAULT true
+);
+
+CREATE TABLE conversation_participants (
+    id uuid NOT NULL,
+    created_at timestamp with time zone,
+    updated_at timestamp with time zone,
+    conversation_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    last_read_message_id uuid
+);
+
+CREATE TABLE conversations (
+    id uuid NOT NULL,
+    created_at timestamp with time zone,
+    updated_at timestamp with time zone,
+    deleted_at timestamp with time zone,
+    type character varying(20) DEFAULT 'direct'::character varying,
+    entity_id uuid,
+    last_message_id uuid,
+    last_message_at timestamp with time zone,
+    visible_at timestamp with time zone,
+    ended_entity1_id uuid,
+    ended_entity2_id uuid,
+    event_id uuid,
+    event_match_id uuid
+);
+
+CREATE TABLE devices (
+    id uuid NOT NULL,
+    created_at timestamp with time zone,
+    updated_at timestamp with time zone,
+    user_id uuid NOT NULL,
+    device_id character varying(255),
+    device_name text,
+    device_model text,
+    os_version text,
+    app_version text,
+    fcm_token text,
+    last_ip text,
+    last_login timestamp with time zone,
+    is_active boolean
+);
+
+CREATE TABLE entities (
+    id uuid NOT NULL,
+    created_at timestamp with time zone,
+    updated_at timestamp with time zone,
+    type character varying(20) NOT NULL
+);
+
+CREATE TABLE entity_boosts (
+    id uuid NOT NULL,
+    created_at timestamp with time zone,
+    updated_at timestamp with time zone,
+    entity_id uuid NOT NULL,
+    started_at timestamp with time zone,
+    expires_at timestamp with time zone
+);
+
+CREATE TABLE entity_impressions (
+    id uuid NOT NULL,
+    created_at timestamp with time zone,
+    updated_at timestamp with time zone,
+    viewer_entity_id uuid NOT NULL,
+    shown_entity_id uuid NOT NULL,
+    shown_at timestamp with time zone DEFAULT now()
+);
+
+CREATE TABLE entity_unmatches (
+    id uuid NOT NULL,
+    created_at timestamp with time zone,
+    updated_at timestamp with time zone,
+    swiper_entity_id uuid NOT NULL,
+    target_entity_id uuid NOT NULL
+);
+
+CREATE TABLE event_comments (
+    id uuid NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    event_id uuid NOT NULL,
+    target_entity_id uuid NOT NULL,
+    author_user_id uuid NOT NULL,
+    parent_id uuid,
+    body text NOT NULL,
+    deleted_at timestamp with time zone,
+    deleted_by_user_id uuid,
+    deleted_by_admin_id uuid,
+    CONSTRAINT event_comments_body_check CHECK (((char_length(body) >= 1) AND (char_length(body) <= 1000)))
+);
+
+CREATE TABLE event_invites (
+    id uuid NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    event_id uuid NOT NULL,
+    inviter_user_id uuid,
+    kind character varying(10) NOT NULL,
+    invitee_user_id uuid,
+    token_hash character(64),
+    status character varying(20) DEFAULT 'pending'::character varying NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    responded_at timestamp with time zone,
+    used_by_user_id uuid,
+    CONSTRAINT chk_event_invites_kind CHECK (((((kind)::text = 'direct'::text) AND (invitee_user_id IS NOT NULL) AND (token_hash IS NULL)) OR (((kind)::text = 'link'::text) AND (invitee_user_id IS NULL) AND (token_hash IS NOT NULL)))),
+    CONSTRAINT event_invites_kind_check CHECK (((kind)::text = ANY ((ARRAY['direct'::character varying, 'link'::character varying])::text[]))),
+    CONSTRAINT event_invites_status_check CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'accepted'::character varying, 'declined'::character varying, 'revoked'::character varying])::text[])))
+);
+
+CREATE TABLE event_likes (
+    event_id uuid NOT NULL,
+    liker_entity_id uuid NOT NULL,
+    liked_entity_id uuid NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT chk_event_likes_not_self CHECK ((liker_entity_id <> liked_entity_id))
+);
+
+CREATE TABLE event_matches (
+    id uuid NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    event_id uuid NOT NULL,
+    entity1_id uuid NOT NULL,
+    entity2_id uuid NOT NULL,
+    CONSTRAINT chk_event_matches_order CHECK ((entity1_id < entity2_id))
+);
+
+CREATE TABLE event_organizers (
+    event_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    added_by_admin_id uuid
+);
+
+CREATE TABLE event_participants (
+    id uuid NOT NULL,
+    event_id uuid NOT NULL,
+    entity_id uuid NOT NULL,
+    joined_at timestamp with time zone DEFAULT now() NOT NULL,
+    invite_id uuid,
+    removed_at timestamp with time zone,
+    removed_by_user_id uuid,
+    removed_by_admin_id uuid
+);
+
+CREATE TABLE event_results (
+    event_id uuid NOT NULL,
+    entity_id uuid NOT NULL,
+    likes integer NOT NULL,
+    rank integer NOT NULL,
+    reached_at timestamp with time zone NOT NULL
+);
+
+CREATE TABLE events (
+    id uuid NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    title character varying(120) NOT NULL,
+    description text DEFAULT ''::text NOT NULL,
+    location text DEFAULT ''::text NOT NULL,
+    cover_media_id uuid,
+    starts_at timestamp with time zone NOT NULL,
+    ends_at timestamp with time zone NOT NULL,
+    status character varying(20) DEFAULT 'draft'::character varying NOT NULL,
+    quota integer NOT NULL,
+    max_quota integer NOT NULL,
+    primary_color character(7) NOT NULL,
+    secondary_color character(7) NOT NULL,
+    participant_kind character varying(20) DEFAULT 'user'::character varying NOT NULL,
+    settings jsonb DEFAULT '{}'::jsonb NOT NULL,
+    created_by_admin_id uuid,
+    published_at timestamp with time zone,
+    started_at timestamp with time zone,
+    ended_at timestamp with time zone,
+    cancelled_at timestamp with time zone,
+    CONSTRAINT chk_events_quota CHECK ((max_quota >= quota)),
+    CONSTRAINT chk_events_times CHECK ((ends_at > starts_at)),
+    CONSTRAINT events_participant_kind_check CHECK (((participant_kind)::text = 'user'::text)),
+    CONSTRAINT events_primary_color_check CHECK ((primary_color ~ '^#[0-9A-F]{6}$'::text)),
+    CONSTRAINT events_quota_check CHECK ((quota > 0)),
+    CONSTRAINT events_secondary_color_check CHECK ((secondary_color ~ '^#[0-9A-F]{6}$'::text)),
+    CONSTRAINT events_status_check CHECK (((status)::text = ANY ((ARRAY['draft'::character varying, 'published'::character varying, 'ongoing'::character varying, 'ended'::character varying, 'cancelled'::character varying])::text[])))
+);
+
+CREATE TABLE group_invites (
+    id uuid NOT NULL,
+    created_at timestamp with time zone,
+    updated_at timestamp with time zone,
+    group_id uuid NOT NULL,
+    inviter_id uuid NOT NULL,
+    token character varying(255) NOT NULL,
+    expires_at timestamp with time zone,
+    used_at timestamp with time zone
+);
+
+CREATE TABLE group_members (
+    id uuid NOT NULL,
+    created_at timestamp with time zone,
+    updated_at timestamp with time zone,
+    group_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    is_admin boolean DEFAULT false
+);
+
+CREATE TABLE groups (
+    id uuid NOT NULL,
+    created_at timestamp with time zone,
+    updated_at timestamp with time zone,
+    entity_id uuid NOT NULL,
+    name character varying(255) NOT NULL,
+    created_by uuid NOT NULL
+);
+
+CREATE TABLE jobs (
+    id uuid NOT NULL,
+    created_at timestamp with time zone,
+    updated_at timestamp with time zone,
+    type character varying(255) NOT NULL,
+    status character varying(20) DEFAULT 'pending'::character varying,
+    payload jsonb,
+    reference_id uuid,
+    reference_type character varying(255),
+    source character varying(255),
+    error_message text,
+    attempts integer DEFAULT 0,
+    max_attempts integer DEFAULT 3,
+    processed_at timestamp with time zone
+);
+
+CREATE TABLE master_genders (
+    id uuid NOT NULL,
+    created_at timestamp with time zone,
+    updated_at timestamp with time zone,
+    code character varying(255),
+    name text,
+    icon text,
+    is_active boolean DEFAULT true
 );
 
 CREATE TABLE master_interests (
-    id UUID PRIMARY KEY,
-    created_at TIMESTAMP WITH TIME ZONE,
-    updated_at TIMESTAMP WITH TIME ZONE,
-    name TEXT,
-    icon TEXT,
-    is_active BOOLEAN DEFAULT TRUE
+    id uuid NOT NULL,
+    created_at timestamp with time zone,
+    updated_at timestamp with time zone,
+    name text,
+    icon text,
+    is_active boolean DEFAULT true
 );
 
 CREATE TABLE master_languages (
-    id UUID PRIMARY KEY,
-    created_at TIMESTAMP WITH TIME ZONE,
-    updated_at TIMESTAMP WITH TIME ZONE,
-    code VARCHAR(255) UNIQUE,
-    name TEXT,
-    icon TEXT,
-    is_active BOOLEAN DEFAULT TRUE
+    id uuid NOT NULL,
+    created_at timestamp with time zone,
+    updated_at timestamp with time zone,
+    code character varying(255),
+    name text,
+    icon text,
+    is_active boolean DEFAULT true
 );
 
--- Core Tables
-CREATE TABLE entities (
-    id UUID PRIMARY KEY,
-    created_at TIMESTAMP WITH TIME ZONE,
-    updated_at TIMESTAMP WITH TIME ZONE,
-    type VARCHAR(20) NOT NULL
+CREATE TABLE master_relationship_types (
+    id uuid NOT NULL,
+    created_at timestamp with time zone,
+    updated_at timestamp with time zone,
+    code character varying(255),
+    name text,
+    icon text,
+    is_active boolean DEFAULT true
 );
-CREATE INDEX idx_entities_type ON entities(type);
-CREATE INDEX idx_entities_created_at ON entities(created_at);
-CREATE INDEX idx_entities_updated_at ON entities(updated_at);
-
-CREATE TABLE users (
-    id UUID PRIMARY KEY,
-    created_at TIMESTAMP WITH TIME ZONE,
-    updated_at TIMESTAMP WITH TIME ZONE,
-    deleted_at TIMESTAMP WITH TIME ZONE,
-    entity_id UUID NOT NULL REFERENCES entities(id),
-    email VARCHAR(255) UNIQUE,
-    password_hash TEXT,
-    full_name TEXT,
-    date_of_birth TIMESTAMP WITH TIME ZONE,
-    height_cm INT,
-    bio TEXT,
-    location_city TEXT,
-    location_country TEXT,
-    latitude DOUBLE PRECISION,
-    longitude DOUBLE PRECISION,
-    gender_id UUID REFERENCES master_genders(id),
-    relationship_type_id UUID REFERENCES master_relationship_types(id),
-    is_premium BOOLEAN DEFAULT FALSE,
-    last_active_at TIMESTAMP WITH TIME ZONE,
-    status TEXT,
-    age INT,
-    swipe_count_today INT DEFAULT 0,
-    verified_at TIMESTAMP WITH TIME ZONE
-);
-CREATE INDEX idx_users_entity_id ON users(entity_id);
-CREATE INDEX idx_users_deleted_at ON users(deleted_at);
-CREATE INDEX idx_users_date_of_birth ON users(date_of_birth);
-CREATE INDEX idx_users_height_cm ON users(height_cm);
-CREATE INDEX idx_users_latitude ON users(latitude);
-CREATE INDEX idx_users_longitude ON users(longitude);
-CREATE INDEX idx_users_gender_id ON users(gender_id);
-CREATE INDEX idx_users_relationship_type_id ON users(relationship_type_id);
-CREATE INDEX idx_users_is_premium ON users(is_premium);
-CREATE INDEX idx_users_last_active_at ON users(last_active_at);
-CREATE INDEX idx_users_status ON users(status);
-CREATE INDEX idx_users_age ON users(age);
-CREATE INDEX idx_users_verified_at ON users(verified_at);
-CREATE INDEX idx_users_created_at ON users(created_at);
-CREATE INDEX idx_users_updated_at ON users(updated_at);
-
-CREATE TABLE groups (
-    id UUID PRIMARY KEY,
-    created_at TIMESTAMP WITH TIME ZONE,
-    updated_at TIMESTAMP WITH TIME ZONE,
-    entity_id UUID NOT NULL REFERENCES entities(id),
-    name VARCHAR(255) NOT NULL,
-    created_by UUID NOT NULL REFERENCES users(id)
-);
-CREATE INDEX idx_groups_entity_id ON groups(entity_id);
-CREATE INDEX idx_groups_created_by ON groups(created_by);
-CREATE INDEX idx_groups_created_at ON groups(created_at);
-CREATE INDEX idx_groups_updated_at ON groups(updated_at);
-
-CREATE TABLE group_members (
-    id UUID PRIMARY KEY,
-    created_at TIMESTAMP WITH TIME ZONE,
-    updated_at TIMESTAMP WITH TIME ZONE,
-    group_id UUID NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    is_admin BOOLEAN DEFAULT FALSE
-);
-CREATE INDEX idx_group_members_group_id ON group_members(group_id);
-CREATE INDEX idx_group_members_user_id ON group_members(user_id);
-CREATE UNIQUE INDEX idx_group_pair ON group_members(group_id, user_id);
-CREATE INDEX idx_group_members_created_at ON group_members(created_at);
-CREATE INDEX idx_group_members_updated_at ON group_members(updated_at);
-
--- Interaction Tables
-CREATE TABLE swipes (
-    id UUID PRIMARY KEY,
-    created_at TIMESTAMP WITH TIME ZONE,
-    updated_at TIMESTAMP WITH TIME ZONE,
-    swiper_entity_id UUID NOT NULL REFERENCES entities(id),
-    swiped_entity_id UUID NOT NULL REFERENCES entities(id),
-    direction VARCHAR(20) NOT NULL,
-    is_boosted BOOLEAN DEFAULT FALSE,
-    ranking_score DOUBLE PRECISION DEFAULT 0,
-    priority_score INT DEFAULT 0,
-    processed_at TIMESTAMP WITH TIME ZONE
-);
-CREATE INDEX idx_swipes_swiper_entity_id ON swipes(swiper_entity_id);
-CREATE INDEX idx_swipes_swiped_entity_id ON swipes(swiped_entity_id);
-CREATE UNIQUE INDEX idx_entity_swipe ON swipes(swiper_entity_id, swiped_entity_id);
-CREATE INDEX idx_swipes_direction ON swipes(direction);
-CREATE INDEX idx_swipes_is_boosted ON swipes(is_boosted);
-CREATE INDEX idx_swipes_ranking_score ON swipes(ranking_score);
-CREATE INDEX idx_swipes_priority_score ON swipes(priority_score);
-CREATE INDEX idx_swipes_processed_at ON swipes(processed_at);
-CREATE INDEX idx_swipes_created_at ON swipes(created_at);
-CREATE INDEX idx_swipes_updated_at ON swipes(updated_at);
 
 CREATE TABLE matches (
-    id UUID PRIMARY KEY,
-    created_at TIMESTAMP WITH TIME ZONE,
-    updated_at TIMESTAMP WITH TIME ZONE,
-    entity1_id UUID NOT NULL REFERENCES entities(id),
-    entity2_id UUID NOT NULL REFERENCES entities(id)
+    id uuid NOT NULL,
+    created_at timestamp with time zone,
+    updated_at timestamp with time zone,
+    entity1_id uuid NOT NULL,
+    entity2_id uuid NOT NULL
 );
-CREATE INDEX idx_matches_entity1_id ON matches(entity1_id);
-CREATE INDEX idx_matches_entity2_id ON matches(entity2_id);
-CREATE UNIQUE INDEX idx_entity_pair ON matches(entity1_id, entity2_id);
-CREATE INDEX idx_matches_created_at ON matches(created_at);
-CREATE INDEX idx_matches_updated_at ON matches(updated_at);
 
-CREATE TABLE entity_boosts (
-    id UUID PRIMARY KEY,
-    created_at TIMESTAMP WITH TIME ZONE,
-    updated_at TIMESTAMP WITH TIME ZONE,
-    entity_id UUID NOT NULL REFERENCES entities(id),
-    started_at TIMESTAMP WITH TIME ZONE,
-    expires_at TIMESTAMP WITH TIME ZONE
-);
-CREATE INDEX idx_entity_boosts_entity_id ON entity_boosts(entity_id);
-CREATE INDEX idx_entity_boosts_started_at ON entity_boosts(started_at);
-CREATE INDEX idx_entity_boosts_expires_at ON entity_boosts(expires_at);
-CREATE INDEX idx_entity_boosts_created_at ON entity_boosts(created_at);
-CREATE INDEX idx_entity_boosts_updated_at ON entity_boosts(updated_at);
-
-CREATE TABLE entity_impressions (
-    id UUID PRIMARY KEY,
-    created_at TIMESTAMP WITH TIME ZONE,
-    updated_at TIMESTAMP WITH TIME ZONE,
-    viewer_entity_id UUID NOT NULL REFERENCES entities(id),
-    shown_entity_id UUID NOT NULL REFERENCES entities(id),
-    shown_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
-);
-CREATE INDEX idx_entity_impressions_viewer_entity_id ON entity_impressions(viewer_entity_id);
-CREATE INDEX idx_entity_impressions_shown_entity_id ON entity_impressions(shown_entity_id);
-CREATE INDEX idx_entity_impressions_shown_at ON entity_impressions(shown_at);
-CREATE INDEX idx_entity_impressions_created_at ON entity_impressions(created_at);
-CREATE INDEX idx_entity_impressions_updated_at ON entity_impressions(updated_at);
-
-CREATE TABLE entity_unmatches (
-    id UUID PRIMARY KEY,
-    created_at TIMESTAMP WITH TIME ZONE,
-    updated_at TIMESTAMP WITH TIME ZONE,
-    swiper_entity_id UUID NOT NULL REFERENCES entities(id),
-    target_entity_id UUID NOT NULL REFERENCES entities(id)
-);
-CREATE INDEX idx_entity_unmatches_swiper_entity_id ON entity_unmatches(swiper_entity_id);
-CREATE INDEX idx_entity_unmatches_target_entity_id ON entity_unmatches(target_entity_id);
-CREATE INDEX idx_entity_unmatches_created_at ON entity_unmatches(created_at);
-CREATE INDEX idx_entity_unmatches_updated_at ON entity_unmatches(updated_at);
-
--- Chat Tables
-CREATE TABLE conversations (
-    id UUID PRIMARY KEY,
-    created_at TIMESTAMP WITH TIME ZONE,
-    updated_at TIMESTAMP WITH TIME ZONE,
-    deleted_at TIMESTAMP WITH TIME ZONE,
-    type VARCHAR(20) DEFAULT 'direct',
-    entity_id UUID REFERENCES matches(id),
-    last_message_id UUID,
-    last_message_at TIMESTAMP WITH TIME ZONE,
-    visible_at TIMESTAMP WITH TIME ZONE
-);
-CREATE INDEX idx_conversations_deleted_at ON conversations(deleted_at);
-CREATE INDEX idx_conversations_type ON conversations(type);
-CREATE INDEX idx_conversations_entity_id ON conversations(entity_id);
-CREATE INDEX idx_conversations_last_message_id ON conversations(last_message_id);
-CREATE INDEX idx_conversations_last_message_at ON conversations(last_message_at);
-CREATE INDEX idx_conversations_visible_at ON conversations(visible_at);
-CREATE INDEX idx_conversations_created_at ON conversations(created_at);
-CREATE INDEX idx_conversations_updated_at ON conversations(updated_at);
-
-CREATE TABLE conversation_participants (
-    id UUID PRIMARY KEY,
-    created_at TIMESTAMP WITH TIME ZONE,
-    updated_at TIMESTAMP WITH TIME ZONE,
-    conversation_id UUID NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    last_read_message_id UUID
-);
-CREATE INDEX idx_conversation_participants_conversation_id ON conversation_participants(conversation_id);
-CREATE INDEX idx_conversation_participants_user_id ON conversation_participants(user_id);
-CREATE UNIQUE INDEX idx_conv_user ON conversation_participants(conversation_id, user_id);
-CREATE INDEX idx_conversation_participants_last_read_message_id ON conversation_participants(last_read_message_id);
-CREATE INDEX idx_conversation_participants_created_at ON conversation_participants(created_at);
-CREATE INDEX idx_conversation_participants_updated_at ON conversation_participants(updated_at);
-
--- Every uploaded file of every feature. Feature tables reference media(id)
--- instead of keeping their own URL columns.
 CREATE TABLE media (
-    id UUID PRIMARY KEY,
-    created_at TIMESTAMP WITH TIME ZONE,
-    updated_at TIMESTAMP WITH TIME ZONE,
-    owner_id UUID REFERENCES users(id) ON DELETE SET NULL,
-    purpose VARCHAR(50) NOT NULL,
-    kind VARCHAR(20) NOT NULL,
-    visibility VARCHAR(20) NOT NULL,
-    status VARCHAR(20) NOT NULL,
-    -- Name of the configured storage the file lives in ('external' = hosted elsewhere)
-    storage VARCHAR(50) NOT NULL,
-    bucket TEXT NOT NULL DEFAULT '',
-    object_key TEXT NOT NULL,
-    mime_type VARCHAR(100) NOT NULL DEFAULT '',
-    size_bytes BIGINT NOT NULL DEFAULT 0,
-    width INT,
-    height INT,
-    duration_ms INT,
-    -- Set once a feature references the file; unattached rows are purged
-    attached_at TIMESTAMP WITH TIME ZONE
+    id uuid NOT NULL,
+    created_at timestamp with time zone,
+    updated_at timestamp with time zone,
+    owner_id uuid,
+    purpose character varying(50) NOT NULL,
+    kind character varying(20) NOT NULL,
+    visibility character varying(20) NOT NULL,
+    status character varying(20) NOT NULL,
+    storage character varying(50) NOT NULL,
+    bucket text DEFAULT ''::text NOT NULL,
+    object_key text NOT NULL,
+    mime_type character varying(100) DEFAULT ''::character varying NOT NULL,
+    size_bytes bigint DEFAULT 0 NOT NULL,
+    width integer,
+    height integer,
+    duration_ms integer,
+    attached_at timestamp with time zone
 );
-CREATE INDEX idx_media_owner_id ON media(owner_id);
-CREATE INDEX idx_media_purpose ON media(purpose);
-CREATE INDEX idx_media_status ON media(status);
-CREATE INDEX idx_media_attached_at ON media(attached_at);
-CREATE INDEX idx_media_created_at ON media(created_at);
-CREATE INDEX idx_media_updated_at ON media(updated_at);
-
-CREATE TABLE messages (
-    id UUID PRIMARY KEY,
-    created_at TIMESTAMP WITH TIME ZONE,
-    updated_at TIMESTAMP WITH TIME ZONE,
-    deleted_at TIMESTAMP WITH TIME ZONE,
-    conversation_id UUID NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
-    sender_id UUID NOT NULL REFERENCES users(id),
-    type VARCHAR(20) NOT NULL,
-    status VARCHAR(20) DEFAULT 'sent',
-    content TEXT,
-    reply_to_id UUID REFERENCES messages(id),
-    metadata JSONB,
-    -- Attachment of an image/video message
-    media_id UUID REFERENCES media(id) ON DELETE SET NULL
-);
-CREATE INDEX idx_messages_media_id ON messages(media_id);
-CREATE INDEX idx_messages_deleted_at ON messages(deleted_at);
-CREATE INDEX idx_messages_conversation_id ON messages(conversation_id);
-CREATE INDEX idx_conv_created ON messages(conversation_id, created_at);
-CREATE INDEX idx_messages_sender_id ON messages(sender_id);
-CREATE INDEX idx_messages_status ON messages(status);
-CREATE INDEX idx_messages_reply_to_id ON messages(reply_to_id);
-CREATE INDEX idx_messages_created_at ON messages(created_at);
-CREATE INDEX idx_messages_updated_at ON messages(updated_at);
 
 CREATE TABLE message_reads (
-    id UUID PRIMARY KEY,
-    created_at TIMESTAMP WITH TIME ZONE,
-    updated_at TIMESTAMP WITH TIME ZONE,
-    message_id UUID NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
-    user_id UUID NOT NULL REFERENCES users(id),
-    conversation_id UUID NOT NULL REFERENCES conversations(id)
+    id uuid NOT NULL,
+    created_at timestamp with time zone,
+    updated_at timestamp with time zone,
+    message_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    conversation_id uuid NOT NULL
 );
-CREATE INDEX idx_message_reads_message_id ON message_reads(message_id);
-CREATE INDEX idx_message_reads_user_id ON message_reads(user_id);
-CREATE INDEX idx_message_reads_conversation_id ON message_reads(conversation_id);
-CREATE INDEX idx_message_reads_created_at ON message_reads(created_at);
-CREATE INDEX idx_message_reads_updated_at ON message_reads(updated_at);
 
-CREATE TABLE group_invites (
-    id UUID PRIMARY KEY,
-    created_at TIMESTAMP WITH TIME ZONE,
-    updated_at TIMESTAMP WITH TIME ZONE,
-    group_id UUID NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
-    inviter_id UUID NOT NULL REFERENCES users(id),
-    token VARCHAR(255) NOT NULL UNIQUE,
-    expires_at TIMESTAMP WITH TIME ZONE,
-    used_at TIMESTAMP WITH TIME ZONE
+CREATE TABLE messages (
+    id uuid NOT NULL,
+    created_at timestamp with time zone,
+    updated_at timestamp with time zone,
+    deleted_at timestamp with time zone,
+    conversation_id uuid NOT NULL,
+    sender_id uuid NOT NULL,
+    type character varying(20) NOT NULL,
+    status character varying(20) DEFAULT 'sent'::character varying,
+    content text,
+    reply_to_id uuid,
+    metadata jsonb,
+    media_id uuid
 );
-CREATE INDEX idx_group_invites_group_id ON group_invites(group_id);
-CREATE INDEX idx_group_invites_inviter_id ON group_invites(inviter_id);
-CREATE INDEX idx_group_invites_expires_at ON group_invites(expires_at);
-CREATE INDEX idx_group_invites_used_at ON group_invites(used_at);
-CREATE INDEX idx_group_invites_created_at ON group_invites(created_at);
-CREATE INDEX idx_group_invites_updated_at ON group_invites(updated_at);
 
-CREATE TABLE user_presences (
-    id UUID PRIMARY KEY,
-    created_at TIMESTAMP WITH TIME ZONE,
-    updated_at TIMESTAMP WITH TIME ZONE,
-    user_id UUID NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
-    is_online BOOLEAN,
-    last_seen_at TIMESTAMP WITH TIME ZONE
+CREATE TABLE notification_settings (
+    id uuid NOT NULL,
+    created_at timestamp with time zone,
+    updated_at timestamp with time zone,
+    type character varying(255) NOT NULL,
+    title text NOT NULL,
+    description text,
+    is_enable boolean DEFAULT true
 );
-CREATE INDEX idx_user_presences_is_online ON user_presences(is_online);
-CREATE INDEX idx_user_presences_last_seen_at ON user_presences(last_seen_at);
-CREATE INDEX idx_user_presences_created_at ON user_presences(created_at);
-CREATE INDEX idx_user_presences_updated_at ON user_presences(updated_at);
-
--- Auth & Device Tables
-CREATE TABLE auth_providers (
-    id UUID PRIMARY KEY,
-    created_at TIMESTAMP WITH TIME ZONE,
-    updated_at TIMESTAMP WITH TIME ZONE,
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    provider VARCHAR(255),
-    provider_user_id VARCHAR(255)
-);
-CREATE INDEX idx_auth_providers_user_id ON auth_providers(user_id);
-CREATE UNIQUE INDEX idx_provider_user ON auth_providers(provider, provider_user_id);
-CREATE INDEX idx_auth_providers_created_at ON auth_providers(created_at);
-CREATE INDEX idx_auth_providers_updated_at ON auth_providers(updated_at);
 
 CREATE TABLE photos (
-    id UUID PRIMARY KEY,
-    created_at TIMESTAMP WITH TIME ZONE,
-    updated_at TIMESTAMP WITH TIME ZONE,
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    media_id UUID NOT NULL REFERENCES media(id),
-    is_main BOOLEAN,
-    sort_order INT
+    id uuid NOT NULL,
+    created_at timestamp with time zone,
+    updated_at timestamp with time zone,
+    user_id uuid NOT NULL,
+    media_id uuid NOT NULL,
+    is_main boolean,
+    sort_order integer
 );
-CREATE INDEX idx_photos_user_id ON photos(user_id);
-CREATE INDEX idx_photos_media_id ON photos(media_id);
-CREATE INDEX idx_photos_created_at ON photos(created_at);
-CREATE INDEX idx_photos_updated_at ON photos(updated_at);
-
-CREATE TABLE devices (
-    id UUID PRIMARY KEY,
-    created_at TIMESTAMP WITH TIME ZONE,
-    updated_at TIMESTAMP WITH TIME ZONE,
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    device_id VARCHAR(255),
-    device_name TEXT,
-    device_model TEXT,
-    os_version TEXT,
-    app_version TEXT,
-    fcm_token TEXT,
-    last_ip TEXT,
-    last_login TIMESTAMP WITH TIME ZONE,
-    is_active BOOLEAN
-);
-CREATE INDEX idx_devices_user_id ON devices(user_id);
-CREATE UNIQUE INDEX idx_device_user ON devices(user_id, device_id);
-CREATE INDEX idx_devices_created_at ON devices(created_at);
-CREATE INDEX idx_devices_updated_at ON devices(updated_at);
 
 CREATE TABLE refresh_tokens (
-    id UUID PRIMARY KEY,
-    created_at TIMESTAMP WITH TIME ZONE,
-    updated_at TIMESTAMP WITH TIME ZONE,
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    device_id UUID NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
-    token_hash TEXT UNIQUE,
-    expires_at TIMESTAMP WITH TIME ZONE,
-    revoked_at TIMESTAMP WITH TIME ZONE
+    id uuid NOT NULL,
+    created_at timestamp with time zone,
+    updated_at timestamp with time zone,
+    user_id uuid NOT NULL,
+    device_id uuid NOT NULL,
+    token_hash text,
+    expires_at timestamp with time zone,
+    revoked_at timestamp with time zone
 );
-CREATE INDEX idx_refresh_tokens_user_id ON refresh_tokens(user_id);
-CREATE INDEX idx_refresh_tokens_device_id ON refresh_tokens(device_id);
-CREATE INDEX idx_refresh_tokens_expires_at ON refresh_tokens(expires_at);
-CREATE INDEX idx_refresh_tokens_revoked_at ON refresh_tokens(revoked_at);
-CREATE INDEX idx_refresh_tokens_created_at ON refresh_tokens(created_at);
-CREATE INDEX idx_refresh_tokens_updated_at ON refresh_tokens(updated_at);
 
--- Pivot Tables (M2M)
-CREATE TABLE user_interested_genders (
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    gender_id UUID NOT NULL REFERENCES master_genders(id) ON DELETE CASCADE,
-    PRIMARY KEY (user_id, gender_id)
+CREATE TABLE role_permissions (
+    id uuid NOT NULL,
+    created_at timestamp with time zone,
+    updated_at timestamp with time zone,
+    role_id uuid NOT NULL,
+    permission character varying(100) NOT NULL
 );
-CREATE INDEX idx_user_interested_genders_user_id ON user_interested_genders(user_id);
-CREATE INDEX idx_user_interested_genders_gender_id ON user_interested_genders(gender_id);
 
-CREATE TABLE user_interests (
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    interest_id UUID NOT NULL REFERENCES master_interests(id) ON DELETE CASCADE,
-    PRIMARY KEY (user_id, interest_id)
+CREATE TABLE roles (
+    id uuid NOT NULL,
+    created_at timestamp with time zone,
+    updated_at timestamp with time zone,
+    name character varying(100) NOT NULL,
+    description text DEFAULT ''::text NOT NULL,
+    is_super boolean DEFAULT false NOT NULL
 );
-CREATE INDEX idx_user_interests_user_id ON user_interests(user_id);
-CREATE INDEX idx_user_interests_interest_id ON user_interests(interest_id);
-
-CREATE TABLE user_languages (
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    language_id UUID NOT NULL REFERENCES master_languages(id) ON DELETE CASCADE,
-    PRIMARY KEY (user_id, language_id)
-);
-CREATE INDEX idx_user_languages_user_id ON user_languages(user_id);
-CREATE INDEX idx_user_languages_language_id ON user_languages(language_id);
-
--- Config & Monetization
-CREATE TABLE app_configs (
-    id UUID PRIMARY KEY,
-    created_at TIMESTAMP WITH TIME ZONE,
-    updated_at TIMESTAMP WITH TIME ZONE,
-    key VARCHAR(255) UNIQUE,
-    value JSONB,
-    description TEXT
-);
-CREATE INDEX idx_app_configs_created_at ON app_configs(created_at);
-CREATE INDEX idx_app_configs_updated_at ON app_configs(updated_at);
-
-CREATE TABLE subscription_plans (
-    id UUID PRIMARY KEY,
-    created_at TIMESTAMP WITH TIME ZONE,
-    updated_at TIMESTAMP WITH TIME ZONE,
-    name VARCHAR(255) NOT NULL UNIQUE,
-    is_active BOOLEAN DEFAULT TRUE
-);
-CREATE INDEX idx_subscription_plans_created_at ON subscription_plans(created_at);
-CREATE INDEX idx_subscription_plans_updated_at ON subscription_plans(updated_at);
-
-CREATE TABLE subscription_prices (
-    id UUID PRIMARY KEY,
-    created_at TIMESTAMP WITH TIME ZONE,
-    updated_at TIMESTAMP WITH TIME ZONE,
-    plan_id UUID NOT NULL REFERENCES subscription_plans(id) ON DELETE CASCADE,
-    duration_type TEXT NOT NULL,
-    price NUMERIC NOT NULL,
-    currency VARCHAR(10) DEFAULT 'USD',
-    external_slug VARCHAR(255) UNIQUE
-);
-CREATE INDEX idx_subscription_prices_plan_id ON subscription_prices(plan_id);
-CREATE INDEX idx_subscription_prices_duration_type ON subscription_prices(duration_type);
-CREATE INDEX idx_subscription_prices_created_at ON subscription_prices(created_at);
-CREATE INDEX idx_subscription_prices_updated_at ON subscription_prices(updated_at);
 
 CREATE TABLE subscription_plan_features (
-    id UUID PRIMARY KEY,
-    created_at TIMESTAMP WITH TIME ZONE,
-    updated_at TIMESTAMP WITH TIME ZONE,
-    plan_id UUID NOT NULL REFERENCES subscription_plans(id) ON DELETE CASCADE,
-    feature_key VARCHAR(255) NOT NULL,
-    is_active BOOLEAN DEFAULT TRUE,
-    category VARCHAR(50) DEFAULT 'General',
-    icon TEXT,
-    display_title TEXT,
-    is_consumable BOOLEAN DEFAULT FALSE,
-    amount INT DEFAULT 0
+    id uuid NOT NULL,
+    created_at timestamp with time zone,
+    updated_at timestamp with time zone,
+    plan_id uuid NOT NULL,
+    feature_key character varying(255) NOT NULL,
+    is_active boolean DEFAULT true,
+    category character varying(50) DEFAULT 'General'::character varying,
+    icon text,
+    display_title text,
+    is_consumable boolean DEFAULT false,
+    amount integer DEFAULT 0
 );
-CREATE INDEX idx_subscription_plan_features_plan_id ON subscription_plan_features(plan_id);
-CREATE UNIQUE INDEX idx_plan_feature ON subscription_plan_features(plan_id, feature_key);
-CREATE INDEX idx_subscription_plan_features_created_at ON subscription_plan_features(created_at);
-CREATE INDEX idx_subscription_plan_features_updated_at ON subscription_plan_features(updated_at);
 
-CREATE TABLE user_subscriptions (
-    id UUID PRIMARY KEY,
-    created_at TIMESTAMP WITH TIME ZONE,
-    updated_at TIMESTAMP WITH TIME ZONE,
-    deleted_at TIMESTAMP WITH TIME ZONE,
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    plan_id UUID NOT NULL REFERENCES subscription_plans(id),
-    started_at TIMESTAMP WITH TIME ZONE,
-    expired_at TIMESTAMP WITH TIME ZONE,
-    is_active BOOLEAN DEFAULT TRUE
+CREATE TABLE subscription_plans (
+    id uuid NOT NULL,
+    created_at timestamp with time zone,
+    updated_at timestamp with time zone,
+    name character varying(255) NOT NULL,
+    is_active boolean DEFAULT true
 );
-CREATE INDEX idx_user_subscriptions_deleted_at ON user_subscriptions(deleted_at);
-CREATE UNIQUE INDEX idx_user_subs ON user_subscriptions(user_id);
-CREATE INDEX idx_user_subscriptions_user_id ON user_subscriptions(user_id);
-CREATE INDEX idx_user_subscriptions_plan_id ON user_subscriptions(plan_id);
-CREATE INDEX idx_user_subscriptions_started_at ON user_subscriptions(started_at);
-CREATE INDEX idx_user_subscriptions_expired_at ON user_subscriptions(expired_at);
-CREATE INDEX idx_user_subscriptions_is_active ON user_subscriptions(is_active);
-CREATE INDEX idx_user_subscriptions_created_at ON user_subscriptions(created_at);
-CREATE INDEX idx_user_subscriptions_updated_at ON user_subscriptions(updated_at);
+
+CREATE TABLE subscription_prices (
+    id uuid NOT NULL,
+    created_at timestamp with time zone,
+    updated_at timestamp with time zone,
+    plan_id uuid NOT NULL,
+    duration_type text NOT NULL,
+    price numeric NOT NULL,
+    currency character varying(10) DEFAULT 'USD'::character varying,
+    external_slug character varying(255)
+);
+
+CREATE TABLE swipes (
+    id uuid NOT NULL,
+    created_at timestamp with time zone,
+    updated_at timestamp with time zone,
+    swiper_entity_id uuid NOT NULL,
+    swiped_entity_id uuid NOT NULL,
+    direction character varying(20) NOT NULL,
+    is_boosted boolean DEFAULT false,
+    ranking_score double precision DEFAULT 0,
+    priority_score integer DEFAULT 0,
+    processed_at timestamp with time zone,
+    cleared_like_direction character varying(20),
+    cleared_like_at timestamp with time zone
+);
+
+CREATE TABLE user_blocks (
+    id uuid NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    blocker_user_id uuid NOT NULL,
+    blocked_entity_id uuid NOT NULL
+);
 
 CREATE TABLE user_consumables (
-    id UUID PRIMARY KEY,
-    created_at TIMESTAMP WITH TIME ZONE,
-    updated_at TIMESTAMP WITH TIME ZONE,
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    item_type VARCHAR(255) NOT NULL,
-    amount INT DEFAULT 0,
-    last_used_at TIMESTAMP WITH TIME ZONE
+    id uuid NOT NULL,
+    created_at timestamp with time zone,
+    updated_at timestamp with time zone,
+    user_id uuid NOT NULL,
+    item_type character varying(255) NOT NULL,
+    amount integer DEFAULT 0,
+    last_used_at timestamp with time zone
 );
-CREATE UNIQUE INDEX idx_user_cons ON user_consumables(user_id, item_type);
-CREATE INDEX idx_user_consumables_user_id ON user_consumables(user_id);
-CREATE INDEX idx_user_consumables_item_type ON user_consumables(item_type);
-CREATE INDEX idx_user_consumables_last_used_at ON user_consumables(last_used_at);
-CREATE INDEX idx_user_consumables_created_at ON user_consumables(created_at);
-CREATE INDEX idx_user_consumables_updated_at ON user_consumables(updated_at);
 
-CREATE TABLE consumable_packages (
-    id UUID PRIMARY KEY,
-    created_at TIMESTAMP WITH TIME ZONE,
-    updated_at TIMESTAMP WITH TIME ZONE,
-    name TEXT,
-    item_type VARCHAR(255) NOT NULL,
-    amount INT NOT NULL,
-    price NUMERIC NOT NULL,
-    is_active BOOLEAN DEFAULT TRUE
+CREATE TABLE user_interested_genders (
+    user_id uuid NOT NULL,
+    gender_id uuid NOT NULL
 );
-CREATE INDEX idx_consumable_packages_item_type ON consumable_packages(item_type);
-CREATE INDEX idx_consumable_packages_created_at ON consumable_packages(created_at);
-CREATE INDEX idx_consumable_packages_updated_at ON consumable_packages(updated_at);
 
--- Background Jobs
-CREATE TABLE jobs (
-    id UUID PRIMARY KEY,
-    created_at TIMESTAMP WITH TIME ZONE,
-    updated_at TIMESTAMP WITH TIME ZONE,
-    type VARCHAR(255) NOT NULL,
-    status VARCHAR(20) DEFAULT 'pending',
-    payload JSONB,
-    reference_id UUID,
-    reference_type VARCHAR(255),
-    source VARCHAR(255),
-    error_message TEXT,
-    attempts INT DEFAULT 0,
-    max_attempts INT DEFAULT 3,
-    processed_at TIMESTAMP WITH TIME ZONE
+CREATE TABLE user_interests (
+    user_id uuid NOT NULL,
+    interest_id uuid NOT NULL
 );
-CREATE INDEX idx_jobs_type ON jobs(type);
-CREATE INDEX idx_jobs_status ON jobs(status);
-CREATE INDEX idx_jobs_reference_id ON jobs(reference_id);
-CREATE INDEX idx_jobs_reference_type ON jobs(reference_type);
-CREATE INDEX idx_jobs_source ON jobs(source);
-CREATE INDEX idx_jobs_processed_at ON jobs(processed_at);
-CREATE INDEX idx_jobs_created_at ON jobs(created_at);
-CREATE INDEX idx_jobs_updated_at ON jobs(updated_at);
 
--- Notifications
-CREATE TABLE notification_settings (
-    id UUID PRIMARY KEY,
-    created_at TIMESTAMP WITH TIME ZONE,
-    updated_at TIMESTAMP WITH TIME ZONE,
-    type VARCHAR(255) NOT NULL UNIQUE,
-    title TEXT NOT NULL,
-    description TEXT,
-    is_enable BOOLEAN DEFAULT TRUE
+CREATE TABLE user_languages (
+    user_id uuid NOT NULL,
+    language_id uuid NOT NULL
 );
-CREATE INDEX idx_notification_settings_created_at ON notification_settings(created_at);
-CREATE INDEX idx_notification_settings_updated_at ON notification_settings(updated_at);
 
 CREATE TABLE user_notification_settings (
-    id UUID PRIMARY KEY,
-    created_at TIMESTAMP WITH TIME ZONE,
-    updated_at TIMESTAMP WITH TIME ZONE,
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    notification_setting_id UUID NOT NULL REFERENCES notification_settings(id) ON DELETE CASCADE,
-    is_enable BOOLEAN DEFAULT TRUE
+    id uuid NOT NULL,
+    created_at timestamp with time zone,
+    updated_at timestamp with time zone,
+    user_id uuid NOT NULL,
+    notification_setting_id uuid NOT NULL,
+    is_enable boolean DEFAULT true
 );
-CREATE INDEX idx_user_notification_settings_user_id ON user_notification_settings(user_id);
-CREATE INDEX idx_user_notification_settings_notification_setting_id ON user_notification_settings(notification_setting_id);
-CREATE UNIQUE INDEX idx_user_notif_setting ON user_notification_settings(user_id, notification_setting_id);
-CREATE INDEX idx_user_notification_settings_created_at ON user_notification_settings(created_at);
-CREATE INDEX idx_user_notification_settings_updated_at ON user_notification_settings(updated_at);
+
+CREATE TABLE user_presences (
+    id uuid NOT NULL,
+    created_at timestamp with time zone,
+    updated_at timestamp with time zone,
+    user_id uuid NOT NULL,
+    is_online boolean,
+    last_seen_at timestamp with time zone
+);
+
+CREATE TABLE user_reports (
+    id uuid NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    reporter_user_id uuid NOT NULL,
+    reported_entity_id uuid NOT NULL,
+    reason character varying(40) NOT NULL,
+    details text DEFAULT ''::text NOT NULL,
+    conversation_id uuid,
+    evidence jsonb,
+    status character varying(20) DEFAULT 'open'::character varying NOT NULL,
+    resolved_at timestamp with time zone,
+    resolved_by_admin_id uuid,
+    resolution_note text DEFAULT ''::text NOT NULL,
+    action_user_id uuid,
+    target_type character varying(20) DEFAULT ''::character varying NOT NULL,
+    target_name text DEFAULT ''::text NOT NULL,
+    target_user_ids jsonb DEFAULT '[]'::jsonb NOT NULL,
+    event_id uuid,
+    event_comment_id uuid,
+    CONSTRAINT user_reports_reason_check CHECK (((reason)::text = ANY ((ARRAY['fake_profile'::character varying, 'inappropriate_content'::character varying, 'harassment'::character varying, 'scam'::character varying, 'underage'::character varying, 'other'::character varying])::text[]))),
+    CONSTRAINT user_reports_status_check CHECK (((status)::text = ANY ((ARRAY['open'::character varying, 'dismissed'::character varying, 'actioned'::character varying])::text[])))
+);
+
+CREATE TABLE user_subscriptions (
+    id uuid NOT NULL,
+    created_at timestamp with time zone,
+    updated_at timestamp with time zone,
+    deleted_at timestamp with time zone,
+    user_id uuid NOT NULL,
+    plan_id uuid NOT NULL,
+    started_at timestamp with time zone,
+    expired_at timestamp with time zone,
+    is_active boolean DEFAULT true
+);
+
+CREATE TABLE users (
+    id uuid NOT NULL,
+    created_at timestamp with time zone,
+    updated_at timestamp with time zone,
+    deleted_at timestamp with time zone,
+    entity_id uuid NOT NULL,
+    email character varying(255),
+    password_hash text,
+    full_name text,
+    date_of_birth timestamp with time zone,
+    height_cm integer,
+    bio text,
+    location_city text,
+    location_country text,
+    latitude double precision,
+    longitude double precision,
+    gender_id uuid,
+    relationship_type_id uuid,
+    is_premium boolean DEFAULT false,
+    last_active_at timestamp with time zone,
+    status text,
+    age integer,
+    verified_at timestamp with time zone,
+    banned_at timestamp with time zone,
+    ban_reason text DEFAULT ''::text NOT NULL
+);
+
+CREATE TABLE verification_requests (
+    id uuid NOT NULL,
+    created_at timestamp with time zone,
+    updated_at timestamp with time zone,
+    user_id uuid NOT NULL,
+    selfie_media_id uuid,
+    mode character varying(20) NOT NULL,
+    status character varying(20) NOT NULL,
+    score double precision,
+    reviewed_by uuid,
+    reviewed_at timestamp with time zone,
+    review_note text DEFAULT ''::text NOT NULL,
+    selfie_deleted_at timestamp with time zone,
+    selfie_deleted_by uuid
+);
+
+ALTER TABLE ONLY admin_audit_logs
+    ADD CONSTRAINT admin_audit_logs_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY admin_recovery_codes
+    ADD CONSTRAINT admin_recovery_codes_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY admin_sessions
+    ADD CONSTRAINT admin_sessions_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY admin_sessions
+    ADD CONSTRAINT admin_sessions_token_hash_key UNIQUE (token_hash);
+
+ALTER TABLE ONLY admins
+    ADD CONSTRAINT admins_email_key UNIQUE (email);
+
+ALTER TABLE ONLY admins
+    ADD CONSTRAINT admins_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY advertisements
+    ADD CONSTRAINT advertisements_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY app_configs
+    ADD CONSTRAINT app_configs_key_key UNIQUE (key);
+
+ALTER TABLE ONLY app_configs
+    ADD CONSTRAINT app_configs_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY auth_providers
+    ADD CONSTRAINT auth_providers_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY consumable_packages
+    ADD CONSTRAINT consumable_packages_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY conversation_participants
+    ADD CONSTRAINT conversation_participants_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY conversations
+    ADD CONSTRAINT conversations_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY devices
+    ADD CONSTRAINT devices_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY entities
+    ADD CONSTRAINT entities_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY entity_boosts
+    ADD CONSTRAINT entity_boosts_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY entity_impressions
+    ADD CONSTRAINT entity_impressions_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY entity_unmatches
+    ADD CONSTRAINT entity_unmatches_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY event_comments
+    ADD CONSTRAINT event_comments_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY event_invites
+    ADD CONSTRAINT event_invites_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY event_invites
+    ADD CONSTRAINT event_invites_token_hash_key UNIQUE (token_hash);
+
+ALTER TABLE ONLY event_likes
+    ADD CONSTRAINT event_likes_pkey PRIMARY KEY (event_id, liker_entity_id, liked_entity_id);
+
+ALTER TABLE ONLY event_matches
+    ADD CONSTRAINT event_matches_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY event_organizers
+    ADD CONSTRAINT event_organizers_pkey PRIMARY KEY (event_id, user_id);
+
+ALTER TABLE ONLY event_participants
+    ADD CONSTRAINT event_participants_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY event_results
+    ADD CONSTRAINT event_results_pkey PRIMARY KEY (event_id, entity_id);
+
+ALTER TABLE ONLY events
+    ADD CONSTRAINT events_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY group_invites
+    ADD CONSTRAINT group_invites_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY group_invites
+    ADD CONSTRAINT group_invites_token_key UNIQUE (token);
+
+ALTER TABLE ONLY group_members
+    ADD CONSTRAINT group_members_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY groups
+    ADD CONSTRAINT groups_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY jobs
+    ADD CONSTRAINT jobs_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY master_genders
+    ADD CONSTRAINT master_genders_code_key UNIQUE (code);
+
+ALTER TABLE ONLY master_genders
+    ADD CONSTRAINT master_genders_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY master_interests
+    ADD CONSTRAINT master_interests_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY master_languages
+    ADD CONSTRAINT master_languages_code_key UNIQUE (code);
+
+ALTER TABLE ONLY master_languages
+    ADD CONSTRAINT master_languages_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY master_relationship_types
+    ADD CONSTRAINT master_relationship_types_code_key UNIQUE (code);
+
+ALTER TABLE ONLY master_relationship_types
+    ADD CONSTRAINT master_relationship_types_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY matches
+    ADD CONSTRAINT matches_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY media
+    ADD CONSTRAINT media_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY message_reads
+    ADD CONSTRAINT message_reads_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY messages
+    ADD CONSTRAINT messages_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY notification_settings
+    ADD CONSTRAINT notification_settings_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY notification_settings
+    ADD CONSTRAINT notification_settings_type_key UNIQUE (type);
+
+ALTER TABLE ONLY photos
+    ADD CONSTRAINT photos_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY refresh_tokens
+    ADD CONSTRAINT refresh_tokens_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY refresh_tokens
+    ADD CONSTRAINT refresh_tokens_token_hash_key UNIQUE (token_hash);
+
+ALTER TABLE ONLY role_permissions
+    ADD CONSTRAINT role_permissions_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY roles
+    ADD CONSTRAINT roles_name_key UNIQUE (name);
+
+ALTER TABLE ONLY roles
+    ADD CONSTRAINT roles_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY subscription_plan_features
+    ADD CONSTRAINT subscription_plan_features_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY subscription_plans
+    ADD CONSTRAINT subscription_plans_name_key UNIQUE (name);
+
+ALTER TABLE ONLY subscription_plans
+    ADD CONSTRAINT subscription_plans_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY subscription_prices
+    ADD CONSTRAINT subscription_prices_external_slug_key UNIQUE (external_slug);
+
+ALTER TABLE ONLY subscription_prices
+    ADD CONSTRAINT subscription_prices_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY swipes
+    ADD CONSTRAINT swipes_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY event_matches
+    ADD CONSTRAINT uq_event_matches UNIQUE (event_id, entity1_id, entity2_id);
+
+ALTER TABLE ONLY event_participants
+    ADD CONSTRAINT uq_event_participants UNIQUE (event_id, entity_id);
+
+ALTER TABLE ONLY user_blocks
+    ADD CONSTRAINT uq_user_blocks UNIQUE (blocker_user_id, blocked_entity_id);
+
+ALTER TABLE ONLY user_blocks
+    ADD CONSTRAINT user_blocks_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY user_consumables
+    ADD CONSTRAINT user_consumables_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY user_interested_genders
+    ADD CONSTRAINT user_interested_genders_pkey PRIMARY KEY (user_id, gender_id);
+
+ALTER TABLE ONLY user_interests
+    ADD CONSTRAINT user_interests_pkey PRIMARY KEY (user_id, interest_id);
+
+ALTER TABLE ONLY user_languages
+    ADD CONSTRAINT user_languages_pkey PRIMARY KEY (user_id, language_id);
+
+ALTER TABLE ONLY user_notification_settings
+    ADD CONSTRAINT user_notification_settings_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY user_presences
+    ADD CONSTRAINT user_presences_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY user_presences
+    ADD CONSTRAINT user_presences_user_id_key UNIQUE (user_id);
+
+ALTER TABLE ONLY user_reports
+    ADD CONSTRAINT user_reports_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY user_subscriptions
+    ADD CONSTRAINT user_subscriptions_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY users
+    ADD CONSTRAINT users_email_key UNIQUE (email);
+
+ALTER TABLE ONLY users
+    ADD CONSTRAINT users_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY verification_requests
+    ADD CONSTRAINT verification_requests_pkey PRIMARY KEY (id);
+
+CREATE INDEX idx_admin_audit_logs_action ON admin_audit_logs USING btree (action);
+
+CREATE INDEX idx_admin_audit_logs_admin_id ON admin_audit_logs USING btree (admin_id);
+
+CREATE INDEX idx_admin_audit_logs_created_at ON admin_audit_logs USING btree (created_at);
+
+CREATE INDEX idx_admin_audit_logs_target ON admin_audit_logs USING btree (target_type, target_id);
+
+CREATE INDEX idx_admin_recovery_codes_admin_id ON admin_recovery_codes USING btree (admin_id);
+
+CREATE INDEX idx_admin_sessions_admin_id ON admin_sessions USING btree (admin_id);
+
+CREATE INDEX idx_admin_sessions_expires_at ON admin_sessions USING btree (expires_at);
+
+CREATE INDEX idx_admin_sessions_family_id ON admin_sessions USING btree (family_id);
+
+CREATE INDEX idx_admins_role_id ON admins USING btree (role_id);
+
+CREATE INDEX idx_ads_active_order ON advertisements USING btree (is_active, sort_order);
+
+CREATE INDEX idx_ads_placement_active ON advertisements USING btree (placement, is_active);
+
+CREATE INDEX idx_advertisements_media_id ON advertisements USING btree (media_id);
+
+CREATE INDEX idx_app_configs_created_at ON app_configs USING btree (created_at);
+
+CREATE INDEX idx_app_configs_updated_at ON app_configs USING btree (updated_at);
+
+CREATE INDEX idx_auth_providers_created_at ON auth_providers USING btree (created_at);
+
+CREATE INDEX idx_auth_providers_updated_at ON auth_providers USING btree (updated_at);
+
+CREATE INDEX idx_auth_providers_user_id ON auth_providers USING btree (user_id);
+
+CREATE INDEX idx_consumable_packages_created_at ON consumable_packages USING btree (created_at);
+
+CREATE INDEX idx_consumable_packages_item_type ON consumable_packages USING btree (item_type);
+
+CREATE INDEX idx_consumable_packages_updated_at ON consumable_packages USING btree (updated_at);
+
+CREATE INDEX idx_conv_created ON messages USING btree (conversation_id, created_at);
+
+CREATE UNIQUE INDEX idx_conv_user ON conversation_participants USING btree (conversation_id, user_id);
+
+CREATE INDEX idx_conversation_participants_conversation_id ON conversation_participants USING btree (conversation_id);
+
+CREATE INDEX idx_conversation_participants_created_at ON conversation_participants USING btree (created_at);
+
+CREATE INDEX idx_conversation_participants_last_read_message_id ON conversation_participants USING btree (last_read_message_id);
+
+CREATE INDEX idx_conversation_participants_updated_at ON conversation_participants USING btree (updated_at);
+
+CREATE INDEX idx_conversation_participants_user_id ON conversation_participants USING btree (user_id);
+
+CREATE INDEX idx_conversations_created_at ON conversations USING btree (created_at);
+
+CREATE INDEX idx_conversations_deleted_at ON conversations USING btree (deleted_at);
+
+CREATE INDEX idx_conversations_ended_entity1 ON conversations USING btree (ended_entity1_id) WHERE (ended_entity1_id IS NOT NULL);
+
+CREATE INDEX idx_conversations_ended_entity2 ON conversations USING btree (ended_entity2_id) WHERE (ended_entity2_id IS NOT NULL);
+
+CREATE INDEX idx_conversations_entity_id ON conversations USING btree (entity_id);
+
+CREATE INDEX idx_conversations_event_match ON conversations USING btree (event_match_id) WHERE (event_match_id IS NOT NULL);
+
+CREATE INDEX idx_conversations_last_message_at ON conversations USING btree (last_message_at);
+
+CREATE INDEX idx_conversations_last_message_id ON conversations USING btree (last_message_id);
+
+CREATE INDEX idx_conversations_type ON conversations USING btree (type);
+
+CREATE INDEX idx_conversations_updated_at ON conversations USING btree (updated_at);
+
+CREATE INDEX idx_conversations_visible_at ON conversations USING btree (visible_at);
+
+CREATE UNIQUE INDEX idx_device_user ON devices USING btree (user_id, device_id);
+
+CREATE INDEX idx_devices_created_at ON devices USING btree (created_at);
+
+CREATE INDEX idx_devices_updated_at ON devices USING btree (updated_at);
+
+CREATE INDEX idx_devices_user_id ON devices USING btree (user_id);
+
+CREATE INDEX idx_entities_created_at ON entities USING btree (created_at);
+
+CREATE INDEX idx_entities_type ON entities USING btree (type);
+
+CREATE INDEX idx_entities_updated_at ON entities USING btree (updated_at);
+
+CREATE INDEX idx_entity_boosts_created_at ON entity_boosts USING btree (created_at);
+
+CREATE INDEX idx_entity_boosts_entity_id ON entity_boosts USING btree (entity_id);
+
+CREATE INDEX idx_entity_boosts_expires_at ON entity_boosts USING btree (expires_at);
+
+CREATE INDEX idx_entity_boosts_started_at ON entity_boosts USING btree (started_at);
+
+CREATE INDEX idx_entity_boosts_updated_at ON entity_boosts USING btree (updated_at);
+
+CREATE INDEX idx_entity_impressions_created_at ON entity_impressions USING btree (created_at);
+
+CREATE INDEX idx_entity_impressions_shown_at ON entity_impressions USING btree (shown_at);
+
+CREATE INDEX idx_entity_impressions_shown_entity_id ON entity_impressions USING btree (shown_entity_id);
+
+CREATE INDEX idx_entity_impressions_updated_at ON entity_impressions USING btree (updated_at);
+
+CREATE INDEX idx_entity_impressions_viewer_entity_id ON entity_impressions USING btree (viewer_entity_id);
+
+CREATE UNIQUE INDEX idx_entity_pair ON matches USING btree (entity1_id, entity2_id);
+
+CREATE UNIQUE INDEX idx_entity_swipe ON swipes USING btree (swiper_entity_id, swiped_entity_id);
+
+CREATE INDEX idx_entity_unmatches_created_at ON entity_unmatches USING btree (created_at);
+
+CREATE INDEX idx_entity_unmatches_swiper_entity_id ON entity_unmatches USING btree (swiper_entity_id);
+
+CREATE INDEX idx_entity_unmatches_target_entity_id ON entity_unmatches USING btree (target_entity_id);
+
+CREATE INDEX idx_entity_unmatches_updated_at ON entity_unmatches USING btree (updated_at);
+
+CREATE INDEX idx_event_comments_parent ON event_comments USING btree (parent_id) WHERE (parent_id IS NOT NULL);
+
+CREATE INDEX idx_event_comments_target ON event_comments USING btree (event_id, target_entity_id, created_at);
+
+CREATE INDEX idx_event_invites_event ON event_invites USING btree (event_id, created_at DESC);
+
+CREATE INDEX idx_event_invites_invitee ON event_invites USING btree (invitee_user_id) WHERE ((status)::text = 'pending'::text);
+
+CREATE INDEX idx_event_likes_liked ON event_likes USING btree (event_id, liked_entity_id);
+
+CREATE INDEX idx_event_organizers_user ON event_organizers USING btree (user_id);
+
+CREATE INDEX idx_event_participants_entity ON event_participants USING btree (entity_id);
+
+CREATE INDEX idx_event_results_rank ON event_results USING btree (event_id, rank);
+
+CREATE INDEX idx_events_status_starts ON events USING btree (status, starts_at);
+
+CREATE INDEX idx_group_invites_created_at ON group_invites USING btree (created_at);
+
+CREATE INDEX idx_group_invites_expires_at ON group_invites USING btree (expires_at);
+
+CREATE INDEX idx_group_invites_group_id ON group_invites USING btree (group_id);
+
+CREATE INDEX idx_group_invites_inviter_id ON group_invites USING btree (inviter_id);
+
+CREATE INDEX idx_group_invites_updated_at ON group_invites USING btree (updated_at);
+
+CREATE INDEX idx_group_invites_used_at ON group_invites USING btree (used_at);
+
+CREATE INDEX idx_group_members_created_at ON group_members USING btree (created_at);
+
+CREATE INDEX idx_group_members_group_id ON group_members USING btree (group_id);
+
+CREATE INDEX idx_group_members_updated_at ON group_members USING btree (updated_at);
+
+CREATE INDEX idx_group_members_user_id ON group_members USING btree (user_id);
+
+CREATE UNIQUE INDEX idx_group_pair ON group_members USING btree (group_id, user_id);
+
+CREATE INDEX idx_groups_created_at ON groups USING btree (created_at);
+
+CREATE INDEX idx_groups_created_by ON groups USING btree (created_by);
+
+CREATE INDEX idx_groups_entity_id ON groups USING btree (entity_id);
+
+CREATE INDEX idx_groups_updated_at ON groups USING btree (updated_at);
+
+CREATE INDEX idx_jobs_created_at ON jobs USING btree (created_at);
+
+CREATE INDEX idx_jobs_processed_at ON jobs USING btree (processed_at);
+
+CREATE INDEX idx_jobs_reference_id ON jobs USING btree (reference_id);
+
+CREATE INDEX idx_jobs_reference_type ON jobs USING btree (reference_type);
+
+CREATE INDEX idx_jobs_source ON jobs USING btree (source);
+
+CREATE INDEX idx_jobs_status ON jobs USING btree (status);
+
+CREATE INDEX idx_jobs_type ON jobs USING btree (type);
+
+CREATE INDEX idx_jobs_updated_at ON jobs USING btree (updated_at);
+
+CREATE INDEX idx_matches_created_at ON matches USING btree (created_at);
+
+CREATE INDEX idx_matches_entity1_id ON matches USING btree (entity1_id);
+
+CREATE INDEX idx_matches_entity2_id ON matches USING btree (entity2_id);
+
+CREATE INDEX idx_matches_updated_at ON matches USING btree (updated_at);
+
+CREATE INDEX idx_media_attached_at ON media USING btree (attached_at);
+
+CREATE INDEX idx_media_created_at ON media USING btree (created_at);
+
+CREATE INDEX idx_media_owner_id ON media USING btree (owner_id);
+
+CREATE INDEX idx_media_purpose ON media USING btree (purpose);
+
+CREATE INDEX idx_media_status ON media USING btree (status);
+
+CREATE INDEX idx_media_updated_at ON media USING btree (updated_at);
+
+CREATE INDEX idx_message_reads_conversation_id ON message_reads USING btree (conversation_id);
+
+CREATE INDEX idx_message_reads_created_at ON message_reads USING btree (created_at);
+
+CREATE INDEX idx_message_reads_message_id ON message_reads USING btree (message_id);
+
+CREATE INDEX idx_message_reads_updated_at ON message_reads USING btree (updated_at);
+
+CREATE INDEX idx_message_reads_user_id ON message_reads USING btree (user_id);
+
+CREATE INDEX idx_messages_conversation_id ON messages USING btree (conversation_id);
+
+CREATE INDEX idx_messages_created_at ON messages USING btree (created_at);
+
+CREATE INDEX idx_messages_deleted_at ON messages USING btree (deleted_at);
+
+CREATE INDEX idx_messages_deleted_at_purge ON messages USING btree (deleted_at) WHERE (deleted_at IS NOT NULL);
+
+CREATE INDEX idx_messages_gif_provider ON messages USING btree (((metadata ->> 'gif_provider'::text))) WHERE ((metadata ->> 'gif_provider'::text) IS NOT NULL);
+
+CREATE INDEX idx_messages_media_id ON messages USING btree (media_id);
+
+CREATE INDEX idx_messages_metadata_gin ON messages USING gin (metadata);
+
+CREATE INDEX idx_messages_reply_to_id ON messages USING btree (reply_to_id);
+
+CREATE INDEX idx_messages_sender_id ON messages USING btree (sender_id);
+
+CREATE INDEX idx_messages_status ON messages USING btree (status);
+
+CREATE INDEX idx_messages_updated_at ON messages USING btree (updated_at);
+
+CREATE INDEX idx_notification_settings_created_at ON notification_settings USING btree (created_at);
+
+CREATE INDEX idx_notification_settings_updated_at ON notification_settings USING btree (updated_at);
+
+CREATE INDEX idx_photos_created_at ON photos USING btree (created_at);
+
+CREATE INDEX idx_photos_media_id ON photos USING btree (media_id);
+
+CREATE INDEX idx_photos_updated_at ON photos USING btree (updated_at);
+
+CREATE INDEX idx_photos_user_id ON photos USING btree (user_id);
+
+CREATE UNIQUE INDEX idx_plan_feature ON subscription_plan_features USING btree (plan_id, feature_key);
+
+CREATE UNIQUE INDEX idx_provider_user ON auth_providers USING btree (provider, provider_user_id);
+
+CREATE INDEX idx_refresh_tokens_created_at ON refresh_tokens USING btree (created_at);
+
+CREATE INDEX idx_refresh_tokens_device_id ON refresh_tokens USING btree (device_id);
+
+CREATE INDEX idx_refresh_tokens_expires_at ON refresh_tokens USING btree (expires_at);
+
+CREATE INDEX idx_refresh_tokens_revoked_at ON refresh_tokens USING btree (revoked_at);
+
+CREATE INDEX idx_refresh_tokens_updated_at ON refresh_tokens USING btree (updated_at);
+
+CREATE INDEX idx_refresh_tokens_user_id ON refresh_tokens USING btree (user_id);
+
+CREATE UNIQUE INDEX idx_role_permission ON role_permissions USING btree (role_id, permission);
+
+CREATE INDEX idx_subscription_plan_features_created_at ON subscription_plan_features USING btree (created_at);
+
+CREATE INDEX idx_subscription_plan_features_plan_id ON subscription_plan_features USING btree (plan_id);
+
+CREATE INDEX idx_subscription_plan_features_updated_at ON subscription_plan_features USING btree (updated_at);
+
+CREATE INDEX idx_subscription_plans_created_at ON subscription_plans USING btree (created_at);
+
+CREATE INDEX idx_subscription_plans_updated_at ON subscription_plans USING btree (updated_at);
+
+CREATE INDEX idx_subscription_prices_created_at ON subscription_prices USING btree (created_at);
+
+CREATE INDEX idx_subscription_prices_duration_type ON subscription_prices USING btree (duration_type);
+
+CREATE INDEX idx_subscription_prices_plan_id ON subscription_prices USING btree (plan_id);
+
+CREATE INDEX idx_subscription_prices_updated_at ON subscription_prices USING btree (updated_at);
+
+CREATE INDEX idx_swipes_created_at ON swipes USING btree (created_at);
+
+CREATE INDEX idx_swipes_direction ON swipes USING btree (direction);
+
+CREATE INDEX idx_swipes_is_boosted ON swipes USING btree (is_boosted);
+
+CREATE INDEX idx_swipes_priority_score ON swipes USING btree (priority_score);
+
+CREATE INDEX idx_swipes_processed_at ON swipes USING btree (processed_at);
+
+CREATE INDEX idx_swipes_ranking_score ON swipes USING btree (ranking_score);
+
+CREATE INDEX idx_swipes_swiped_entity_id ON swipes USING btree (swiped_entity_id);
+
+CREATE INDEX idx_swipes_swiper_entity_id ON swipes USING btree (swiper_entity_id);
+
+CREATE INDEX idx_swipes_updated_at ON swipes USING btree (updated_at);
+
+CREATE INDEX idx_user_blocks_blocked_entity_id ON user_blocks USING btree (blocked_entity_id);
+
+CREATE UNIQUE INDEX idx_user_cons ON user_consumables USING btree (user_id, item_type);
+
+CREATE INDEX idx_user_consumables_created_at ON user_consumables USING btree (created_at);
+
+CREATE INDEX idx_user_consumables_item_type ON user_consumables USING btree (item_type);
+
+CREATE INDEX idx_user_consumables_last_used_at ON user_consumables USING btree (last_used_at);
+
+CREATE INDEX idx_user_consumables_updated_at ON user_consumables USING btree (updated_at);
+
+CREATE INDEX idx_user_consumables_user_id ON user_consumables USING btree (user_id);
+
+CREATE INDEX idx_user_interested_genders_gender_id ON user_interested_genders USING btree (gender_id);
+
+CREATE INDEX idx_user_interested_genders_user_id ON user_interested_genders USING btree (user_id);
+
+CREATE INDEX idx_user_interests_interest_id ON user_interests USING btree (interest_id);
+
+CREATE INDEX idx_user_interests_user_id ON user_interests USING btree (user_id);
+
+CREATE INDEX idx_user_languages_language_id ON user_languages USING btree (language_id);
+
+CREATE INDEX idx_user_languages_user_id ON user_languages USING btree (user_id);
+
+CREATE UNIQUE INDEX idx_user_notif_setting ON user_notification_settings USING btree (user_id, notification_setting_id);
+
+CREATE INDEX idx_user_notification_settings_created_at ON user_notification_settings USING btree (created_at);
+
+CREATE INDEX idx_user_notification_settings_notification_setting_id ON user_notification_settings USING btree (notification_setting_id);
+
+CREATE INDEX idx_user_notification_settings_updated_at ON user_notification_settings USING btree (updated_at);
+
+CREATE INDEX idx_user_notification_settings_user_id ON user_notification_settings USING btree (user_id);
+
+CREATE INDEX idx_user_presences_created_at ON user_presences USING btree (created_at);
+
+CREATE INDEX idx_user_presences_is_online ON user_presences USING btree (is_online);
+
+CREATE INDEX idx_user_presences_last_seen_at ON user_presences USING btree (last_seen_at);
+
+CREATE INDEX idx_user_presences_updated_at ON user_presences USING btree (updated_at);
+
+CREATE INDEX idx_user_reports_reported_entity ON user_reports USING btree (reported_entity_id);
+
+CREATE INDEX idx_user_reports_status_created ON user_reports USING btree (status, created_at DESC);
+
+CREATE INDEX idx_user_reports_target_user_ids ON user_reports USING gin (target_user_ids jsonb_path_ops);
+
+CREATE UNIQUE INDEX idx_user_subs ON user_subscriptions USING btree (user_id);
+
+CREATE INDEX idx_user_subscriptions_created_at ON user_subscriptions USING btree (created_at);
+
+CREATE INDEX idx_user_subscriptions_deleted_at ON user_subscriptions USING btree (deleted_at);
+
+CREATE INDEX idx_user_subscriptions_expired_at ON user_subscriptions USING btree (expired_at);
+
+CREATE INDEX idx_user_subscriptions_is_active ON user_subscriptions USING btree (is_active);
+
+CREATE INDEX idx_user_subscriptions_plan_id ON user_subscriptions USING btree (plan_id);
+
+CREATE INDEX idx_user_subscriptions_started_at ON user_subscriptions USING btree (started_at);
+
+CREATE INDEX idx_user_subscriptions_updated_at ON user_subscriptions USING btree (updated_at);
+
+CREATE INDEX idx_user_subscriptions_user_id ON user_subscriptions USING btree (user_id);
+
+CREATE INDEX idx_users_age ON users USING btree (age);
+
+CREATE INDEX idx_users_created_at ON users USING btree (created_at);
+
+CREATE INDEX idx_users_date_of_birth ON users USING btree (date_of_birth);
+
+CREATE INDEX idx_users_deleted_at ON users USING btree (deleted_at);
+
+CREATE INDEX idx_users_entity_id ON users USING btree (entity_id);
+
+CREATE INDEX idx_users_gender_id ON users USING btree (gender_id);
+
+CREATE INDEX idx_users_height_cm ON users USING btree (height_cm);
+
+CREATE INDEX idx_users_is_premium ON users USING btree (is_premium);
+
+CREATE INDEX idx_users_last_active_at ON users USING btree (last_active_at);
+
+CREATE INDEX idx_users_latitude ON users USING btree (latitude);
+
+CREATE INDEX idx_users_longitude ON users USING btree (longitude);
+
+CREATE INDEX idx_users_relationship_type_id ON users USING btree (relationship_type_id);
+
+CREATE INDEX idx_users_status ON users USING btree (status);
+
+CREATE INDEX idx_users_updated_at ON users USING btree (updated_at);
+
+CREATE INDEX idx_users_verified_at ON users USING btree (verified_at);
+
+CREATE UNIQUE INDEX idx_verification_requests_one_pending ON verification_requests USING btree (user_id) WHERE ((status)::text = 'pending'::text);
+
+CREATE INDEX idx_verification_requests_status ON verification_requests USING btree (status, created_at);
+
+CREATE INDEX idx_verification_requests_user_id ON verification_requests USING btree (user_id);
+
+CREATE UNIQUE INDEX uq_event_invites_pending_direct ON event_invites USING btree (event_id, invitee_user_id) WHERE (((kind)::text = 'direct'::text) AND ((status)::text = 'pending'::text));
+
+CREATE UNIQUE INDEX uq_user_reports_open ON user_reports USING btree (reporter_user_id, reported_entity_id) WHERE ((status)::text = 'open'::text);
+
+ALTER TABLE ONLY admin_audit_logs
+    ADD CONSTRAINT admin_audit_logs_admin_id_fkey FOREIGN KEY (admin_id) REFERENCES admins(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY admin_recovery_codes
+    ADD CONSTRAINT admin_recovery_codes_admin_id_fkey FOREIGN KEY (admin_id) REFERENCES admins(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY admin_sessions
+    ADD CONSTRAINT admin_sessions_admin_id_fkey FOREIGN KEY (admin_id) REFERENCES admins(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY admins
+    ADD CONSTRAINT admins_role_id_fkey FOREIGN KEY (role_id) REFERENCES roles(id);
+
+ALTER TABLE ONLY advertisements
+    ADD CONSTRAINT advertisements_media_id_fkey FOREIGN KEY (media_id) REFERENCES media(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY auth_providers
+    ADD CONSTRAINT auth_providers_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY conversation_participants
+    ADD CONSTRAINT conversation_participants_conversation_id_fkey FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY conversation_participants
+    ADD CONSTRAINT conversation_participants_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY conversations
+    ADD CONSTRAINT conversations_entity_id_fkey FOREIGN KEY (entity_id) REFERENCES matches(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY conversations
+    ADD CONSTRAINT conversations_event_id_fkey FOREIGN KEY (event_id) REFERENCES events(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY conversations
+    ADD CONSTRAINT conversations_event_match_id_fkey FOREIGN KEY (event_match_id) REFERENCES event_matches(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY devices
+    ADD CONSTRAINT devices_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY entity_boosts
+    ADD CONSTRAINT entity_boosts_entity_id_fkey FOREIGN KEY (entity_id) REFERENCES entities(id);
+
+ALTER TABLE ONLY entity_impressions
+    ADD CONSTRAINT entity_impressions_shown_entity_id_fkey FOREIGN KEY (shown_entity_id) REFERENCES entities(id);
+
+ALTER TABLE ONLY entity_impressions
+    ADD CONSTRAINT entity_impressions_viewer_entity_id_fkey FOREIGN KEY (viewer_entity_id) REFERENCES entities(id);
+
+ALTER TABLE ONLY entity_unmatches
+    ADD CONSTRAINT entity_unmatches_swiper_entity_id_fkey FOREIGN KEY (swiper_entity_id) REFERENCES entities(id);
+
+ALTER TABLE ONLY entity_unmatches
+    ADD CONSTRAINT entity_unmatches_target_entity_id_fkey FOREIGN KEY (target_entity_id) REFERENCES entities(id);
+
+ALTER TABLE ONLY event_comments
+    ADD CONSTRAINT event_comments_author_user_id_fkey FOREIGN KEY (author_user_id) REFERENCES users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY event_comments
+    ADD CONSTRAINT event_comments_deleted_by_admin_id_fkey FOREIGN KEY (deleted_by_admin_id) REFERENCES admins(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY event_comments
+    ADD CONSTRAINT event_comments_deleted_by_user_id_fkey FOREIGN KEY (deleted_by_user_id) REFERENCES users(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY event_comments
+    ADD CONSTRAINT event_comments_event_id_fkey FOREIGN KEY (event_id) REFERENCES events(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY event_comments
+    ADD CONSTRAINT event_comments_parent_id_fkey FOREIGN KEY (parent_id) REFERENCES event_comments(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY event_comments
+    ADD CONSTRAINT event_comments_target_entity_id_fkey FOREIGN KEY (target_entity_id) REFERENCES entities(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY event_invites
+    ADD CONSTRAINT event_invites_event_id_fkey FOREIGN KEY (event_id) REFERENCES events(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY event_invites
+    ADD CONSTRAINT event_invites_invitee_user_id_fkey FOREIGN KEY (invitee_user_id) REFERENCES users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY event_invites
+    ADD CONSTRAINT event_invites_inviter_user_id_fkey FOREIGN KEY (inviter_user_id) REFERENCES users(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY event_invites
+    ADD CONSTRAINT event_invites_used_by_user_id_fkey FOREIGN KEY (used_by_user_id) REFERENCES users(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY event_likes
+    ADD CONSTRAINT event_likes_event_id_fkey FOREIGN KEY (event_id) REFERENCES events(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY event_likes
+    ADD CONSTRAINT event_likes_liked_entity_id_fkey FOREIGN KEY (liked_entity_id) REFERENCES entities(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY event_likes
+    ADD CONSTRAINT event_likes_liker_entity_id_fkey FOREIGN KEY (liker_entity_id) REFERENCES entities(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY event_matches
+    ADD CONSTRAINT event_matches_entity1_id_fkey FOREIGN KEY (entity1_id) REFERENCES entities(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY event_matches
+    ADD CONSTRAINT event_matches_entity2_id_fkey FOREIGN KEY (entity2_id) REFERENCES entities(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY event_matches
+    ADD CONSTRAINT event_matches_event_id_fkey FOREIGN KEY (event_id) REFERENCES events(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY event_organizers
+    ADD CONSTRAINT event_organizers_added_by_admin_id_fkey FOREIGN KEY (added_by_admin_id) REFERENCES admins(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY event_organizers
+    ADD CONSTRAINT event_organizers_event_id_fkey FOREIGN KEY (event_id) REFERENCES events(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY event_organizers
+    ADD CONSTRAINT event_organizers_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY event_participants
+    ADD CONSTRAINT event_participants_entity_id_fkey FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY event_participants
+    ADD CONSTRAINT event_participants_event_id_fkey FOREIGN KEY (event_id) REFERENCES events(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY event_participants
+    ADD CONSTRAINT event_participants_invite_id_fkey FOREIGN KEY (invite_id) REFERENCES event_invites(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY event_participants
+    ADD CONSTRAINT event_participants_removed_by_admin_id_fkey FOREIGN KEY (removed_by_admin_id) REFERENCES admins(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY event_participants
+    ADD CONSTRAINT event_participants_removed_by_user_id_fkey FOREIGN KEY (removed_by_user_id) REFERENCES users(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY event_results
+    ADD CONSTRAINT event_results_entity_id_fkey FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY event_results
+    ADD CONSTRAINT event_results_event_id_fkey FOREIGN KEY (event_id) REFERENCES events(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY events
+    ADD CONSTRAINT events_cover_media_id_fkey FOREIGN KEY (cover_media_id) REFERENCES media(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY events
+    ADD CONSTRAINT events_created_by_admin_id_fkey FOREIGN KEY (created_by_admin_id) REFERENCES admins(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY group_invites
+    ADD CONSTRAINT group_invites_group_id_fkey FOREIGN KEY (group_id) REFERENCES groups(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY group_invites
+    ADD CONSTRAINT group_invites_inviter_id_fkey FOREIGN KEY (inviter_id) REFERENCES users(id);
+
+ALTER TABLE ONLY group_members
+    ADD CONSTRAINT group_members_group_id_fkey FOREIGN KEY (group_id) REFERENCES groups(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY group_members
+    ADD CONSTRAINT group_members_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY groups
+    ADD CONSTRAINT groups_created_by_fkey FOREIGN KEY (created_by) REFERENCES users(id);
+
+ALTER TABLE ONLY groups
+    ADD CONSTRAINT groups_entity_id_fkey FOREIGN KEY (entity_id) REFERENCES entities(id);
+
+ALTER TABLE ONLY matches
+    ADD CONSTRAINT matches_entity1_id_fkey FOREIGN KEY (entity1_id) REFERENCES entities(id);
+
+ALTER TABLE ONLY matches
+    ADD CONSTRAINT matches_entity2_id_fkey FOREIGN KEY (entity2_id) REFERENCES entities(id);
+
+ALTER TABLE ONLY media
+    ADD CONSTRAINT media_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY message_reads
+    ADD CONSTRAINT message_reads_conversation_id_fkey FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY message_reads
+    ADD CONSTRAINT message_reads_message_id_fkey FOREIGN KEY (message_id) REFERENCES messages(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY message_reads
+    ADD CONSTRAINT message_reads_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id);
+
+ALTER TABLE ONLY messages
+    ADD CONSTRAINT messages_conversation_id_fkey FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY messages
+    ADD CONSTRAINT messages_media_id_fkey FOREIGN KEY (media_id) REFERENCES media(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY messages
+    ADD CONSTRAINT messages_reply_to_id_fkey FOREIGN KEY (reply_to_id) REFERENCES messages(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY messages
+    ADD CONSTRAINT messages_sender_id_fkey FOREIGN KEY (sender_id) REFERENCES users(id);
+
+ALTER TABLE ONLY photos
+    ADD CONSTRAINT photos_media_id_fkey FOREIGN KEY (media_id) REFERENCES media(id);
+
+ALTER TABLE ONLY photos
+    ADD CONSTRAINT photos_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY refresh_tokens
+    ADD CONSTRAINT refresh_tokens_device_id_fkey FOREIGN KEY (device_id) REFERENCES devices(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY refresh_tokens
+    ADD CONSTRAINT refresh_tokens_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY role_permissions
+    ADD CONSTRAINT role_permissions_role_id_fkey FOREIGN KEY (role_id) REFERENCES roles(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY subscription_plan_features
+    ADD CONSTRAINT subscription_plan_features_plan_id_fkey FOREIGN KEY (plan_id) REFERENCES subscription_plans(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY subscription_prices
+    ADD CONSTRAINT subscription_prices_plan_id_fkey FOREIGN KEY (plan_id) REFERENCES subscription_plans(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY swipes
+    ADD CONSTRAINT swipes_swiped_entity_id_fkey FOREIGN KEY (swiped_entity_id) REFERENCES entities(id);
+
+ALTER TABLE ONLY swipes
+    ADD CONSTRAINT swipes_swiper_entity_id_fkey FOREIGN KEY (swiper_entity_id) REFERENCES entities(id);
+
+ALTER TABLE ONLY user_blocks
+    ADD CONSTRAINT user_blocks_blocked_entity_id_fkey FOREIGN KEY (blocked_entity_id) REFERENCES entities(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY user_blocks
+    ADD CONSTRAINT user_blocks_blocker_user_id_fkey FOREIGN KEY (blocker_user_id) REFERENCES users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY user_consumables
+    ADD CONSTRAINT user_consumables_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY user_interested_genders
+    ADD CONSTRAINT user_interested_genders_gender_id_fkey FOREIGN KEY (gender_id) REFERENCES master_genders(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY user_interested_genders
+    ADD CONSTRAINT user_interested_genders_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY user_interests
+    ADD CONSTRAINT user_interests_interest_id_fkey FOREIGN KEY (interest_id) REFERENCES master_interests(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY user_interests
+    ADD CONSTRAINT user_interests_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY user_languages
+    ADD CONSTRAINT user_languages_language_id_fkey FOREIGN KEY (language_id) REFERENCES master_languages(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY user_languages
+    ADD CONSTRAINT user_languages_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY user_notification_settings
+    ADD CONSTRAINT user_notification_settings_notification_setting_id_fkey FOREIGN KEY (notification_setting_id) REFERENCES notification_settings(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY user_notification_settings
+    ADD CONSTRAINT user_notification_settings_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY user_presences
+    ADD CONSTRAINT user_presences_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY user_reports
+    ADD CONSTRAINT user_reports_action_user_id_fkey FOREIGN KEY (action_user_id) REFERENCES users(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY user_reports
+    ADD CONSTRAINT user_reports_conversation_id_fkey FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY user_reports
+    ADD CONSTRAINT user_reports_event_comment_id_fkey FOREIGN KEY (event_comment_id) REFERENCES event_comments(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY user_reports
+    ADD CONSTRAINT user_reports_event_id_fkey FOREIGN KEY (event_id) REFERENCES events(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY user_reports
+    ADD CONSTRAINT user_reports_reporter_user_id_fkey FOREIGN KEY (reporter_user_id) REFERENCES users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY user_reports
+    ADD CONSTRAINT user_reports_resolved_by_admin_id_fkey FOREIGN KEY (resolved_by_admin_id) REFERENCES admins(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY user_subscriptions
+    ADD CONSTRAINT user_subscriptions_plan_id_fkey FOREIGN KEY (plan_id) REFERENCES subscription_plans(id);
+
+ALTER TABLE ONLY user_subscriptions
+    ADD CONSTRAINT user_subscriptions_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY users
+    ADD CONSTRAINT users_entity_id_fkey FOREIGN KEY (entity_id) REFERENCES entities(id);
+
+ALTER TABLE ONLY users
+    ADD CONSTRAINT users_gender_id_fkey FOREIGN KEY (gender_id) REFERENCES master_genders(id);
+
+ALTER TABLE ONLY users
+    ADD CONSTRAINT users_relationship_type_id_fkey FOREIGN KEY (relationship_type_id) REFERENCES master_relationship_types(id);
+
+ALTER TABLE ONLY verification_requests
+    ADD CONSTRAINT verification_requests_reviewed_by_fkey FOREIGN KEY (reviewed_by) REFERENCES admins(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY verification_requests
+    ADD CONSTRAINT verification_requests_selfie_deleted_by_fkey FOREIGN KEY (selfie_deleted_by) REFERENCES admins(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY verification_requests
+    ADD CONSTRAINT verification_requests_selfie_media_id_fkey FOREIGN KEY (selfie_media_id) REFERENCES media(id);
+
+ALTER TABLE ONLY verification_requests
+    ADD CONSTRAINT verification_requests_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
+
+-- Blocking, used by discovery, likes and chats (they read the tables above).
+
+CREATE FUNCTION entity_user_ids(eid uuid) RETURNS TABLE(user_id uuid)
+    LANGUAGE sql STABLE PARALLEL SAFE
+    AS $$
+    SELECT u.id FROM users u WHERE u.entity_id = eid
+    UNION
+    SELECT gm.user_id FROM groups g JOIN group_members gm ON gm.group_id = g.id WHERE g.entity_id = eid
+$$;
+
+CREATE FUNCTION blocked_entity_ids(p uuid) RETURNS TABLE(entity_id uuid)
+    LANGUAGE sql STABLE PARALLEL SAFE
+    AS $$
+    WITH mine AS (
+        -- The users behind p.
+        SELECT user_id FROM entity_user_ids(p)
+    ), my_entities AS (
+        -- p, and the own entity of each user behind it.
+        SELECT p AS id
+        UNION
+        SELECT u.entity_id FROM users u JOIN mine ON u.id = mine.user_id
+    ), blocked_by_us AS (
+        SELECT b.blocked_entity_id AS id
+        FROM user_blocks b JOIN mine ON b.blocker_user_id = mine.user_id
+    ), hidden_users AS (
+        -- Users we blocked, and users who blocked us.
+        SELECT u.id FROM users u JOIN blocked_by_us bu ON u.entity_id = bu.id
+        UNION
+        SELECT b.blocker_user_id FROM user_blocks b JOIN my_entities me ON b.blocked_entity_id = me.id
+    )
+    SELECT id FROM blocked_by_us
+    UNION
+    SELECT u.entity_id FROM users u JOIN hidden_users h ON u.id = h.id
+    UNION
+    SELECT g.entity_id
+    FROM group_members gm JOIN groups g ON g.id = gm.group_id JOIN hidden_users h ON gm.user_id = h.id
+$$;
+
+CREATE FUNCTION entities_blocked(p uuid, q uuid) RETURNS boolean
+    LANGUAGE sql STABLE PARALLEL SAFE
+    AS $$
+    SELECT EXISTS (SELECT 1 FROM blocked_entity_ids(p) b WHERE b.entity_id = q)
+$$;

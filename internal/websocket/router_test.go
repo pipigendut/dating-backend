@@ -84,8 +84,6 @@ func TestHandshakeRequiresValidToken(t *testing.T) {
 		{"user_id alone no longer identifies the caller", wsBase + "/ws?user_id=" + victim.String(), nil},
 		{"garbage token in header", wsBase + "/ws", http.Header{"Authorization": {"Bearer not-a-jwt"}}},
 		{"garbage token in query", wsBase + "/ws?token=not-a-jwt", nil},
-		{"notif endpoint", wsBase + "/ws/notif?user_id=" + victim.String(), nil},
-		{"presence endpoint", wsBase + "/ws/presence?user_id=" + victim.String(), nil},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -148,51 +146,6 @@ func TestIdentityComesFromToken(t *testing.T) {
 	}
 }
 
-// Notification and presence connections have no chat service. A chat event
-// sent over one used to dereference nil and crash the server.
-func TestChatEventOnNotifConnectionIsIgnored(t *testing.T) {
-	wsBase, _ := newTestServer(t)
-	header := http.Header{"Authorization": {"Bearer " + mustToken(t, uuid.New())}}
-
-	conn, _, err := gws.DefaultDialer.Dial(wsBase+"/ws/notif", header)
-	if err != nil {
-		t.Fatalf("dial: %v", err)
-	}
-	defer func() { _ = conn.Close() }()
-
-	pong := make(chan struct{}, 1)
-	conn.SetPongHandler(func(string) error {
-		pong <- struct{}{}
-		return nil
-	})
-	go func() {
-		for {
-			if _, _, err := conn.ReadMessage(); err != nil {
-				return
-			}
-		}
-	}()
-
-	writeJSON(t, conn, `{"type":"SEND_MESSAGE","conversation_id":"`+uuid.NewString()+`","payload":{"content":"x","message_type":"text"}}`)
-	if err := conn.WriteControl(gws.PingMessage, nil, time.Now().Add(time.Second)); err != nil {
-		t.Fatalf("ping: %v", err)
-	}
-
-	select {
-	case <-pong:
-	case <-time.After(3 * time.Second):
-		t.Fatal("no pong: the server dropped the connection after the chat event")
-	}
-}
-
-func writeJSON(t *testing.T, conn *gws.Conn, payload string) {
-	t.Helper()
-	if err := conn.WriteMessage(gws.TextMessage, []byte(payload)); err != nil {
-		t.Fatalf("write: %v", err)
-	}
-}
-
-// An image message carries the id of its uploaded media in the payload.
 func TestSendMessageForwardsMediaID(t *testing.T) {
 	wsBase, chat := newTestServer(t)
 	header := http.Header{"Authorization": {"Bearer " + mustToken(t, uuid.New())}}
@@ -213,5 +166,12 @@ func TestSendMessageForwardsMediaID(t *testing.T) {
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("the message was never delivered")
+	}
+}
+
+func writeJSON(t *testing.T, conn *gws.Conn, payload string) {
+	t.Helper()
+	if err := conn.WriteMessage(gws.TextMessage, []byte(payload)); err != nil {
+		t.Fatalf("write: %v", err)
 	}
 }

@@ -12,32 +12,10 @@ import (
 	"github.com/pipigendut/dating-backend/pkg/auth"
 )
 
-// RegisterRoutes registers all WebSocket routes.
+// RegisterRoutes registers the app's WebSocket: /ws carries chat events,
+// notifications and presence.
 func RegisterRoutes(rg *gin.RouterGroup, h *hub.Hub, chatSvc hub.ChatServiceInterface) {
-	// Main entry point (chat) - legacy /ws path for compatibility
 	rg.GET("/ws", handleWs(h, chatSvc, handler.ServeWs))
-
-	// Explicitly named WS endpoints
-	wsGroup := rg.Group("/ws")
-	{
-		wsGroup.GET("/chat", handleWs(h, chatSvc, handler.ServeWs))
-		wsGroup.GET("/notif", func(c *gin.Context) {
-			userID, err := getUserID(c)
-			if err != nil {
-				c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
-				return
-			}
-			handler.ServeNotifWs(h, c.Writer, c.Request, userID)
-		})
-		wsGroup.GET("/presence", func(c *gin.Context) {
-			userID, err := getUserID(c)
-			if err != nil {
-				c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
-				return
-			}
-			handler.ServePresenceWs(h, c.Writer, c.Request, userID)
-		})
-	}
 }
 
 func handleWs(h *hub.Hub, chatSvc hub.ChatServiceInterface, srv func(*hub.Hub, hub.ChatServiceInterface, http.ResponseWriter, *http.Request, uuid.UUID)) gin.HandlerFunc {

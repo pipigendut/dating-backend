@@ -1,56 +1,58 @@
--- Drop Notification Tables
-DROP TABLE IF EXISTS user_notification_settings;
-DROP TABLE IF EXISTS notification_settings;
-
--- Drop Job Tables
-DROP TABLE IF EXISTS jobs;
-
--- Drop Config & Monetization Tables
-DROP TABLE IF EXISTS consumable_packages;
-DROP TABLE IF EXISTS user_consumables;
-DROP TABLE IF EXISTS user_subscriptions;
-DROP TABLE IF EXISTS subscription_plan_features;
-DROP TABLE IF EXISTS subscription_prices;
-DROP TABLE IF EXISTS subscription_plans;
-DROP TABLE IF EXISTS app_configs;
-
--- Drop Pivot Tables
-DROP TABLE IF EXISTS user_languages;
-DROP TABLE IF EXISTS user_interests;
-DROP TABLE IF EXISTS user_interested_genders;
-
--- Drop Auth & Device Tables
-DROP TABLE IF EXISTS refresh_tokens;
-DROP TABLE IF EXISTS devices;
-DROP TABLE IF EXISTS photos;
-DROP TABLE IF EXISTS auth_providers;
-DROP TABLE IF EXISTS user_presences;
-
--- Drop Chat Tables
-DROP TABLE IF EXISTS group_invites;
-DROP TABLE IF EXISTS message_reads;
-DROP TABLE IF EXISTS messages;
-DROP TABLE IF EXISTS conversation_participants;
-DROP TABLE IF EXISTS conversations;
-
--- Drop Media (after photos and messages, which reference it)
-DROP TABLE IF EXISTS media;
-
--- Drop Interaction Tables
-DROP TABLE IF EXISTS entity_unmatches;
-DROP TABLE IF EXISTS entity_impressions;
-DROP TABLE IF EXISTS entity_boosts;
-DROP TABLE IF EXISTS matches;
-DROP TABLE IF EXISTS swipes;
-
--- Drop Core Tables
-DROP TABLE IF EXISTS group_members;
-DROP TABLE IF EXISTS groups;
-DROP TABLE IF EXISTS users;
-DROP TABLE IF EXISTS entities;
-
--- Drop Master Data Tables
-DROP TABLE IF EXISTS master_languages;
-DROP TABLE IF EXISTS master_interests;
-DROP TABLE IF EXISTS master_relationship_types;
-DROP TABLE IF EXISTS master_genders;
+DROP TABLE IF EXISTS admin_audit_logs CASCADE;
+DROP TABLE IF EXISTS admin_recovery_codes CASCADE;
+DROP TABLE IF EXISTS admin_sessions CASCADE;
+DROP TABLE IF EXISTS admins CASCADE;
+DROP TABLE IF EXISTS advertisements CASCADE;
+DROP TABLE IF EXISTS app_configs CASCADE;
+DROP TABLE IF EXISTS auth_providers CASCADE;
+DROP TABLE IF EXISTS consumable_packages CASCADE;
+DROP TABLE IF EXISTS conversation_participants CASCADE;
+DROP TABLE IF EXISTS conversations CASCADE;
+DROP TABLE IF EXISTS devices CASCADE;
+DROP TABLE IF EXISTS entities CASCADE;
+DROP TABLE IF EXISTS entity_boosts CASCADE;
+DROP TABLE IF EXISTS entity_impressions CASCADE;
+DROP TABLE IF EXISTS entity_unmatches CASCADE;
+DROP TABLE IF EXISTS event_comments CASCADE;
+DROP TABLE IF EXISTS event_invites CASCADE;
+DROP TABLE IF EXISTS event_likes CASCADE;
+DROP TABLE IF EXISTS event_matches CASCADE;
+DROP TABLE IF EXISTS event_organizers CASCADE;
+DROP TABLE IF EXISTS event_participants CASCADE;
+DROP TABLE IF EXISTS event_results CASCADE;
+DROP TABLE IF EXISTS events CASCADE;
+DROP TABLE IF EXISTS group_invites CASCADE;
+DROP TABLE IF EXISTS group_members CASCADE;
+DROP TABLE IF EXISTS groups CASCADE;
+DROP TABLE IF EXISTS jobs CASCADE;
+DROP TABLE IF EXISTS master_genders CASCADE;
+DROP TABLE IF EXISTS master_interests CASCADE;
+DROP TABLE IF EXISTS master_languages CASCADE;
+DROP TABLE IF EXISTS master_relationship_types CASCADE;
+DROP TABLE IF EXISTS matches CASCADE;
+DROP TABLE IF EXISTS media CASCADE;
+DROP TABLE IF EXISTS message_reads CASCADE;
+DROP TABLE IF EXISTS messages CASCADE;
+DROP TABLE IF EXISTS notification_settings CASCADE;
+DROP TABLE IF EXISTS photos CASCADE;
+DROP TABLE IF EXISTS refresh_tokens CASCADE;
+DROP TABLE IF EXISTS role_permissions CASCADE;
+DROP TABLE IF EXISTS roles CASCADE;
+DROP TABLE IF EXISTS subscription_plan_features CASCADE;
+DROP TABLE IF EXISTS subscription_plans CASCADE;
+DROP TABLE IF EXISTS subscription_prices CASCADE;
+DROP TABLE IF EXISTS swipes CASCADE;
+DROP TABLE IF EXISTS user_blocks CASCADE;
+DROP TABLE IF EXISTS user_consumables CASCADE;
+DROP TABLE IF EXISTS user_interested_genders CASCADE;
+DROP TABLE IF EXISTS user_interests CASCADE;
+DROP TABLE IF EXISTS user_languages CASCADE;
+DROP TABLE IF EXISTS user_notification_settings CASCADE;
+DROP TABLE IF EXISTS user_presences CASCADE;
+DROP TABLE IF EXISTS user_reports CASCADE;
+DROP TABLE IF EXISTS user_subscriptions CASCADE;
+DROP TABLE IF EXISTS users CASCADE;
+DROP TABLE IF EXISTS verification_requests CASCADE;
+DROP FUNCTION IF EXISTS blocked_entity_ids(uuid);
+DROP FUNCTION IF EXISTS entities_blocked(uuid, uuid);
+DROP FUNCTION IF EXISTS entity_user_ids(uuid);

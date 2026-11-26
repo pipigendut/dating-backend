@@ -112,7 +112,7 @@ func ToConversationResponse(c *entities.Conversation, currentUserID uuid.UUID, u
 				targetParticipants = append(targetParticipants, p)
 			}
 		} else {
-			// Fallback for legacy chats without Match
+			// An event chat has no match: everyone else is the other side.
 			targetParticipants = append(targetParticipants, p)
 		}
 	}

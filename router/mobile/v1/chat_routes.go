@@ -27,6 +27,6 @@ func registerChatRoutes(v1 *gin.RouterGroup, h *Handlers, cfg RouterConfig) {
 		}
 	}
 
-	// Register WebSocket routes (/ws, /ws/chat, /ws/notif, /ws/presence)
+	// The WebSocket (/ws).
 	websocket.RegisterRoutes(v1, cfg.ChatHub, cfg.ChatService)
 }

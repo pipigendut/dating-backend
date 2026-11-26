@@ -130,9 +130,8 @@ func (c *Client) readPump() {
 			continue
 		}
 
-		// Connections without a chat service (notifications, presence) only
-		// receive, and every chat event must name its conversation.
-		if c.chatService == nil || event.ConversationID == nil {
+		// Every chat event must name its conversation.
+		if event.ConversationID == nil {
 			continue
 		}
 

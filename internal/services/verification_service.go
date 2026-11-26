@@ -95,16 +95,15 @@ func (s *VerificationService) Mode() entities.VerificationMode {
 }
 
 // setting reads face_verification_mode: who decides and, for auto, which
-// engine. "auto" is the value used before engines were named in the config
-// and means ONNX. A missing or unknown value falls back to manual, so a typo
-// never approves selfies automatically.
+// engine. An unknown value means manual, so a typo never approves selfies
+// automatically.
 func (s *VerificationService) setting() (entities.VerificationMode, faceverify.Engine) {
 	if s.config == nil {
 		return entities.VerificationModeManual, ""
 	}
 	raw := strings.ToLower(strings.Trim(strings.TrimSpace(s.config.GetString(ConfigFaceVerificationMode, FaceVerificationManual)), `"`))
 	switch raw {
-	case FaceVerificationAutoONNX, "auto":
+	case FaceVerificationAutoONNX:
 		return entities.VerificationModeAuto, faceverify.EngineONNX
 	case FaceVerificationAutoMock:
 		return entities.VerificationModeAuto, faceverify.EngineMock
