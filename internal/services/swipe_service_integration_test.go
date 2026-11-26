@@ -536,3 +536,31 @@ func TestPassKeepsAProfileOutOfTheDeck(t *testing.T) {
 		t.Fatal("bob did not come back after the recycle window")
 	}
 }
+
+// rankingConfig serves the ranking configs.
+type rankingConfig struct {
+	ConfigService
+	floats map[string]float64
+}
+
+func (c rankingConfig) GetFloat(key string, def float64) float64 {
+	if v, ok := c.floats[key]; ok {
+		return v
+	}
+	return def
+}
+
+func TestRankingComesFromTheConfigs(t *testing.T) {
+	svc := &swipeService{config: rankingConfig{floats: map[string]float64{
+		"premium_score": 75, "boost_score": 300.5, "score_weight": 0.9, "random_weight": 0.1,
+	}}}
+	got := svc.withRanking("p={{premium_score}} b={{boost_score}} s={{score_weight}} r={{random_weight}}")
+	if got != "p=75 b=300.5 s=0.9 r=0.1" {
+		t.Fatalf("got %q", got)
+	}
+	// Without configs, the shipped defaults.
+	svc = &swipeService{config: rankingConfig{}}
+	if got := svc.withRanking("{{premium_score}} {{boost_score}} {{score_weight}} {{random_weight}}"); got != "50 200 0.7 0.3" {
+		t.Fatalf("defaults: %q", got)
+	}
+}

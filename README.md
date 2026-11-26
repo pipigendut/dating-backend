@@ -387,6 +387,13 @@ The backend runs inside Docker but exposes port `8080` locally (`127.0.0.1:8080`
 #tunneling
 ssh -i /Users/pipigendut/Project/personal/akbar/dating-project/swipee-key.pem -N -L 5433:127.0.0.1:5432 ubuntu@13.212.117.42
 
-#in new terminal
-DB_HOST=127.0.0.1 DB_USER=postgres DB_PASSWORD=password DB_NAME=dating_app DB_PORT=5433 go run cmd/seed/main.go
+#in new terminal (APP_ENV=production: the local .env says development, which
+# would seed the quick test values)
+APP_ENV=production DB_HOST=127.0.0.1 DB_USER=postgres DB_PASSWORD=password DB_NAME=dating_app DB_PORT=5433 go run cmd/seed/main.go
 ```
+
+The seeder adds only app configs that are missing, with production values.
+With `APP_ENV=development` some are quicker so changes show without waiting
+(passed profiles and likes come back within minutes, no display delays); see
+`devConfigs` in `internal/infra/seeds/master_data.go`. Configs already in the
+database keep their values: change them under App configs in the dashboard.

@@ -3,6 +3,8 @@ package services
 import (
 	"context"
 	"errors"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -94,6 +96,21 @@ func NewSwipeService(
 	}
 }
 
+// withRanking fills the ranking configs into a candidate query: the bonus of
+// premium and boosted profiles, and how much the score weighs against chance.
+// They are numbers read from the configs, never user input.
+func (s *swipeService) withRanking(query string) string {
+	num := func(key string, def float64) string {
+		return strconv.FormatFloat(s.config.GetFloat(key, def), 'f', -1, 64)
+	}
+	return strings.NewReplacer(
+		"{{premium_score}}", num("premium_score", 50),
+		"{{boost_score}}", num("boost_score", 200),
+		"{{score_weight}}", num("score_weight", 0.7),
+		"{{random_weight}}", num("random_weight", 0.3),
+	).Replace(query)
+}
+
 // GetSwipeUserCandidates returns only User-type candidates for a user swiper.
 // Clean implementation without any group-swiper logic.
 func (s *swipeService) GetSwipeUserCandidates(ctx context.Context, userID uuid.UUID, filter SwipeFilter, limit int) ([]SwipeCandidate, error) {
@@ -104,7 +121,7 @@ func (s *swipeService) GetSwipeUserCandidates(ctx context.Context, userID uuid.U
 	// 1. Configs
 	cooldownBoost := s.config.GetFloat("swipe_impression_cooldown_boost", 3.0)
 	cooldownPremium := s.config.GetFloat("swipe_impression_cooldown_premium", 10.0)
-	cooldownFree := s.config.GetFloat("swipe_impression_cooldown_free", 1.0)
+	cooldownFree := s.config.GetFloat("swipe_impression_cooldown_free", 60.0)
 	recycleMinutes := s.config.GetFloat("pass_recycle_minutes", 4320.0)
 
 	// 2. Get swiper user
@@ -156,8 +173,8 @@ func (s *swipeService) GetSwipeUserCandidates(ctx context.Context, userID uuid.U
 				e.id,
 				(
 					GREATEST(0, 100 - EXTRACT(EPOCH FROM (NOW() - COALESCE(u.last_active_at, e.updated_at)))/3600) +
-					CASE WHEN u.is_premium = true THEN 50 ELSE 0 END +
-					CASE WHEN EXISTS (SELECT 1 FROM entity_boosts eb WHERE eb.entity_id = e.id AND eb.expires_at > NOW()) THEN 200 ELSE 0 END -
+					CASE WHEN u.is_premium = true THEN {{premium_score}} ELSE 0 END +
+					CASE WHEN EXISTS (SELECT 1 FROM entity_boosts eb WHERE eb.entity_id = e.id AND eb.expires_at > NOW()) THEN {{boost_score}} ELSE 0 END -
 					CASE WHEN ru.id IS NOT NULL THEN 1000 ELSE 0 END
 				) as raw_score,
 				ri.last_shown
@@ -192,7 +209,7 @@ func (s *swipeService) GetSwipeUserCandidates(ctx context.Context, userID uuid.U
 		filter.SwiperEntityID,                    // e.id != swiper
 		swiperUser.ID,                            // u.id != swiper user
 		filter.SwiperEntityID,                    // NOT EXISTS swipe
-		s.config.GetInt("like_expiry_hours", 24), // like expiry
+		s.config.GetInt("like_expiry_hours", 72), // like expiry
 		recycleMinutes,                           // recycle duration
 		filter.SwiperEntityID,                    // NOT EXISTS matches side 1
 		filter.SwiperEntityID,                    // NOT EXISTS matches side 2
@@ -255,13 +272,13 @@ func (s *swipeService) GetSwipeUserCandidates(ctx context.Context, userID uuid.U
 	query += `
 		)
 		SELECT id FROM candidate_entities
-		ORDER BY (raw_score * 0.7) + (RANDOM() * 100 * 0.3) DESC
+		ORDER BY (raw_score * {{score_weight}}) + (RANDOM() * 100 * {{random_weight}}) DESC
 		LIMIT ?
 	`
 	args = append(args, limit)
 
 	var resultIDs []uuid.UUID
-	if err := s.db.WithContext(ctx).Raw(query, args...).Scan(&resultIDs).Error; err != nil {
+	if err := s.db.WithContext(ctx).Raw(s.withRanking(query), args...).Scan(&resultIDs).Error; err != nil {
 		return nil, err
 	}
 
@@ -318,7 +335,7 @@ func (s *swipeService) GetSwipeGroupCandidates(ctx context.Context, userID uuid.
 	// 1. Configs
 	cooldownBoost := s.config.GetFloat("swipe_impression_cooldown_boost", 3.0)
 	cooldownPremium := s.config.GetFloat("swipe_impression_cooldown_premium", 10.0)
-	cooldownFree := s.config.GetFloat("swipe_impression_cooldown_free", 1.0)
+	cooldownFree := s.config.GetFloat("swipe_impression_cooldown_free", 60.0)
 	recycleMinutes := s.config.GetFloat("pass_recycle_minutes", 4320.0)
 
 	// 2. Get group swiper and all member user IDs
@@ -382,8 +399,8 @@ func (s *swipeService) GetSwipeGroupCandidates(ctx context.Context, userID uuid.
 				e.id,
 				(
 					GREATEST(0, 100 - EXTRACT(EPOCH FROM (NOW() - COALESCE(u.last_active_at, uo.last_active_at, e.updated_at)))/3600) +
-					CASE WHEN (u.is_premium = true OR uo.is_premium = true) THEN 50 ELSE 0 END +
-					CASE WHEN EXISTS (SELECT 1 FROM entity_boosts eb WHERE eb.entity_id = e.id AND eb.expires_at > NOW()) THEN 200 ELSE 0 END -
+					CASE WHEN (u.is_premium = true OR uo.is_premium = true) THEN {{premium_score}} ELSE 0 END +
+					CASE WHEN EXISTS (SELECT 1 FROM entity_boosts eb WHERE eb.entity_id = e.id AND eb.expires_at > NOW()) THEN {{boost_score}} ELSE 0 END -
 					CASE WHEN ru.id IS NOT NULL THEN 1000 ELSE 0 END
 				) as raw_score,
 				ri.last_shown
@@ -421,7 +438,7 @@ func (s *swipeService) GetSwipeGroupCandidates(ctx context.Context, userID uuid.
 		filter.SwiperEntityID,
 		filter.SwiperEntityID,
 		filter.SwiperEntityID,
-		s.config.GetInt("like_expiry_hours", 24),
+		s.config.GetInt("like_expiry_hours", 72),
 		recycleMinutes,
 		filter.SwiperEntityID,
 		filter.SwiperEntityID,
@@ -498,13 +515,13 @@ func (s *swipeService) GetSwipeGroupCandidates(ctx context.Context, userID uuid.
 	query += `
 		)
 		SELECT id FROM candidate_entities
-		ORDER BY (raw_score * 0.7) + (RANDOM() * 100 * 0.3) DESC
+		ORDER BY (raw_score * {{score_weight}}) + (RANDOM() * 100 * {{random_weight}}) DESC
 		LIMIT ?
 	`
 	args = append(args, limit)
 
 	var resultIDs []uuid.UUID
-	if err := s.db.WithContext(ctx).Raw(query, args...).Scan(&resultIDs).Error; err != nil {
+	if err := s.db.WithContext(ctx).Raw(s.withRanking(query), args...).Scan(&resultIDs).Error; err != nil {
 		return nil, err
 	}
 
@@ -886,7 +903,7 @@ func (s *swipeService) getUserEntityIDs(ctx context.Context, userID uuid.UUID) [
 }
 
 func (s *swipeService) GetIncomingLikes(ctx context.Context, userID uuid.UUID, limit, offset int) ([]IncomingLike, error) {
-	expiryHours := s.config.GetInt("like_expiry_hours", 24)
+	expiryHours := s.config.GetInt("like_expiry_hours", 72)
 	entityIDs := s.getUserEntityIDs(ctx, userID)
 
 	swipes, err := s.swipeRepo.GetLikesYou(ctx, entityIDs, limit, offset, expiryHours)
@@ -948,7 +965,7 @@ type SentLike struct {
 }
 
 func (s *swipeService) GetLikesSent(ctx context.Context, userID uuid.UUID, limit, offset int) ([]SentLike, error) {
-	expiryHours := s.config.GetInt("like_expiry_hours", 24)
+	expiryHours := s.config.GetInt("like_expiry_hours", 72)
 	entityIDs := s.getUserEntityIDs(ctx, userID)
 
 	swipes, err := s.swipeRepo.GetLikesSent(ctx, entityIDs, limit, offset, expiryHours)
@@ -1054,7 +1071,7 @@ func (s *swipeService) DeleteMatch(ctx context.Context, userID, swiperEntityID, 
 }
 
 func (s *swipeService) GetLikesSummary(ctx context.Context, userID uuid.UUID) (*LikesSummary, error) {
-	expiryHours := s.config.GetInt("like_expiry_hours", 24)
+	expiryHours := s.config.GetInt("like_expiry_hours", 72)
 	entityIDs := s.getUserEntityIDs(ctx, userID)
 
 	count, err := s.swipeRepo.CountLikesYou(ctx, entityIDs, expiryHours)
