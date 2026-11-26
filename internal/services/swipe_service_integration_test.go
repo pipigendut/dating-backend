@@ -71,13 +71,13 @@ type swipeFixture struct {
 	subs *fakeSubscription
 }
 
-func newSwipeFixture(t *testing.T, maxFreeSwipes int) *swipeFixture {
+func newSwipeFixture(t *testing.T) *swipeFixture {
 	t.Helper()
 	db := testdb.Open(t)
 	subs := &fakeSubscription{crushes: map[uuid.UUID]int{}, rewind: map[uuid.UUID]bool{}}
 	svc := NewSwipeService(
 		db,
-		fakeConfig{ints: map[string]int{"max_free_swipes_per_day": maxFreeSwipes}},
+		fakeConfig{},
 		nil, // chat service: not used by the paths under test
 		subs,
 		nil, // notifications: optional
@@ -145,7 +145,7 @@ func (f *swipeFixture) matches(a, b uuid.UUID) int64 {
 }
 
 func TestSwipeMutualLikeCreatesMatchAndConversation(t *testing.T) {
-	f := newSwipeFixture(t, 10)
+	f := newSwipeFixture(t)
 	alice, bob := f.user("alice"), f.user("bob")
 
 	match, err := f.swipe(alice, alice.EntityID, bob.EntityID, entities.SwipeDirectionLike)
@@ -173,7 +173,7 @@ func TestSwipeMutualLikeCreatesMatchAndConversation(t *testing.T) {
 }
 
 func TestSwipePassDoesNotMatchAndClearsTheirLike(t *testing.T) {
-	f := newSwipeFixture(t, 10)
+	f := newSwipeFixture(t)
 	alice, bob := f.user("alice"), f.user("bob")
 
 	if _, err := f.swipe(alice, alice.EntityID, bob.EntityID, entities.SwipeDirectionLike); err != nil {
@@ -192,52 +192,8 @@ func TestSwipePassDoesNotMatchAndClearsTheirLike(t *testing.T) {
 	}
 }
 
-func TestSwipeDailyLimitForFreeUsers(t *testing.T) {
-	const limit = 3
-	f := newSwipeFixture(t, limit)
-	alice := f.user("alice")
-
-	for i := 0; i < limit; i++ {
-		if _, err := f.swipe(alice, alice.EntityID, f.user("target").EntityID, entities.SwipeDirectionLike); err != nil {
-			t.Fatalf("swipe %d of %d: %v", i+1, limit, err)
-		}
-	}
-
-	extra := f.user("one-too-many")
-	if _, err := f.swipe(alice, alice.EntityID, extra.EntityID, entities.SwipeDirectionLike); !errors.Is(err, ErrDailySwipeLimitReached) {
-		t.Fatalf("swipe over the limit: err = %v, want ErrDailySwipeLimitReached", err)
-	}
-	if n := f.count(`SELECT count(*) FROM swipes WHERE swiper_entity_id = ? AND swiped_entity_id = ?`, alice.EntityID, extra.EntityID); n != 0 {
-		t.Fatal("the refused swipe was recorded anyway")
-	}
-
-	t.Run("resets the next day, even after signing in that day", func(t *testing.T) {
-		// The count is from yesterday, but alice already opened the app today,
-		// which moves last_active_at to now.
-		yesterday := time.Now().AddDate(0, 0, -1)
-		if err := f.db.Exec(`UPDATE users SET swipe_count_date = ?, last_active_at = NOW() WHERE id = ?`, yesterday, alice.ID).Error; err != nil {
-			t.Fatal(err)
-		}
-		if _, err := f.swipe(alice, alice.EntityID, extra.EntityID, entities.SwipeDirectionLike); err != nil {
-			t.Fatalf("first swipe of a new day: %v", err)
-		}
-	})
-
-	t.Run("does not apply to premium users", func(t *testing.T) {
-		premium := f.user("premium")
-		if err := f.db.Exec(`UPDATE users SET is_premium = true WHERE id = ?`, premium.ID).Error; err != nil {
-			t.Fatal(err)
-		}
-		for i := 0; i < limit+2; i++ {
-			if _, err := f.swipe(premium, premium.EntityID, f.user("target").EntityID, entities.SwipeDirectionLike); err != nil {
-				t.Fatalf("premium swipe %d: %v", i+1, err)
-			}
-		}
-	})
-}
-
 func TestSwipeCrushNeedsBalance(t *testing.T) {
-	f := newSwipeFixture(t, 10)
+	f := newSwipeFixture(t)
 	alice, bob, carol := f.user("alice"), f.user("bob"), f.user("carol")
 
 	if _, err := f.swipe(alice, alice.EntityID, bob.EntityID, entities.SwipeDirectionCrush); !errors.Is(err, ErrInsufficientCrushBalance) {
@@ -260,7 +216,7 @@ func TestSwipeCrushNeedsBalance(t *testing.T) {
 }
 
 func TestSwipeOnlyAsAnEntityYouBelongTo(t *testing.T) {
-	f := newSwipeFixture(t, 10)
+	f := newSwipeFixture(t)
 	alice, bob, mallory := f.user("alice"), f.user("bob"), f.user("mallory")
 
 	if _, err := f.swipe(mallory, alice.EntityID, bob.EntityID, entities.SwipeDirectionLike); !errors.Is(err, ErrNotEntityOwner) {
@@ -279,7 +235,7 @@ func TestSwipeOnlyAsAnEntityYouBelongTo(t *testing.T) {
 
 func TestDeleteMatch(t *testing.T) {
 	ctx := context.Background()
-	f := newSwipeFixture(t, 10)
+	f := newSwipeFixture(t)
 	alice, bob, mallory := f.user("alice"), f.user("bob"), f.user("mallory")
 
 	if _, err := f.swipe(alice, alice.EntityID, bob.EntityID, entities.SwipeDirectionLike); err != nil {
@@ -324,7 +280,7 @@ func TestDeleteMatch(t *testing.T) {
 
 func TestUnlike(t *testing.T) {
 	ctx := context.Background()
-	f := newSwipeFixture(t, 10)
+	f := newSwipeFixture(t)
 	alice, bob, mallory := f.user("alice"), f.user("bob"), f.user("mallory")
 
 	if _, err := f.swipe(alice, alice.EntityID, bob.EntityID, entities.SwipeDirectionLike); err != nil {
@@ -356,7 +312,7 @@ func TestRewindSwipe(t *testing.T) {
 	}
 
 	t.Run("only for plans with rewind", func(t *testing.T) {
-		f := newSwipeFixture(t, 10)
+		f := newSwipeFixture(t)
 		alice, bob := f.user("alice"), f.user("bob")
 		if _, err := f.swipe(alice, alice.EntityID, bob.EntityID, entities.SwipeDirectionPass); err != nil {
 			t.Fatal(err)
@@ -370,7 +326,7 @@ func TestRewindSwipe(t *testing.T) {
 	})
 
 	t.Run("a pass is taken back", func(t *testing.T) {
-		f := newSwipeFixture(t, 10)
+		f := newSwipeFixture(t)
 		alice, bob := f.user("alice"), f.user("bob")
 		f.subs.rewind[alice.ID] = true
 		if _, err := f.swipe(alice, alice.EntityID, bob.EntityID, entities.SwipeDirectionPass); err != nil {
@@ -389,7 +345,7 @@ func TestRewindSwipe(t *testing.T) {
 	})
 
 	t.Run("likes and crushes cannot be rewound", func(t *testing.T) {
-		f := newSwipeFixture(t, 10)
+		f := newSwipeFixture(t)
 		alice, bob, carol := f.user("alice"), f.user("bob"), f.user("carol")
 		f.subs.rewind[alice.ID] = true
 		f.subs.crushes[alice.ID] = 1
@@ -411,7 +367,7 @@ func TestRewindSwipe(t *testing.T) {
 	})
 
 	t.Run("rewinding a pass brings back the like it cleared", func(t *testing.T) {
-		f := newSwipeFixture(t, 10)
+		f := newSwipeFixture(t)
 		alice, bob := f.user("alice"), f.user("bob")
 		f.subs.rewind[bob.ID] = true
 		if _, err := f.swipe(alice, alice.EntityID, bob.EntityID, entities.SwipeDirectionLike); err != nil {
@@ -447,7 +403,7 @@ func TestRewindSwipe(t *testing.T) {
 	})
 
 	t.Run("only the last swipe, back step by step", func(t *testing.T) {
-		f := newSwipeFixture(t, 10)
+		f := newSwipeFixture(t)
 		alice, bob, carol := f.user("alice"), f.user("bob"), f.user("carol")
 		f.subs.rewind[alice.ID] = true
 		if _, err := f.swipe(alice, alice.EntityID, bob.EntityID, entities.SwipeDirectionPass); err != nil {
@@ -471,7 +427,7 @@ func TestRewindSwipe(t *testing.T) {
 	})
 
 	t.Run("a like after a pass blocks rewinding it", func(t *testing.T) {
-		f := newSwipeFixture(t, 10)
+		f := newSwipeFixture(t)
 		alice, bob, carol := f.user("alice"), f.user("bob"), f.user("carol")
 		f.subs.rewind[alice.ID] = true
 		if _, err := f.swipe(alice, alice.EntityID, bob.EntityID, entities.SwipeDirectionPass); err != nil {
@@ -485,26 +441,8 @@ func TestRewindSwipe(t *testing.T) {
 		}
 	})
 
-	t.Run("a free user's daily swipe comes back", func(t *testing.T) {
-		f := newSwipeFixture(t, 1)
-		alice, bob, carol := f.user("alice"), f.user("bob"), f.user("carol")
-		f.subs.rewind[alice.ID] = true // the feature without is_premium: the count still applies
-		if _, err := f.swipe(alice, alice.EntityID, bob.EntityID, entities.SwipeDirectionPass); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := f.swipe(alice, alice.EntityID, carol.EntityID, entities.SwipeDirectionPass); !errors.Is(err, ErrDailySwipeLimitReached) {
-			t.Fatalf("second swipe: err = %v, want the limit", err)
-		}
-		if err := f.svc.RewindSwipe(ctx, alice.ID, alice.EntityID, bob.EntityID); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := f.swipe(alice, alice.EntityID, carol.EntityID, entities.SwipeDirectionPass); err != nil {
-			t.Fatalf("after the rewind the swipe should be free again: %v", err)
-		}
-	})
-
 	t.Run("only as your own entity", func(t *testing.T) {
-		f := newSwipeFixture(t, 10)
+		f := newSwipeFixture(t)
 		alice, bob, mallory := f.user("alice"), f.user("bob"), f.user("mallory")
 		f.subs.rewind[mallory.ID] = true
 		if _, err := f.swipe(alice, alice.EntityID, bob.EntityID, entities.SwipeDirectionPass); err != nil {
@@ -519,7 +457,7 @@ func TestRewindSwipe(t *testing.T) {
 // A pass keeps the profile out of the deck for pass_recycle_minutes, then it
 // can come back.
 func TestPassKeepsAProfileOutOfTheDeck(t *testing.T) {
-	f := newSwipeFixture(t, 100)
+	f := newSwipeFixture(t)
 	alice, bob, carol := f.user("alice"), f.user("bob"), f.user("carol")
 	if seen := f.userCandidates(alice); !seen[bob.EntityID] || !seen[carol.EntityID] {
 		t.Fatal("the setup is off: alice should see bob and carol")
@@ -590,7 +528,7 @@ func (n *likeNotices) TriggerMatchNotification(context.Context, uuid.UUID, uuid.
 
 func TestIncomingLikesAreHeldBack(t *testing.T) {
 	ctx := context.Background()
-	f := newSwipeFixture(t, 100)
+	f := newSwipeFixture(t)
 	notices := &likeNotices{after: map[uuid.UUID]time.Duration{}}
 	f.svc.(*swipeService).notify = notices
 	free, premium, alice, bob := f.user("free"), f.user("premium"), f.user("alice"), f.user("bob")
@@ -666,7 +604,7 @@ func TestIncomingLikesAreHeldBack(t *testing.T) {
 }
 
 func TestCrushRaisesTheSenderInTheDeck(t *testing.T) {
-	f := newSwipeFixture(t, 100)
+	f := newSwipeFixture(t)
 	// No chance in the order: only the score decides.
 	f.svc.(*swipeService).config = fakeConfig{floats: map[string]float64{"random_weight": 0, "score_weight": 1}}
 	alice, bob, carol := f.user("alice"), f.user("bob"), f.user("carol")
@@ -701,9 +639,10 @@ func TestCrushRaisesTheSenderInTheDeck(t *testing.T) {
 	}
 }
 
-func TestDailyLikeLimit(t *testing.T) {
-	f := newSwipeFixture(t, 100)
-	f.svc.(*swipeService).config = fakeConfig{ints: map[string]int{"max_free_swipes_per_day": 100, "max_limit_likes_free": 2}}
+func TestLikeLimit(t *testing.T) {
+	f := newSwipeFixture(t)
+	// 2 likes per hour.
+	f.svc.(*swipeService).config = fakeConfig{ints: map[string]int{"max_limit_likes_free": 2, "like_limit_window_minutes": 60}}
 	alice := f.user("alice")
 	others := []*entities.User{f.user("b"), f.user("c"), f.user("d"), f.user("e")}
 
@@ -712,11 +651,11 @@ func TestDailyLikeLimit(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := f.swipe(alice, alice.EntityID, others[2].EntityID, entities.SwipeDirectionLike); !errors.Is(err, ErrDailyLikeLimitReached) {
-		t.Fatalf("third like: err = %v, want ErrDailyLikeLimitReached", err)
+	if _, err := f.swipe(alice, alice.EntityID, others[2].EntityID, entities.SwipeDirectionLike); !errors.Is(err, ErrLikeLimitReached) {
+		t.Fatalf("third like: err = %v, want ErrLikeLimitReached", err)
 	}
-	// Passes and crushes do not count, and liking again someone already liked
-	// today is not a new like.
+	// Passes are not limited, crushes do not count, and liking again someone
+	// already liked is not a new like.
 	if _, err := f.swipe(alice, alice.EntityID, others[2].EntityID, entities.SwipeDirectionPass); err != nil {
 		t.Fatalf("a pass over the like limit: %v", err)
 	}
@@ -728,10 +667,17 @@ func TestDailyLikeLimit(t *testing.T) {
 		t.Fatalf("liking the same person again: %v", err)
 	}
 
-	// Likes from yesterday do not count.
-	f.db.Exec(`UPDATE swipes SET updated_at = NOW() - INTERVAL '2 days' WHERE swiper_entity_id = ?`, alice.EntityID)
+	// Many passes in a row are fine.
+	for i := 0; i < 5; i++ {
+		if _, err := f.swipe(alice, alice.EntityID, f.user("passed").EntityID, entities.SwipeDirectionPass); err != nil {
+			t.Fatalf("pass %d: %v", i+1, err)
+		}
+	}
+
+	// The window rolls: likes older than an hour no longer count.
+	f.db.Exec(`UPDATE swipes SET updated_at = NOW() - INTERVAL '61 minutes' WHERE swiper_entity_id = ? AND direction = 'LIKE'`, alice.EntityID)
 	if _, err := f.swipe(alice, alice.EntityID, others[2].EntityID, entities.SwipeDirectionLike); err != nil {
-		t.Fatalf("a like the next day: %v", err)
+		t.Fatalf("a like an hour later: %v", err)
 	}
 
 	// A plan with unlimited likes is not limited.

@@ -415,7 +415,7 @@ func swipeErrorStatus(err error) int {
 		return http.StatusForbidden
 	case errors.Is(err, services.ErrMatchNotFound), errors.Is(err, services.ErrEntityNotFound):
 		return http.StatusNotFound
-	case errors.Is(err, services.ErrDailySwipeLimitReached), errors.Is(err, services.ErrDailyLikeLimitReached):
+	case errors.Is(err, services.ErrLikeLimitReached):
 		return http.StatusTooManyRequests
 	case errors.Is(err, services.ErrInsufficientCrushBalance), errors.Is(err, services.ErrRewindNotInPlan):
 		return http.StatusPaymentRequired

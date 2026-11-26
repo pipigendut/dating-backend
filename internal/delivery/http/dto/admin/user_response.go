@@ -43,7 +43,6 @@ type UserDetail struct {
 	Gender          string                `json:"gender,omitempty"`
 	LocationCountry string                `json:"location_country,omitempty"`
 	BanReason       string                `json:"ban_reason,omitempty"`
-	SwipeCountToday int                   `json:"swipe_count_today"`
 	Photos          []PhotoResponse       `json:"photos"`
 	Subscription    *SubscriptionResponse `json:"subscription,omitempty"`
 	Consumables     map[string]int        `json:"consumables"`

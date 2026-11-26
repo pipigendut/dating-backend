@@ -648,8 +648,10 @@ func (s *swipeService) CreateSwipe(ctx context.Context, swiperUserID, swiperEnti
 		return nil, nil, ErrEntityNotFound
 	}
 
-	// Likes per day are limited unless the plan has unlimited likes.
+	// Likes are limited per window (like_limit_window_minutes) unless the
+	// plan has unlimited likes. Passes are never limited.
 	likeLimit := 0
+	var likeWindow time.Duration
 	if direction == entities.SwipeDirectionLike {
 		unlimited, _, err := s.subscription.HasFeature(ctx, swiperUserID, FeatureUnlimitedLikes)
 		if err != nil {
@@ -657,6 +659,7 @@ func (s *swipeService) CreateSwipe(ctx context.Context, swiperUserID, swiperEnti
 		}
 		if !unlimited {
 			likeLimit = s.config.GetInt("max_limit_likes_free", 50)
+			likeWindow = time.Duration(s.config.GetInt("like_limit_window_minutes", 1440)) * time.Minute
 		}
 	}
 
@@ -664,21 +667,13 @@ func (s *swipeService) CreateSwipe(ctx context.Context, swiperUserID, swiperEnti
 	var matchedEntity *entities.Entity
 
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		// 2. Fetch User to check status and swipe limits (Inside transaction for atomicity)
+		// 2. Lock the swiper: their swipes go one at a time, so two likes at
+		// once cannot both pass the limit.
 		var user entities.User
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&user, "id = ?", swiperUserID).Error; err != nil {
 			return err
 		}
-
-		// 3. Update User stats and limits
 		now := time.Now()
-		// Reset the daily swipe count on a new day. last_active_at cannot
-		// tell: signing in and token refreshes move it too.
-		today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
-		if user.SwipeCountDate == nil || user.SwipeCountDate.Format(time.DateOnly) != today.Format(time.DateOnly) {
-			user.SwipeCountToday = 0
-			user.SwipeCountDate = &today
-		}
 		user.LastActiveAt = now
 
 		if direction == entities.SwipeDirectionCrush {
@@ -690,29 +685,19 @@ func (s *swipeService) CreateSwipe(ctx context.Context, swiperUserID, swiperEnti
 			if !success {
 				return ErrInsufficientCrushBalance
 			}
-		} else if !user.IsPremium {
-			// Handle Daily Swipe Limit for Free Users
-			maxFreeSwipes := 10
-			if s.config != nil {
-				maxFreeSwipes = s.config.GetInt("max_free_swipes_per_day", 10)
-			}
-			if user.SwipeCountToday >= maxFreeSwipes {
-				return ErrDailySwipeLimitReached
-			}
-			user.SwipeCountToday++
 		}
 
-		// The user row is locked, so two likes at once cannot both pass.
+		// 3. The like limit, over the last likeWindow (rolling).
 		if likeLimit > 0 {
-			var likedToday int64
+			var liked int64
 			if err := tx.Model(&entities.Swipe{}).
 				Where("swiper_entity_id = ? AND swiped_entity_id <> ? AND direction = ? AND updated_at >= ?",
-					swiperEntityID, swipedEntityID, entities.SwipeDirectionLike, today).
-				Count(&likedToday).Error; err != nil {
+					swiperEntityID, swipedEntityID, entities.SwipeDirectionLike, now.Add(-likeWindow)).
+				Count(&liked).Error; err != nil {
 				return err
 			}
-			if likedToday >= int64(likeLimit) {
-				return ErrDailyLikeLimitReached
+			if liked >= int64(likeLimit) {
+				return ErrLikeLimitReached
 			}
 		}
 
@@ -1225,11 +1210,6 @@ func (s *swipeService) RewindSwipe(ctx context.Context, userID, swiperEntityID, 
 			}
 		}
 
-		// A free user's daily count gets the swipe back.
-		today := time.Now().UTC().Format(time.DateOnly)
-		if !user.IsPremium && user.SwipeCountToday > 0 && user.SwipeCountDate != nil && user.SwipeCountDate.Format(time.DateOnly) == today {
-			return tx.Model(&user).Update("swipe_count_today", user.SwipeCountToday-1).Error
-		}
 		return nil
 	})
 }

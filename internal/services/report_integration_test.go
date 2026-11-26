@@ -27,7 +27,7 @@ func (f *swipeFixture) reportsOn(entityID uuid.UUID) []entities.UserReport {
 
 func TestReportValidation(t *testing.T) {
 	ctx := context.Background()
-	f := newSwipeFixture(t, 100)
+	f := newSwipeFixture(t)
 	alice, bob := f.user("alice"), f.user("bob")
 	group := f.group("alice & bob", alice, bob)
 	r := f.reports()
@@ -59,7 +59,7 @@ func TestReportValidation(t *testing.T) {
 
 func TestReportOncePerOpenReportAndOptionalBlock(t *testing.T) {
 	ctx := context.Background()
-	f := newSwipeFixture(t, 100)
+	f := newSwipeFixture(t)
 	alice, bob, carol := f.user("alice"), f.user("bob"), f.user("carol")
 	r := f.reports()
 
@@ -97,7 +97,7 @@ func TestReportOncePerOpenReportAndOptionalBlock(t *testing.T) {
 
 func TestReportFromChatKeepsTheLastMessages(t *testing.T) {
 	ctx := context.Background()
-	f := newSwipeFixture(t, 100)
+	f := newSwipeFixture(t)
 	alice, bob, zoe := f.user("alice"), f.user("bob"), f.user("zoe")
 	for _, s := range [][2]*entities.User{{bob, alice}, {alice, bob}} {
 		if _, err := f.swipe(s[0], s[0].EntityID, s[1].EntityID, entities.SwipeDirectionLike); err != nil {

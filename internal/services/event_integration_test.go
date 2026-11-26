@@ -57,7 +57,7 @@ type eventFixture struct {
 }
 
 func newEventFixture(t *testing.T) *eventFixture {
-	f := newSwipeFixture(t, 100)
+	f := newSwipeFixture(t)
 	repo := impl.NewEventRepository(f.db)
 	n := &invitesSent{}
 	users := impl.NewUserRepo(f.db)

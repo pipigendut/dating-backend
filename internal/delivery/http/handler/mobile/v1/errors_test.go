@@ -19,8 +19,8 @@ func TestSwipeErrorStatus(t *testing.T) {
 		err  error
 		want int
 	}{
-		{services.ErrDailySwipeLimitReached, http.StatusTooManyRequests},
-		{fmt.Errorf("tx: %w", services.ErrDailySwipeLimitReached), http.StatusTooManyRequests},
+		{services.ErrLikeLimitReached, http.StatusTooManyRequests},
+		{fmt.Errorf("tx: %w", services.ErrLikeLimitReached), http.StatusTooManyRequests},
 		{services.ErrInsufficientCrushBalance, http.StatusPaymentRequired},
 		{services.ErrNotEntityOwner, http.StatusForbidden},
 		{services.ErrMatchNotFound, http.StatusNotFound},
@@ -35,8 +35,8 @@ func TestSwipeErrorStatus(t *testing.T) {
 
 // The app shows these verbatim, so the wording is part of the API.
 func TestSwipeErrorMessagesAreStable(t *testing.T) {
-	if got := services.ErrDailySwipeLimitReached.Error(); got != "Daily swipe limit reached" {
-		t.Errorf("daily limit message = %q", got)
+	if got := services.ErrLikeLimitReached.Error(); got != "Like limit reached" {
+		t.Errorf("like limit message = %q", got)
 	}
 	if got := services.ErrInsufficientCrushBalance.Error(); got != "Insufficient crush balance" {
 		t.Errorf("crush balance message = %q", got)

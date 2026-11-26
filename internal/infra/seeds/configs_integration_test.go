@@ -38,7 +38,7 @@ func TestSeedConfigsPerEnvironment(t *testing.T) {
 		"like_expiry_hours":              "72",
 		"swipe_impression_cooldown_free": "60",
 		"incoming_like_delay_free":       "60",
-		"max_free_swipes_per_day":        "10",
+		"like_limit_window_minutes":      "1440",
 	}
 	for _, env := range []string{"production", "staging", ""} {
 		got := seededConfigs(t, env)
@@ -55,7 +55,7 @@ func TestSeedConfigsPerEnvironment(t *testing.T) {
 			t.Errorf("development: %s = %q, want %q", key, dev[key], want)
 		}
 	}
-	if dev["max_free_swipes_per_day"] != "10" {
-		t.Errorf("development changed a value it has no override for: %q", dev["max_free_swipes_per_day"])
+	if dev["max_limit_likes_free"] != "50" {
+		t.Errorf("development changed a value it has no override for: %q", dev["max_limit_likes_free"])
 	}
 }

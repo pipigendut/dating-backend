@@ -38,7 +38,7 @@ func (f *swipeFixture) userCandidates(u *entities.User) map[uuid.UUID]bool {
 
 func TestBlockHidesBothSidesFromDiscovery(t *testing.T) {
 	ctx := context.Background()
-	f := newSwipeFixture(t, 100)
+	f := newSwipeFixture(t)
 	alice, bob, carol := f.user("alice"), f.user("bob"), f.user("carol")
 
 	// Control: without a block, both show up.
@@ -75,7 +75,7 @@ func TestBlockHidesBothSidesFromDiscovery(t *testing.T) {
 
 func TestBlockCoversGroups(t *testing.T) {
 	ctx := context.Background()
-	f := newSwipeFixture(t, 100)
+	f := newSwipeFixture(t)
 	alice, bob, dave, erin := f.user("alice"), f.user("bob"), f.user("dave"), f.user("erin")
 	aliceGroup := f.group("alice & erin", alice, erin)
 	bobGroup := f.group("bob & dave", bob, dave)
@@ -117,7 +117,7 @@ func TestBlockCoversGroups(t *testing.T) {
 
 func TestBlockRules(t *testing.T) {
 	ctx := context.Background()
-	f := newSwipeFixture(t, 100)
+	f := newSwipeFixture(t)
 	alice, bob := f.user("alice"), f.user("bob")
 	group := f.group("alice & bob", alice, bob)
 	b := f.blocks()
@@ -148,7 +148,7 @@ func TestBlockRules(t *testing.T) {
 
 func TestBlockFiltersLikesAndLocksChat(t *testing.T) {
 	ctx := context.Background()
-	f := newSwipeFixture(t, 100)
+	f := newSwipeFixture(t)
 	alice, bob := f.user("alice"), f.user("bob")
 	swipes := impl.NewSwipeRepository(f.db)
 
@@ -212,7 +212,7 @@ func (f *swipeFixture) matchID(a, b uuid.UUID) uuid.UUID {
 // every other like. No one matches here, so only blocks can filter.
 func TestBlockFiltersLikeLists(t *testing.T) {
 	ctx := context.Background()
-	f := newSwipeFixture(t, 100)
+	f := newSwipeFixture(t)
 	alice, bob, carol, dave := f.user("alice"), f.user("bob"), f.user("carol"), f.user("dave")
 	swipes := impl.NewSwipeRepository(f.db)
 	for _, s := range [][2]*entities.User{{bob, alice}, {carol, alice}, {dave, alice}, {bob, carol}} {
@@ -287,7 +287,7 @@ func TestBlockedEntityIDsMatchesPairRule(t *testing.T) {
 }
 
 func checkBlockRuleEquivalence(t *testing.T, seed uint64) {
-	f := newSwipeFixture(t, 100)
+	f := newSwipeFixture(t)
 	rng := rand.New(rand.NewPCG(seed, 11))
 
 	var users []*entities.User
@@ -361,7 +361,7 @@ func checkBlockRuleEquivalence(t *testing.T, seed uint64) {
 // A function not marked PARALLEL SAFE takes the whole discovery query off
 // parallel workers, which made it three times slower on 200k users.
 func TestBlockFunctionsAreParallelSafe(t *testing.T) {
-	f := newSwipeFixture(t, 100)
+	f := newSwipeFixture(t)
 	var rows []struct {
 		Proname     string
 		Proparallel string

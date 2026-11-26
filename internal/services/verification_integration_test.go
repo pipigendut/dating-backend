@@ -57,7 +57,7 @@ func (c *mutableConfig) GetInt(_ string, def int) int { return def }
 
 func newVerificationFixture(t *testing.T, mode string) *verificationFixture {
 	t.Helper()
-	base := newSwipeFixture(t, 10)
+	base := newSwipeFixture(t)
 	driver := newFakeDriver("store")
 	media := NewMediaService(impl.NewMediaRepository(base.db),
 		storage.NewRegistry(&storage.Storage{Name: "store", Bucket: "b", PublicBaseURL: "https://cdn.test", Driver: driver}),

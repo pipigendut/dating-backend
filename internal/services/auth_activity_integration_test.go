@@ -11,7 +11,7 @@ import (
 // Signing in (and registering, and refreshing, which share the same path)
 // counts as activity; before, only swiping did, so new users looked inactive.
 func TestSigningInMarksTheUserActive(t *testing.T) {
-	f := newSwipeFixture(t, 10)
+	f := newSwipeFixture(t)
 	u := f.user("dana")
 	long := time.Now().Add(-30 * 24 * time.Hour)
 	f.db.Model(&entities.User{}).Where("id = ?", u.ID).UpdateColumn("last_active_at", long)

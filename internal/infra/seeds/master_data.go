@@ -126,8 +126,8 @@ func SeedMasterData(db *gorm.DB) error {
 			{Key: "incoming_like_delay_premium", Value: "10"},
 			{Key: "pass_recycle_minutes", Value: "4320"}, // 3 days
 			{Key: "like_expiry_hours", Value: "72"},      // 3 days
-			{Key: "max_free_swipes_per_day", Value: "10"},
 			{Key: "max_limit_likes_free", Value: "50"},
+			{Key: "like_limit_window_minutes", Value: "1440"}, // 1 day
 			{Key: "max_limit_face_verification_per_day", Value: "5"},
 			{Key: "boost_duration_minutes", Value: "60"},
 			{Key: "register_promotion", Value: "true"},

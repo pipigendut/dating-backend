@@ -5440,9 +5440,6 @@ const docTemplateadmin = `{
                 "subscription": {
                     "$ref": "#/definitions/admindto.SubscriptionResponse"
                 },
-                "swipe_count_today": {
-                    "type": "integer"
-                },
                 "verified_at": {
                     "type": "string"
                 }

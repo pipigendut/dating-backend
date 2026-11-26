@@ -83,26 +83,26 @@ func eventually(t *testing.T, what string, cond func() bool) {
 func TestConfigChangesReachEveryInstance(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	db := &memConfigs{rows: map[string]string{"max_free_swipes": "50", "old_key": "1"}}
+	db := &memConfigs{rows: map[string]string{"max_limit_likes_free": "50", "old_key": "1"}}
 	bus := &memBus{}
 	a, b := NewConfigService(db), NewConfigService(db)
 	a.Sync(ctx, bus, time.Hour)
 	b.Sync(ctx, bus, time.Hour)
 
 	// A change made on instance a (as from the dashboard) reaches b.
-	if err := a.Set(ctx, "max_free_swipes", "80"); err != nil {
+	if err := a.Set(ctx, "max_limit_likes_free", "80"); err != nil {
 		t.Fatal(err)
 	}
-	eventually(t, "b sees the new value", func() bool { return b.GetInt("max_free_swipes", 0) == 80 })
+	eventually(t, "b sees the new value", func() bool { return b.GetInt("max_limit_likes_free", 0) == 80 })
 
 	// A reset on a removes keys on b too, not only changes them.
 	_ = db.DeleteAll(ctx)
-	_ = db.Set(ctx, "max_free_swipes", "50")
+	_ = db.Set(ctx, "max_limit_likes_free", "50")
 	_ = a.LoadConfigs(ctx)
 	a.Changed(ctx)
 	eventually(t, "b drops the removed key", func() bool {
 		_, has := b.GetAllCached(ctx)["old_key"]
-		return !has && b.GetInt("max_free_swipes", 0) == 50
+		return !has && b.GetInt("max_limit_likes_free", 0) == 50
 	})
 }
 

@@ -76,7 +76,7 @@ func (h *Handler) toPhotos(photos []entities.Photo) []admindto.PhotoResponse {
 func (h *Handler) toUserDetail(u *entities.User) admindto.UserDetail {
 	d := admindto.UserDetail{
 		UserListItem: h.toUserItem(u), Bio: u.Bio, DateOfBirth: u.DateOfBirth, HeightCM: u.HeightCM,
-		LocationCountry: u.LocationCountry, BanReason: u.BanReason, SwipeCountToday: u.SwipeCountToday,
+		LocationCountry: u.LocationCountry, BanReason: u.BanReason,
 		Photos: h.toPhotos(u.Photos), Consumables: map[string]int{}, Interests: []string{},
 		DeviceCount: len(u.Devices),
 	}

@@ -17,7 +17,7 @@ import (
 // such a match must not block that.
 func TestDisbandGroupWithAMatchedChat(t *testing.T) {
 	ctx := context.Background()
-	f := newSwipeFixture(t, 100)
+	f := newSwipeFixture(t)
 	alice, erin, bob := f.user("alice"), f.user("erin"), f.user("bob")
 	group := f.group("alice & erin", alice, erin)
 	if _, err := f.swipe(alice, group.EntityID, bob.EntityID, entities.SwipeDirectionLike); err != nil {
@@ -78,7 +78,7 @@ func (f *swipeFixture) unmatch(by *entities.User, from, to uuid.UUID) {
 
 func TestUnmatchEndsTheChatButKeepsItsMessages(t *testing.T) {
 	ctx := context.Background()
-	f := newSwipeFixture(t, 100)
+	f := newSwipeFixture(t)
 	alice, bob := f.user("alice"), f.user("bob")
 	conv := f.chatWith(alice, bob, alice.EntityID, bob.EntityID, "hi", "pay me or else")
 	chats := impl.NewChatRepository(f.db)
@@ -128,7 +128,7 @@ func TestUnmatchEndsTheChatButKeepsItsMessages(t *testing.T) {
 
 func TestReportAfterUnmatchIncludesTheEndedChat(t *testing.T) {
 	ctx := context.Background()
-	f := newSwipeFixture(t, 100)
+	f := newSwipeFixture(t)
 	alice, bob, erin, zoe := f.user("alice"), f.user("bob"), f.user("erin"), f.user("zoe")
 	f.chatWith(bob, alice, bob.EntityID, alice.EntityID, "send money", "no", "or I post your photos")
 	f.unmatch(bob, bob.EntityID, alice.EntityID)
@@ -169,7 +169,7 @@ func TestReportAfterUnmatchIncludesTheEndedChat(t *testing.T) {
 
 func TestEndedChatsArePurgedAfterTheRetention(t *testing.T) {
 	ctx := context.Background()
-	f := newSwipeFixture(t, 100)
+	f := newSwipeFixture(t)
 	alice, bob, carol := f.user("alice"), f.user("bob"), f.user("carol")
 	old := f.chatWith(alice, bob, alice.EntityID, bob.EntityID, "old chat")
 	recent := f.chatWith(alice, carol, alice.EntityID, carol.EntityID, "recent chat")
@@ -230,7 +230,7 @@ func (f *swipeFixture) deleteAccount(u *entities.User) {
 
 func TestDeletedAccountChatsAreKeptForReports(t *testing.T) {
 	ctx := context.Background()
-	f := newSwipeFixture(t, 100)
+	f := newSwipeFixture(t)
 	alice, bob, carol, dave, erin, zoe := f.user("alice"), f.user("bob"), f.user("carol"), f.user("dave"), f.user("erin"), f.user("zoe")
 	chats := impl.NewChatRepository(f.db)
 
@@ -328,7 +328,7 @@ func TestDeletedAccountChatsAreKeptForReports(t *testing.T) {
 
 func TestRecentEndedChatsListsWhoCanStillBeReported(t *testing.T) {
 	ctx := context.Background()
-	f := newSwipeFixture(t, 100)
+	f := newSwipeFixture(t)
 	alice, bob, carol, dave, erin, zoe, old := f.user("alice"), f.user("bob"), f.user("carol"), f.user("dave"), f.user("erin"), f.user("zoe"), f.user("old")
 	r := f.reports()
 
@@ -398,7 +398,7 @@ func TestRecentEndedChatsListsWhoCanStillBeReported(t *testing.T) {
 // on it.
 func TestReportOnAGroupSurvivesItsOwnersAccountDeletion(t *testing.T) {
 	ctx := context.Background()
-	f := newSwipeFixture(t, 100)
+	f := newSwipeFixture(t)
 	alice, erin, zoe := f.user("alice"), f.user("erin"), f.user("zoe")
 	group := f.group("erin & zoe", erin, zoe)
 	if err := f.reports().Report(ctx, alice.ID, ReportInput{EntityID: group.EntityID, Reason: entities.ReportReasonScam}); err != nil {
