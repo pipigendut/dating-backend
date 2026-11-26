@@ -11,6 +11,17 @@ type SwipeRequest struct {
 	Direction      entities.SwipeDirection `json:"direction" binding:"required,oneof=LIKE DISLIKE CRUSH" swaggertype:"string"`
 }
 
+// UndoSwipeRequest names the swipe to take back: the swiper's most recent.
+type UndoSwipeRequest struct {
+	SwiperEntityID uuid.UUID `json:"swiper_entity_id" binding:"required"`
+	SwipedEntityID uuid.UUID `json:"swiped_entity_id" binding:"required"`
+}
+
+// UndoSwipeResponse says which swipe was taken back.
+type UndoSwipeResponse struct {
+	Direction string `json:"direction"`
+}
+
 type UnlikeRequest struct {
 	TargetEntityID uuid.UUID `json:"target_entity_id" binding:"required"`
 }

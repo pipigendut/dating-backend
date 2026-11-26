@@ -19,6 +19,10 @@ var (
 	// The two swipe messages are shown verbatim to the user in the app.
 	ErrInsufficientCrushBalance = errors.New("Insufficient crush balance") //nolint:staticcheck // ST1005: user-facing text
 	ErrDailySwipeLimitReached   = errors.New("Daily swipe limit reached")  //nolint:staticcheck // ST1005: user-facing text
+	// Undoing a swipe.
+	ErrUndoNotInPlan = errors.New("undo is part of a subscription")
+	ErrNothingToUndo = errors.New("only your last swipe can be undone")
+	ErrUndoMatched   = errors.New("you already matched: unmatch instead")
 
 	ErrFaceVerificationLimitExceeded = errors.New("daily face verification limit exceeded")
 	ErrAlreadyVerified               = errors.New("user is already verified")

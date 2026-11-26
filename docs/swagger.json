@@ -3247,6 +3247,69 @@
                 }
             }
         },
+        "/swipe/undo": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Takes back the swiper's most recent swipe, which must be on swiped_entity_id. For plans with the undo_swipe feature. A pass that had cleared the other side's like restores it; an undone crush is refunded. A like that already matched cannot be undone.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "swipe"
+                ],
+                "summary": "Undo the last swipe",
+                "parameters": [
+                    {
+                        "description": "Swipe to undo",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dtov1.UndoSwipeRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dtov1.UndoSwipeResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "402": {
+                        "description": "Not in the user's plan",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Not the last swipe, or it became a match",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/swipe/unlike/{entity_id}": {
             "delete": {
                 "security": [
@@ -5050,6 +5113,29 @@
                 "token": {
                     "type": "string",
                     "example": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+                }
+            }
+        },
+        "dtov1.UndoSwipeRequest": {
+            "type": "object",
+            "required": [
+                "swiped_entity_id",
+                "swiper_entity_id"
+            ],
+            "properties": {
+                "swiped_entity_id": {
+                    "type": "string"
+                },
+                "swiper_entity_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "dtov1.UndoSwipeResponse": {
+            "type": "object",
+            "properties": {
+                "direction": {
+                    "type": "string"
                 }
             }
         },

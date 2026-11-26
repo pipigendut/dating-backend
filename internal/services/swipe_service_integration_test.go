@@ -32,10 +32,24 @@ func (c fakeConfig) GetInt(key string, def int) int {
 	return def
 }
 
-// fakeSubscription stands in for monetization: a per-user crush balance.
+// fakeSubscription stands in for monetization: a per-user crush balance and
+// the users whose plan includes undo.
 type fakeSubscription struct {
 	SubscriptionService
 	crushes map[uuid.UUID]int
+	undo    map[uuid.UUID]bool
+}
+
+func (s *fakeSubscription) HasFeature(_ context.Context, userID uuid.UUID, key string) (bool, interface{}, error) {
+	ok := key == FeatureUndoSwipe && s.undo[userID]
+	return ok, ok, nil
+}
+
+func (s *fakeSubscription) RefundConsumable(_ context.Context, userID uuid.UUID, kind string) error {
+	if kind == "crush" {
+		s.crushes[userID]++
+	}
+	return nil
 }
 
 func (s *fakeSubscription) UseConsumable(_ context.Context, userID uuid.UUID, kind string) (bool, error) {
@@ -60,7 +74,7 @@ type swipeFixture struct {
 func newSwipeFixture(t *testing.T, maxFreeSwipes int) *swipeFixture {
 	t.Helper()
 	db := testdb.Open(t)
-	subs := &fakeSubscription{crushes: map[uuid.UUID]int{}}
+	subs := &fakeSubscription{crushes: map[uuid.UUID]int{}, undo: map[uuid.UUID]bool{}}
 	svc := NewSwipeService(
 		db,
 		fakeConfig{ints: map[string]int{"max_free_swipes_per_day": maxFreeSwipes}},
@@ -333,4 +347,179 @@ func TestUnlike(t *testing.T) {
 	if likes() != 0 {
 		t.Fatal("the like is still there")
 	}
+}
+
+func TestUndoSwipe(t *testing.T) {
+	ctx := context.Background()
+	swipes := func(f *swipeFixture, from, to uuid.UUID) int64 {
+		return f.count(`SELECT count(*) FROM swipes WHERE swiper_entity_id = ? AND swiped_entity_id = ?`, from, to)
+	}
+
+	t.Run("only for plans with undo", func(t *testing.T) {
+		f := newSwipeFixture(t, 10)
+		alice, bob := f.user("alice"), f.user("bob")
+		if _, err := f.swipe(alice, alice.EntityID, bob.EntityID, entities.SwipeDirectionLike); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.svc.UndoSwipe(ctx, alice.ID, alice.EntityID, bob.EntityID); !errors.Is(err, ErrUndoNotInPlan) {
+			t.Fatalf("err = %v, want ErrUndoNotInPlan", err)
+		}
+		if swipes(f, alice.EntityID, bob.EntityID) != 1 {
+			t.Fatal("the swipe was removed without the feature")
+		}
+	})
+
+	t.Run("a like is taken back", func(t *testing.T) {
+		f := newSwipeFixture(t, 10)
+		alice, bob := f.user("alice"), f.user("bob")
+		f.subs.undo[alice.ID] = true
+		if _, err := f.swipe(alice, alice.EntityID, bob.EntityID, entities.SwipeDirectionLike); err != nil {
+			t.Fatal(err)
+		}
+		dir, err := f.svc.UndoSwipe(ctx, alice.ID, alice.EntityID, bob.EntityID)
+		if err != nil || dir != entities.SwipeDirectionLike {
+			t.Fatalf("undo: %v %v", dir, err)
+		}
+		if swipes(f, alice.EntityID, bob.EntityID) != 0 {
+			t.Fatal("the like is still there")
+		}
+		// Swiping again works as a first swipe.
+		if _, err := f.swipe(alice, alice.EntityID, bob.EntityID, entities.SwipeDirectionPass); err != nil {
+			t.Fatal(err)
+		}
+	})
+
+	t.Run("undoing a pass brings back the like it cleared", func(t *testing.T) {
+		f := newSwipeFixture(t, 10)
+		alice, bob := f.user("alice"), f.user("bob")
+		f.subs.undo[bob.ID] = true
+		if _, err := f.swipe(alice, alice.EntityID, bob.EntityID, entities.SwipeDirectionCrush); err == nil {
+			t.Fatal("alice has no crushes; the fixture should refuse")
+		}
+		if _, err := f.swipe(alice, alice.EntityID, bob.EntityID, entities.SwipeDirectionLike); err != nil {
+			t.Fatal(err)
+		}
+		var liked time.Time
+		f.db.Raw(`SELECT created_at FROM swipes WHERE swiper_entity_id = ? AND swiped_entity_id = ?`, alice.EntityID, bob.EntityID).Scan(&liked)
+
+		// Bob passes by mistake: alice's like is cleared...
+		if _, err := f.swipe(bob, bob.EntityID, alice.EntityID, entities.SwipeDirectionPass); err != nil {
+			t.Fatal(err)
+		}
+		if swipes(f, alice.EntityID, bob.EntityID) != 0 {
+			t.Fatal("the pass did not clear alice's like")
+		}
+		// ...and comes back, as it was, when he undoes it.
+		if _, err := f.svc.UndoSwipe(ctx, bob.ID, bob.EntityID, alice.EntityID); err != nil {
+			t.Fatal(err)
+		}
+		var restored struct {
+			Direction string
+			CreatedAt time.Time
+		}
+		f.db.Raw(`SELECT direction, created_at FROM swipes WHERE swiper_entity_id = ? AND swiped_entity_id = ?`, alice.EntityID, bob.EntityID).Scan(&restored)
+		if restored.Direction != string(entities.SwipeDirectionLike) || !restored.CreatedAt.Equal(liked) {
+			t.Fatalf("restored like = %+v, want LIKE from %v", restored, liked)
+		}
+		if swipes(f, bob.EntityID, alice.EntityID) != 0 {
+			t.Fatal("bob's pass is still there")
+		}
+		// Now bob likes her: it is a match.
+		match, err := f.swipe(bob, bob.EntityID, alice.EntityID, entities.SwipeDirectionLike)
+		if err != nil || match == nil {
+			t.Fatalf("like after the undo: match %v err %v, want a match", match, err)
+		}
+	})
+
+	t.Run("only the last swipe", func(t *testing.T) {
+		f := newSwipeFixture(t, 10)
+		alice, bob, carol := f.user("alice"), f.user("bob"), f.user("carol")
+		f.subs.undo[alice.ID] = true
+		if _, err := f.swipe(alice, alice.EntityID, bob.EntityID, entities.SwipeDirectionPass); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.swipe(alice, alice.EntityID, carol.EntityID, entities.SwipeDirectionPass); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.svc.UndoSwipe(ctx, alice.ID, alice.EntityID, bob.EntityID); !errors.Is(err, ErrNothingToUndo) {
+			t.Fatalf("undoing an older swipe: err = %v, want ErrNothingToUndo", err)
+		}
+		if _, err := f.svc.UndoSwipe(ctx, alice.ID, alice.EntityID, uuid.New()); !errors.Is(err, ErrNothingToUndo) {
+			t.Fatalf("undoing a swipe that does not exist: err = %v", err)
+		}
+		// Step by step it works: carol, then bob.
+		if _, err := f.svc.UndoSwipe(ctx, alice.ID, alice.EntityID, carol.EntityID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.svc.UndoSwipe(ctx, alice.ID, alice.EntityID, bob.EntityID); err != nil {
+			t.Fatal(err)
+		}
+	})
+
+	t.Run("a like that matched stays", func(t *testing.T) {
+		f := newSwipeFixture(t, 10)
+		alice, bob := f.user("alice"), f.user("bob")
+		f.subs.undo[bob.ID] = true
+		if _, err := f.swipe(alice, alice.EntityID, bob.EntityID, entities.SwipeDirectionLike); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.swipe(bob, bob.EntityID, alice.EntityID, entities.SwipeDirectionLike); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.svc.UndoSwipe(ctx, bob.ID, bob.EntityID, alice.EntityID); !errors.Is(err, ErrUndoMatched) {
+			t.Fatalf("err = %v, want ErrUndoMatched", err)
+		}
+		if f.matches(alice.EntityID, bob.EntityID) != 1 || swipes(f, bob.EntityID, alice.EntityID) != 1 {
+			t.Fatal("the match or the like was touched")
+		}
+	})
+
+	t.Run("an undone crush is refunded", func(t *testing.T) {
+		f := newSwipeFixture(t, 10)
+		alice, bob := f.user("alice"), f.user("bob")
+		f.subs.undo[alice.ID] = true
+		f.subs.crushes[alice.ID] = 1
+		if _, err := f.swipe(alice, alice.EntityID, bob.EntityID, entities.SwipeDirectionCrush); err != nil {
+			t.Fatal(err)
+		}
+		if f.subs.crushes[alice.ID] != 0 {
+			t.Fatal("the crush was not spent")
+		}
+		if _, err := f.svc.UndoSwipe(ctx, alice.ID, alice.EntityID, bob.EntityID); err != nil {
+			t.Fatal(err)
+		}
+		if f.subs.crushes[alice.ID] != 1 {
+			t.Fatalf("crushes = %d, want the one refunded", f.subs.crushes[alice.ID])
+		}
+	})
+
+	t.Run("a free user's daily swipe comes back", func(t *testing.T) {
+		f := newSwipeFixture(t, 1)
+		alice, bob, carol := f.user("alice"), f.user("bob"), f.user("carol")
+		f.subs.undo[alice.ID] = true // the feature without is_premium: the count still applies
+		if _, err := f.swipe(alice, alice.EntityID, bob.EntityID, entities.SwipeDirectionPass); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.swipe(alice, alice.EntityID, carol.EntityID, entities.SwipeDirectionPass); !errors.Is(err, ErrDailySwipeLimitReached) {
+			t.Fatalf("second swipe: err = %v, want the limit", err)
+		}
+		if _, err := f.svc.UndoSwipe(ctx, alice.ID, alice.EntityID, bob.EntityID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.swipe(alice, alice.EntityID, carol.EntityID, entities.SwipeDirectionPass); err != nil {
+			t.Fatalf("after the undo the swipe should be free again: %v", err)
+		}
+	})
+
+	t.Run("only as your own entity", func(t *testing.T) {
+		f := newSwipeFixture(t, 10)
+		alice, bob, mallory := f.user("alice"), f.user("bob"), f.user("mallory")
+		f.subs.undo[mallory.ID] = true
+		if _, err := f.swipe(alice, alice.EntityID, bob.EntityID, entities.SwipeDirectionLike); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.svc.UndoSwipe(ctx, mallory.ID, alice.EntityID, bob.EntityID); !errors.Is(err, ErrNotEntityOwner) {
+			t.Fatalf("err = %v, want ErrNotEntityOwner", err)
+		}
+	})
 }

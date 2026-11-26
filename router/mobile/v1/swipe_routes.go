@@ -9,6 +9,7 @@ func registerSwipeRoutes(v1 *gin.RouterGroup, h *Handlers, cfg RouterConfig) {
 		swipe.GET("/candidates", h.Swipe.GetCandidates)
 		// Faster than a person can swipe: a script, not a user.
 		swipe.POST("/", cfg.RateLimiter.For("swipe"), h.Swipe.Swipe)
+		swipe.POST("/undo", cfg.RateLimiter.For("swipe-undo"), h.Swipe.UndoSwipe)
 		swipe.GET("/likes", h.Swipe.GetIncomingLikes)
 		swipe.GET("/likes/sent", h.Swipe.GetLikesSent)
 		unmatch := cfg.RateLimiter.For("unmatch")

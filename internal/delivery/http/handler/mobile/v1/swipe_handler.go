@@ -320,6 +320,38 @@ func (h *SwipeHandler) Unlike(c *gin.Context) {
 	base.OK(c, nil)
 }
 
+// UndoSwipe godoc
+// @Summary      Undo the last swipe
+// @Description  Takes back the swiper's most recent swipe, which must be on swiped_entity_id. For plans with the undo_swipe feature. A pass that had cleared the other side's like restores it; an undone crush is refunded. A like that already matched cannot be undone.
+// @Tags         swipe
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        request body dtov1.UndoSwipeRequest true "Swipe to undo"
+// @Success      200  {object}  base.BaseResponse{data=dtov1.UndoSwipeResponse}
+// @Failure      402  {object}  base.BaseResponse "Not in the user's plan"
+// @Failure      409  {object}  base.BaseResponse "Not the last swipe, or it became a match"
+// @Router       /swipe/undo [post]
+func (h *SwipeHandler) UndoSwipe(c *gin.Context) {
+	userID := c.MustGet("userID").(uuid.UUID)
+	var req dtov1.UndoSwipeRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		base.Error(c, http.StatusBadRequest, "Invalid request", err.Error())
+		return
+	}
+	direction, err := h.swipeService.UndoSwipe(c.Request.Context(), userID, req.SwiperEntityID, req.SwipedEntityID)
+	if err != nil {
+		status := swipeErrorStatus(err)
+		message := "Failed to undo the swipe"
+		if status != http.StatusInternalServerError {
+			message = err.Error()
+		}
+		base.Error(c, status, message, err.Error())
+		return
+	}
+	base.OK(c, dtov1.UndoSwipeResponse{Direction: string(direction)})
+}
+
 func (h *SwipeHandler) parseUUIDs(strs []string) []uuid.UUID {
 	var uuids []uuid.UUID
 	for _, s := range strs {
@@ -386,8 +418,10 @@ func swipeErrorStatus(err error) int {
 		return http.StatusNotFound
 	case errors.Is(err, services.ErrDailySwipeLimitReached):
 		return http.StatusTooManyRequests
-	case errors.Is(err, services.ErrInsufficientCrushBalance):
+	case errors.Is(err, services.ErrInsufficientCrushBalance), errors.Is(err, services.ErrUndoNotInPlan):
 		return http.StatusPaymentRequired
+	case errors.Is(err, services.ErrNothingToUndo), errors.Is(err, services.ErrUndoMatched):
+		return http.StatusConflict
 	}
 	return http.StatusInternalServerError
 }

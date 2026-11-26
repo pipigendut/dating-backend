@@ -935,6 +935,21 @@ definitions:
         example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
         type: string
     type: object
+  dtov1.UndoSwipeRequest:
+    properties:
+      swiped_entity_id:
+        type: string
+      swiper_entity_id:
+        type: string
+    required:
+    - swiped_entity_id
+    - swiper_entity_id
+    type: object
+  dtov1.UndoSwipeResponse:
+    properties:
+      direction:
+        type: string
+    type: object
   dtov1.UpdateProfileRequest:
     properties:
       bio:
@@ -3048,6 +3063,46 @@ paths:
       security:
       - BearerAuth: []
       summary: Get sent likes
+      tags:
+      - swipe
+  /swipe/undo:
+    post:
+      consumes:
+      - application/json
+      description: Takes back the swiper's most recent swipe, which must be on swiped_entity_id.
+        For plans with the undo_swipe feature. A pass that had cleared the other side's
+        like restores it; an undone crush is refunded. A like that already matched
+        cannot be undone.
+      parameters:
+      - description: Swipe to undo
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dtov1.UndoSwipeRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dtov1.UndoSwipeResponse'
+              type: object
+        "402":
+          description: Not in the user's plan
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+        "409":
+          description: Not the last swipe, or it became a match
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - BearerAuth: []
+      summary: Undo the last swipe
       tags:
       - swipe
   /swipe/unlike/{entity_id}:
