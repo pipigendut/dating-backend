@@ -13,6 +13,7 @@ import (
 	"github.com/pipigendut/dating-backend/internal/infra/seeds"
 	"github.com/pipigendut/dating-backend/internal/providers/gif"
 	"github.com/pipigendut/dating-backend/internal/providers/gif/klipy"
+	"github.com/pipigendut/dating-backend/internal/ratelimit"
 	"github.com/pipigendut/dating-backend/internal/services"
 	adminsvc "github.com/pipigendut/dating-backend/internal/services/admin"
 	wshub "github.com/pipigendut/dating-backend/internal/websocket/hub"
@@ -20,7 +21,7 @@ import (
 
 // Services holds all service instances
 type Services struct {
-	// RateLimiter is nil without Redis; its limits then let everything through.
+	// RateLimiter lets everything through without Redis.
 	RateLimiter        *middleware.RateLimiter
 	User               *services.UserService
 	Auth               *services.AuthService
@@ -95,8 +96,13 @@ func initServices(infra *Infrastructure, repos *Repositories, asynqClient *asynq
 
 	verifySvc := services.NewVerificationService(repos.User, repos.Verification, mediaSvc, infra.FaceVerify, infra.Redis, configSvc, notifySvc)
 
-	// Without Redis this is nil and the limits become pass-through.
+	// Without Redis the limits let everything through. Limits can be changed
+	// from the dashboard in the rate_limits app config.
 	rateLimiter := middleware.NewRateLimiter(infra.Redis)
+	rateLimiter.Catalog().UseOverrides(func() string { return configSvc.GetString(ratelimit.ConfigKey, "") })
+	for _, l := range services.ChatMessageLimits {
+		rateLimiter.Declare(l.Scope, "user", l.Max, l.Window)
+	}
 	chatSvc := services.NewChatService(repos.Chat, repos.User, repos.Swipe, repos.Redis, notifySvc, chatHub, mediaSvc, rateLimiter)
 
 	entitySvc := services.NewEntityService(repos.Entity, repos.User)
@@ -158,7 +164,7 @@ func initAdmin(infra *Infrastructure, repos *Repositories, svcs *Services, chatH
 		Reports:       adminsvc.NewReportService(repos.Report, usersSvc, svcs.Notification, auditor),
 		Verifications: adminsvc.NewVerificationService(svcs.Verify, auditor),
 		Media:         adminsvc.NewMediaService(repos.Backoffice, svcs.Media, auditor),
-		Configs:       adminsvc.NewConfigService(svcs.Config, func() error { return seeds.SeedMasterData(infra.DB) }, auditor),
+		Configs:       adminsvc.NewConfigService(svcs.Config, func() error { return seeds.SeedMasterData(infra.DB) }, auditor).WithRateLimits(svcs.RateLimiter.Catalog()),
 		Catalog:       adminsvc.NewCatalogService(repos.Catalog, repos.Backoffice, auditor),
 		Ads:           adminsvc.NewAdService(repos.Ad, svcs.Media, auditor),
 		Stats:         adminsvc.NewStatsService(repos.Backoffice, svcs.Verify),

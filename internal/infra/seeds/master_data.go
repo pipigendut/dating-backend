@@ -115,6 +115,8 @@ func SeedMasterData(db *gorm.DB) error {
 			// "auto_onnx": the ONNX face matcher decides; "auto_mock": every selfie
 			// is approved (development only); "manual": an admin reviews each request
 			{Key: "face_verification_mode", Value: `"manual"`},
+			// Rate limit overrides by scope; empty: every limit keeps its default.
+			{Key: "rate_limits", Value: "{}"},
 		}
 
 		// Only missing keys are added: values changed from the admin dashboard

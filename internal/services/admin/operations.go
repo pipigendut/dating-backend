@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/pipigendut/dating-backend/internal/entities"
+	"github.com/pipigendut/dating-backend/internal/ratelimit"
 	"github.com/pipigendut/dating-backend/internal/repository"
 	"github.com/pipigendut/dating-backend/internal/services"
 	"gorm.io/gorm"
@@ -166,6 +167,7 @@ var configSpecs = map[string]configSpec{
 	"score_weight":                        {"Weight of the ranking score in the deck order (0-1)", nil, "number"},
 	"random_weight":                       {"Weight of randomness in the deck order (0-1)", nil, "number"},
 	"register_promotion":                  {"Give new users the registration promotion", nil, "bool"},
+	ratelimit.ConfigKey:                   {"Rate limit overrides by scope; scopes not listed keep their default. Edit them under Rate limits.", nil, "json"},
 }
 
 type configStore interface {
@@ -176,11 +178,33 @@ type configStore interface {
 	Changed(ctx context.Context)
 }
 
+// rateLimitCatalog lists the app's rate limits and their current values.
+type rateLimitCatalog interface {
+	List() []ratelimit.Info
+	Known(scope string) bool
+}
+
 // ConfigService edits app configs. Values are JSON, as stored.
 type ConfigService struct {
 	configs configStore
 	reseed  func() error
 	auditor *Auditor
+	limits  rateLimitCatalog // nil: rate limits are not checked by scope
+}
+
+// WithRateLimits lets the service list rate limits and check rate_limits
+// overrides against the declared scopes.
+func (s *ConfigService) WithRateLimits(limits rateLimitCatalog) *ConfigService {
+	s.limits = limits
+	return s
+}
+
+// RateLimits returns every rate limit with its default and current value.
+func (s *ConfigService) RateLimits(ctx context.Context) []ratelimit.Info {
+	if s.limits == nil {
+		return []ratelimit.Info{}
+	}
+	return s.limits.List()
 }
 
 func NewConfigService(configs configStore, reseed func() error, auditor *Auditor) *ConfigService {
@@ -215,6 +239,15 @@ func (s *ConfigService) Update(ctx context.Context, actor Actor, key string, val
 	}
 	if err := validateConfigValue(key, value); err != nil {
 		return err
+	}
+	if key == ratelimit.ConfigKey {
+		var known func(string) bool
+		if s.limits != nil {
+			known = s.limits.Known
+		}
+		if _, err := ratelimit.ParseOverrides(string(value), known); err != nil {
+			return fmt.Errorf("%w: %s: %v", ErrValidation, key, err)
+		}
 	}
 	if err := s.configs.Set(ctx, key, string(value)); err != nil {
 		return err

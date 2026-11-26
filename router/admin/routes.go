@@ -112,6 +112,7 @@ func Register(r *gin.Engine, cfg Config) {
 
 	configs := secured.Group("/configs")
 	configs.GET("", can(rbac.ConfigsView), h.ListConfigs)
+	configs.GET("/rate-limits", can(rbac.ConfigsView), h.ListRateLimits)
 	configs.PUT("/:key", can(rbac.ConfigsManage), h.UpdateConfig)
 	configs.POST("/reload", can(rbac.ConfigsManage), h.ReloadConfigs)
 	configs.POST("/reset", can(rbac.ConfigsManage), h.ResetConfigs)

@@ -1180,6 +1180,43 @@ const docTemplateadmin = `{
                 }
             }
         },
+        "/configs/rate-limits": {
+            "get": {
+                "security": [
+                    {
+                        "AdminBearer": []
+                    }
+                ],
+                "description": "Change one by saving overrides in the rate_limits config: {\"scope\": {\"max\": 30, \"window_seconds\": 60}}.",
+                "tags": [
+                    "admin-configs"
+                ],
+                "summary": "Every rate limit: whom it counts, its default and what applies now",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/ratelimit.Info"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
         "/configs/reload": {
             "post": {
                 "security": [
@@ -5751,6 +5788,34 @@ const docTemplateadmin = `{
                 "VerificationModeAuto",
                 "VerificationModeManual"
             ]
+        },
+        "ratelimit.Info": {
+            "type": "object",
+            "properties": {
+                "default_max": {
+                    "type": "integer"
+                },
+                "default_window_seconds": {
+                    "type": "integer"
+                },
+                "max": {
+                    "description": "Max and WindowSeconds are what applies now.",
+                    "type": "integer"
+                },
+                "overridden": {
+                    "type": "boolean"
+                },
+                "per": {
+                    "description": "Per is whom it counts: \"user\" or \"ip\".",
+                    "type": "string"
+                },
+                "scope": {
+                    "type": "string"
+                },
+                "window_seconds": {
+                    "type": "integer"
+                }
+            }
         },
         "repository.SignupsPerDay": {
             "type": "object",

@@ -446,6 +446,17 @@ func (h *Handler) ListConfigs(c *gin.Context) {
 	base.OK(c, entries)
 }
 
+// ListRateLimits godoc
+// @Summary  Every rate limit: whom it counts, its default and what applies now
+// @Description Change one by saving overrides in the rate_limits config: {"scope": {"max": 30, "window_seconds": 60}}.
+// @Tags     admin-configs
+// @Security AdminBearer
+// @Success  200 {object} base.BaseResponse{data=[]ratelimit.Info}
+// @Router   /configs/rate-limits [get]
+func (h *Handler) ListRateLimits(c *gin.Context) {
+	base.OK(c, h.svc.Configs.RateLimits(c.Request.Context()))
+}
+
 // UpdateConfig godoc
 // @Summary  Set an app config (JSON value)
 // @Tags     admin-configs

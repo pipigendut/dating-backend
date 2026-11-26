@@ -12,6 +12,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/pipigendut/dating-backend/internal/ratelimit"
 	"github.com/pipigendut/dating-backend/pkg/auth"
 )
 
@@ -261,5 +262,38 @@ func TestAllow(t *testing.T) {
 	f.counter.err = errors.New("redis down")
 	if ok, _ := f.limiter.Allow(context.Background(), "chat", "u1", 2, time.Minute); !ok {
 		t.Fatal("refused while the counter is down")
+	}
+}
+
+func TestOverridesApplyWithoutRestart(t *testing.T) {
+	f := newLimiterFixture()
+	f.limiter.catalog = ratelimit.NewCatalog()
+	raw := ""
+	f.limiter.catalog.UseOverrides(func() string { return raw })
+	mw := f.limiter.PerIP("login", 2, time.Minute)
+
+	if !f.limiter.catalog.Known("login") {
+		t.Fatal("the route's limit was not declared")
+	}
+	request(mw, "203.0.113.7", nil)
+	request(mw, "203.0.113.7", nil)
+	if rec := request(mw, "203.0.113.7", nil); rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("default limit: status %d, want 429", rec.Code)
+	}
+
+	// An admin raises the limit: the same middleware lets the next request through.
+	raw = `{"login": {"max": 5}}`
+	rec := request(mw, "203.0.113.7", nil)
+	if rec.Code != http.StatusOK || rec.Header().Get("X-RateLimit-Limit") != "5" {
+		t.Fatalf("after raising: status %d limit %q, want 200 and 5", rec.Code, rec.Header().Get("X-RateLimit-Limit"))
+	}
+
+	// Allow (chat) follows overrides too.
+	raw = `{"chat": {"max": 1}}`
+	if ok, _ := f.limiter.Allow(context.Background(), "chat", "u1", 100, time.Minute); !ok {
+		t.Fatal("first chat hit refused")
+	}
+	if ok, _ := f.limiter.Allow(context.Background(), "chat", "u1", 100, time.Minute); ok {
+		t.Fatal("the override of 1 was not applied to Allow")
 	}
 }

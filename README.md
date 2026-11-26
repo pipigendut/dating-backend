@@ -217,7 +217,8 @@ Counted in Redis (fixed windows, shared by every instance), in `internal/deliver
 
 - **Per user** for signed-in routes: many phones share a carrier's address, so per-address limits are only for routes without a login (sign-in, registration, public uploads, group invite validation, admin sign-in).
 - **Baseline:** every signed-in app request counts towards 300 per minute per user (`api`), on top of any route limit.
-- **Route limits** sit next to each route in `router/mobile/v1/*_routes.go` and `router/admin/routes.go`. Examples: swipe 60/min, profile update 30/min, report 10/hour, verification 10/hour, purchases 10/min.
+- **Defaults** sit next to each route in `router/mobile/v1/*_routes.go` and `router/admin/routes.go` (chat: `services.ChatMessageLimits`). Examples: swipe 60/min, profile update 30/min, report 10/hour, verification 10/hour, purchases 10/min.
+- **Changing a limit without a deploy:** dashboard → App configs → Rate limits. It saves overrides in the `rate_limits` app config, e.g. `{"profile-update": {"max": 60, "window_seconds": 120}}`; scopes not listed keep their default. They apply on the next request, on every instance (config sync). Unknown scopes and out-of-range values are refused when saved (max 1–1,000,000, window 1 s–24 h). `GET /api/admin/configs/rate-limits` lists every limit with its default and current value.
 - **Chat messages:** 30 per minute and 300 per hour per user, over the WebSocket and the GIF endpoint alike (`ChatService`). Refused messages (blocked, closed) do not count.
 - **Responses:** an over-limit request gets `429` with `Retry-After`; responses carry `X-RateLimit-Limit` and `X-RateLimit-Remaining`. Over the WebSocket, an `ERROR` event with `reason: "rate_limited"`, `code: 429` and `retry_after` (seconds).
 

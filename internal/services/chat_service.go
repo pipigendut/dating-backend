@@ -52,12 +52,20 @@ type MessageLimiter interface {
 	Allow(ctx context.Context, scope, subject string, max int, window time.Duration) (bool, time.Duration)
 }
 
-// Chat message limits per user: a burst a person typing quickly never reaches,
-// and an hourly cap that stops scripted messages to many matches.
-const (
-	MessagesPerMinute = 30
-	MessagesPerHour   = 300
-)
+// ChatMessageLimit is one limit on how fast a user sends chat messages.
+type ChatMessageLimit struct {
+	Scope  string
+	Max    int
+	Window time.Duration
+}
+
+// ChatMessageLimits are the defaults per user: a burst a person typing quickly
+// never reaches, and an hourly cap that stops scripted messages to many
+// matches. They can be overridden in the rate_limits app config.
+var ChatMessageLimits = []ChatMessageLimit{
+	{Scope: "chat-message", Max: 30, Window: time.Minute},
+	{Scope: "chat-message-hour", Max: 300, Window: time.Hour},
+}
 
 type chatService struct {
 	limiter   MessageLimiter
@@ -89,15 +97,8 @@ func (s *chatService) allowMessage(ctx context.Context, senderID uuid.UUID) erro
 		return nil
 	}
 	subject := senderID.String()
-	for _, l := range []struct {
-		scope  string
-		max    int
-		window time.Duration
-	}{
-		{"chat-message", MessagesPerMinute, time.Minute},
-		{"chat-message-hour", MessagesPerHour, time.Hour},
-	} {
-		if ok, retry := s.limiter.Allow(ctx, l.scope, subject, l.max, l.window); !ok {
+	for _, l := range ChatMessageLimits {
+		if ok, retry := s.limiter.Allow(ctx, l.Scope, subject, l.Max, l.Window); !ok {
 			return &TooManyMessagesError{RetryAfter: retry}
 		}
 	}

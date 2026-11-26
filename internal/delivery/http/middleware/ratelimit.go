@@ -11,6 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	base "github.com/pipigendut/dating-backend/internal/delivery/http/dto"
+	"github.com/pipigendut/dating-backend/internal/ratelimit"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -39,29 +40,63 @@ func (c redisCounter) Hit(ctx context.Context, key string, window time.Duration)
 	return count, nil
 }
 
-// RateLimiter builds per-route rate limits. A nil *RateLimiter, or one without
-// Redis, yields pass-through middleware, so routes can be wired unconditionally.
+// RateLimiter builds per-route rate limits. Without Redis it counts nothing and
+// lets every request through, so routes can be wired unconditionally; a nil
+// *RateLimiter behaves the same.
+//
+// Every limit is declared in its catalog with its default, and resolved on
+// each request against the overrides in the rate_limits app config, so an
+// admin can change a limit without a deploy.
 type RateLimiter struct {
-	counter windowCounter
+	counter windowCounter // nil without Redis
 	now     func() time.Time
+	catalog *ratelimit.Catalog
 }
 
 func NewRateLimiter(rdb *redis.Client) *RateLimiter {
-	if rdb == nil {
+	l := &RateLimiter{now: time.Now, catalog: ratelimit.NewCatalog()}
+	if rdb != nil {
+		l.counter = redisCounter{redis: rdb}
+	}
+	return l
+}
+
+// Catalog returns the declared limits and their overrides (nil for a nil limiter).
+func (l *RateLimiter) Catalog() *ratelimit.Catalog {
+	if l == nil {
 		return nil
 	}
-	return &RateLimiter{counter: redisCounter{redis: rdb}, now: time.Now}
+	return l.catalog
+}
+
+// Declare records a limit used through Allow, so the dashboard lists it
+// before its first use.
+func (l *RateLimiter) Declare(scope, per string, max int, window time.Duration) {
+	if l != nil && l.catalog != nil {
+		l.catalog.Declare(scope, per, ratelimit.Limit{Max: max, Window: window})
+	}
+}
+
+// resolve is the limit that applies now: the override of scope, or the default.
+func (l *RateLimiter) resolve(scope string, max int, window time.Duration) (int, time.Duration) {
+	if l.catalog == nil {
+		return max, window
+	}
+	r := l.catalog.Resolve(scope, ratelimit.Limit{Max: max, Window: window})
+	return r.Max, r.Window
 }
 
 // PerIP limits requests by client address. Use it on routes that are reachable
 // without logging in (login, registration, anonymous uploads).
 func (l *RateLimiter) PerIP(scope string, max int, window time.Duration) gin.HandlerFunc {
+	l.Declare(scope, "ip", max, window)
 	return l.limit(scope, max, window, func(c *gin.Context) string { return "ip:" + c.ClientIP() })
 }
 
 // PerUser limits requests by authenticated user and must run after the auth
 // middleware. Without a user it falls back to the client address.
 func (l *RateLimiter) PerUser(scope string, max int, window time.Duration) gin.HandlerFunc {
+	l.Declare(scope, "user", max, window)
 	return l.limit(scope, max, window, func(c *gin.Context) string {
 		if v, ok := c.Get("userID"); ok {
 			if id, ok := v.(uuid.UUID); ok {
@@ -85,6 +120,7 @@ func (l *RateLimiter) Allow(ctx context.Context, scope, subject string, max int,
 // decision is the outcome of one hit.
 type decision struct {
 	allowed    bool
+	limit      int // the max that applied
 	remaining  int
 	retryAfter time.Duration
 	counted    bool // false when there is no counter or it failed
@@ -94,6 +130,7 @@ func (l *RateLimiter) hit(ctx context.Context, scope, subject string, max int, w
 	if l == nil || l.counter == nil {
 		return decision{allowed: true}
 	}
+	max, window = l.resolve(scope, max, window)
 	// Fixed window: every key is bound to the window it was created in.
 	now := l.now()
 	windowStart := now.Truncate(window)
@@ -104,7 +141,7 @@ func (l *RateLimiter) hit(ctx context.Context, scope, subject string, max int, w
 		log.Printf("[RateLimit] counter unavailable for %s, letting the request through: %v", scope, err)
 		return decision{allowed: true}
 	}
-	d := decision{allowed: count <= int64(max), remaining: max - int(count), counted: true}
+	d := decision{allowed: count <= int64(max), limit: max, remaining: max - int(count), counted: true}
 	if d.remaining < 0 {
 		d.remaining = 0
 	}
@@ -124,7 +161,7 @@ func (l *RateLimiter) limit(scope string, max int, window time.Duration, subject
 		if d.counted {
 			// The tightest limit on the route wins the headers: they run in
 			// order and a later (route) limit overwrites an earlier (baseline) one.
-			c.Header("X-RateLimit-Limit", strconv.Itoa(max))
+			c.Header("X-RateLimit-Limit", strconv.Itoa(d.limit))
 			c.Header("X-RateLimit-Remaining", strconv.Itoa(d.remaining))
 		}
 		if !d.allowed {
