@@ -3462,6 +3462,12 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/base.BaseResponse"
                         }
+                    },
+                    "409": {
+                        "description": "The user organizes an event that is running",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
                     }
                 }
             },

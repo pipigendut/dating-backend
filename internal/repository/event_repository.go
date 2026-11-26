@@ -26,6 +26,9 @@ type EventRepository interface {
 	AddOrganizer(ctx context.Context, eventID, userID uuid.UUID, adminID *uuid.UUID) error
 	RemoveOrganizer(ctx context.Context, eventID, userID uuid.UUID) (bool, error)
 	IsOrganizer(ctx context.Context, eventID, userID uuid.UUID) (bool, error)
+	// OngoingOrganizedTitles returns the titles of the running events the
+	// user organizes.
+	OngoingOrganizedTitles(ctx context.Context, userID uuid.UUID) ([]string, error)
 
 	// IsParticipant reports whether the entity takes part (and was not removed).
 	IsParticipant(ctx context.Context, eventID, entityID uuid.UUID) (bool, error)

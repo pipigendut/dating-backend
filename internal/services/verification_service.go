@@ -45,6 +45,7 @@ const faceMatchThreshold = 0.45
 type verificationMedia interface {
 	Attach(ctx context.Context, mediaID uuid.UUID, ownerID uuid.UUID, purpose entities.MediaPurpose) (*entities.Media, error)
 	Open(ctx context.Context, media *entities.Media) (io.ReadCloser, error)
+	DeleteObject(ctx context.Context, media *entities.Media)
 }
 
 // verificationNotifier tells users about decisions made by an admin.
@@ -162,7 +163,7 @@ func (s *VerificationService) Submit(ctx context.Context, userID, selfieMediaID 
 
 	req := &entities.VerificationRequest{
 		UserID:        userID,
-		SelfieMediaID: selfie.ID,
+		SelfieMediaID: &selfie.ID,
 		Mode:          mode,
 		Status:        entities.VerificationStatusPending,
 	}
@@ -246,6 +247,25 @@ func (s *VerificationService) decide(ctx context.Context, id, adminID uuid.UUID,
 	}
 	s.notifyDecision(ctx, req)
 	return req, nil
+}
+
+// DeleteSelfie deletes the selfie of a decided request, which is biometric
+// data, when an admin chooses to. The request stays as the audit trail.
+func (s *VerificationService) DeleteSelfie(ctx context.Context, id, adminID uuid.UUID) (*entities.VerificationRequest, error) {
+	media, err := s.requests.DeleteSelfie(ctx, id, &adminID, s.now())
+	switch {
+	case errors.Is(err, gorm.ErrRecordNotFound):
+		return nil, ErrVerificationNotFound
+	case errors.Is(err, repository.ErrVerificationSelfieNotDecided):
+		return nil, ErrVerificationSelfiePending
+	case errors.Is(err, repository.ErrVerificationSelfieGone):
+		return nil, ErrVerificationSelfieDeleted
+	case err != nil:
+		return nil, err
+	}
+	// The row is gone; the stored file goes after the commit.
+	s.media.DeleteObject(ctx, media)
+	return s.Get(ctx, id)
 }
 
 // notifyDecision pushes the outcome of a review to the user's devices. Only

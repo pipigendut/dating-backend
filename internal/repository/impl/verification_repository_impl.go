@@ -9,6 +9,7 @@ import (
 	"github.com/pipigendut/dating-backend/internal/entities"
 	"github.com/pipigendut/dating-backend/internal/repository"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type verificationRepository struct {
@@ -47,6 +48,7 @@ func (r *verificationRepository) GetByID(ctx context.Context, id uuid.UUID) (*en
 		Preload("User.Photos.Media").
 		Preload("SelfieMedia").
 		Preload("Reviewer").
+		Preload("SelfieDeleter").
 		First(&req, "id = ?", id).Error
 	if err != nil {
 		return nil, err
@@ -65,6 +67,12 @@ func (r *verificationRepository) List(ctx context.Context, f repository.Verifica
 	}
 	if f.UserID != nil {
 		q = q.Where("user_id = ?", *f.UserID)
+	}
+	switch f.Selfie {
+	case "kept":
+		q = q.Where("selfie_media_id IS NOT NULL")
+	case "deleted":
+		q = q.Where("selfie_media_id IS NULL")
 	}
 
 	var total int64
@@ -131,4 +139,43 @@ func (r *verificationRepository) RecordAutomatic(ctx context.Context, req *entit
 		return tx.Model(&entities.User{}).Where("id = ?", req.UserID).
 			Updates(map[string]any{"verified_at": at, "updated_at": at}).Error
 	})
+}
+
+func (r *verificationRepository) DeleteSelfie(ctx context.Context, id uuid.UUID, adminID *uuid.UUID, at time.Time) (*entities.Media, error) {
+	var media *entities.Media
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// Lock the request: a review of a pending request and a delete cannot
+		// pass each other.
+		var req entities.VerificationRequest
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&req, "id = ?", id).Error; err != nil {
+			return err
+		}
+		if req.Status == entities.VerificationStatusPending {
+			return repository.ErrVerificationSelfieNotDecided
+		}
+		if req.SelfieMediaID == nil {
+			return repository.ErrVerificationSelfieGone
+		}
+		var m entities.Media
+		err := tx.First(&m, "id = ?", *req.SelfieMediaID).Error
+		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
+		if err := tx.Model(&entities.VerificationRequest{}).Where("id = ?", id).Updates(map[string]any{
+			"selfie_media_id":   nil,
+			"selfie_deleted_at": at,
+			"selfie_deleted_by": adminID,
+			"updated_at":        at,
+		}).Error; err != nil {
+			return err
+		}
+		if err == nil {
+			if err := tx.Delete(&entities.Media{}, "id = ?", m.ID).Error; err != nil {
+				return err
+			}
+			media = &m
+		}
+		return nil
+	})
+	return media, err
 }

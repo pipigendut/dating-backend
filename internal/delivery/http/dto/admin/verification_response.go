@@ -17,6 +17,9 @@ type VerificationResponse struct {
 	CreatedAt  time.Time      `json:"created_at"`
 	User       *UserListItem  `json:"user,omitempty"`
 	Selfie     *MediaResponse `json:"selfie,omitempty"`
+	// SelfieDeletedAt is set once an admin deleted the selfie; Selfie is then empty.
+	SelfieDeletedAt *time.Time     `json:"selfie_deleted_at,omitempty"`
+	SelfieDeletedBy *AdminResponse `json:"selfie_deleted_by,omitempty"`
 	// ProfilePhotos are what the reviewer compares the selfie against (detail only).
 	ProfilePhotos []PhotoResponse `json:"profile_photos,omitempty"`
 }

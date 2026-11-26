@@ -85,7 +85,7 @@ func initServices(infra *Infrastructure, repos *Repositories, asynqClient *asynq
 	}
 
 	promotionSvc := services.NewPromotionService(repos.Subscription, repos.User, configSvc)
-	userSvc := services.NewUserService(repos.User, repos.Job, repos.Session, asynqClient, mediaSvc, chatHub)
+	userSvc := services.NewUserService(repos.User, repos.Job, repos.Session, asynqClient, mediaSvc, chatHub, repos.Event)
 	authSvc := services.NewAuthService(repos.User, repos.Session, repos.Entity, mediaSvc, promotionSvc)
 	masterSvc := services.NewMasterService(repos.Master)
 	adSvc := services.NewAdvertisementService(repos.Ad)

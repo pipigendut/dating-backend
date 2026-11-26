@@ -1257,6 +1257,12 @@ definitions:
         type: number
       selfie:
         $ref: '#/definitions/admindto.MediaResponse'
+      selfie_deleted_at:
+        description: SelfieDeletedAt is set once an admin deleted the selfie; Selfie
+          is then empty.
+        type: string
+      selfie_deleted_by:
+        $ref: '#/definitions/admindto.AdminResponse'
       status:
         type: string
       user:
@@ -3345,6 +3351,10 @@ paths:
         in: query
         name: mode
         type: string
+      - description: kept or deleted
+        in: query
+        name: selfie
+        type: string
       - description: User ID
         in: query
         name: user_id
@@ -3447,6 +3457,34 @@ paths:
       security:
       - AdminBearer: []
       summary: Reject a pending request; the note is shown to the user
+      tags:
+      - admin-verifications
+  /verifications/{id}/selfie:
+    delete:
+      parameters:
+      - description: Request ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.VerificationResponse'
+              type: object
+        "409":
+          description: Still pending, or already deleted
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - AdminBearer: []
+      summary: Delete the selfie of a decided request (biometric data); the request
+        stays
       tags:
       - admin-verifications
 securityDefinitions:

@@ -46,6 +46,12 @@ type UserService struct {
 	asynqClient    *asynq.Client
 	mediaService   *MediaService
 	wsDisconnecter WsDisconnecter
+	organizing     ongoingOrganizing
+}
+
+// ongoingOrganizing tells which running events a user organizes.
+type ongoingOrganizing interface {
+	OngoingOrganizedTitles(ctx context.Context, userID uuid.UUID) ([]string, error)
 }
 
 func NewUserService(
@@ -55,6 +61,7 @@ func NewUserService(
 	asynqClient *asynq.Client,
 	mediaService *MediaService,
 	wsDisconnecter WsDisconnecter,
+	organizing ongoingOrganizing,
 ) *UserService {
 	return &UserService{
 		repo:           repo,
@@ -63,6 +70,7 @@ func NewUserService(
 		asynqClient:    asynqClient,
 		mediaService:   mediaService,
 		wsDisconnecter: wsDisconnecter,
+		organizing:     organizing,
 	}
 }
 
@@ -265,6 +273,17 @@ func (u *UserService) UpdateProfile(userID uuid.UUID, data UpdateProfileRequest)
 func (u *UserService) DeleteAccount(userID uuid.UUID) error {
 	// 1. Authenticate user - Handled via API AuthMiddleware routing to userID
 	ctx := context.Background()
+
+	// An event that is running needs its organizers: they end it.
+	if u.organizing != nil {
+		titles, err := u.organizing.OngoingOrganizedTitles(ctx, userID)
+		if err != nil {
+			return err
+		}
+		if len(titles) > 0 {
+			return fmt.Errorf("%w: %s", ErrOrganizesOngoingEvent, strings.Join(titles, ", "))
+		}
+	}
 
 	// 2. Perform Soft Delete on the user record directly
 	// GORM's .Delete() applied to a SoftDeleteModel automatically updates deleted_at = NOW()

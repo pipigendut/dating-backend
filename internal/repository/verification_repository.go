@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -13,6 +14,8 @@ type VerificationFilter struct {
 	Status entities.VerificationStatus // empty: any
 	Mode   entities.VerificationMode   // empty: any
 	UserID *uuid.UUID
+	// Selfie narrows by whether the selfie is still stored: "kept" or "deleted".
+	Selfie string
 	Page   Page
 }
 
@@ -31,4 +34,14 @@ type VerificationRepository interface {
 	// RecordAutomatic stores a request decided by the library and, when it
 	// passed, marks the user verified, in one transaction.
 	RecordAutomatic(ctx context.Context, req *entities.VerificationRequest) error
+	// DeleteSelfie detaches the selfie of a decided request and deletes its
+	// media row, in one transaction, and returns the media so the caller can
+	// remove the stored object. It returns ErrVerificationSelfieNotDecided for
+	// a pending request and ErrVerificationSelfieGone when it is already deleted.
+	DeleteSelfie(ctx context.Context, id uuid.UUID, adminID *uuid.UUID, at time.Time) (*entities.Media, error)
 }
+
+var (
+	ErrVerificationSelfieNotDecided = errors.New("the request is still pending")
+	ErrVerificationSelfieGone       = errors.New("the selfie is already deleted")
+)

@@ -73,6 +73,7 @@ func Register(r *gin.Engine, cfg Config) {
 	verifications.GET("/:id", can(rbac.VerificationsView), h.GetVerification)
 	verifications.POST("/:id/approve", can(rbac.VerificationsReview), h.ApproveVerification)
 	verifications.POST("/:id/reject", can(rbac.VerificationsReview), h.RejectVerification)
+	verifications.DELETE("/:id/selfie", can(rbac.VerificationsReview), h.DeleteVerificationSelfie)
 
 	reports := secured.Group("/reports")
 	reports.GET("", can(rbac.ReportsView), h.ListReports)

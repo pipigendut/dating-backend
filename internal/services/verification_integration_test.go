@@ -9,6 +9,7 @@ import (
 	"github.com/pipigendut/dating-backend/internal/entities"
 	"github.com/pipigendut/dating-backend/internal/providers/faceverify"
 	"github.com/pipigendut/dating-backend/internal/providers/storage"
+	"github.com/pipigendut/dating-backend/internal/repository"
 	"github.com/pipigendut/dating-backend/internal/repository/impl"
 )
 
@@ -285,5 +286,72 @@ func TestVerificationRejectsBadInput(t *testing.T) {
 	}
 	if _, err := f.svc.Submit(ctx, u.ID, f.upload(u.ID, entities.MediaPurposeProfilePhoto).ID); !errors.Is(err, ErrInvalidMedia) {
 		t.Fatalf("a profile photo instead of a selfie: err = %v", err)
+	}
+}
+
+func TestVerificationDeleteSelfie(t *testing.T) {
+	ctx := context.Background()
+	f := newVerificationFixture(t, `"manual"`)
+	role := entities.Role{Name: "selfie-" + uuid.NewString()[:8], IsSuper: true}
+	role.ID = uuid.New()
+	if err := f.db.Omit("Permissions").Create(&role).Error; err != nil {
+		t.Fatal(err)
+	}
+	admin := entities.Admin{Email: uuid.NewString() + "@example.test", Name: "Privacy", PasswordHash: "x", RoleID: role.ID, IsActive: true}
+	admin.ID = uuid.New()
+	if err := f.db.Omit("Role").Create(&admin).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	u := f.userWithPhoto("selfie-delete")
+	selfie := f.upload(u.ID, entities.MediaPurposeVerificationSelfie)
+	req, err := f.svc.Submit(ctx, u.ID, selfie.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := f.svc.DeleteSelfie(ctx, req.ID, admin.ID); !errors.Is(err, ErrVerificationSelfiePending) {
+		t.Fatalf("deleting the selfie of a pending request: err = %v, want ErrVerificationSelfiePending", err)
+	}
+	if _, ok := f.driver.objects[selfie.ObjectKey]; !ok {
+		t.Fatal("a refused delete removed the stored selfie")
+	}
+
+	if _, err := f.svc.Approve(ctx, req.ID, admin.ID); err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.svc.DeleteSelfie(ctx, req.ID, admin.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.SelfieMediaID != nil || got.SelfieMedia != nil || got.SelfieDeletedAt == nil ||
+		got.SelfieDeleter == nil || got.SelfieDeleter.ID != admin.ID {
+		t.Fatalf("after delete = %+v, want no selfie and who deleted it", got)
+	}
+	if got.Status != entities.VerificationStatusApproved || !f.verifiedAt(u.ID) {
+		t.Fatal("deleting the selfie changed the decision")
+	}
+	var n int64
+	f.db.Model(&entities.Media{}).Where("id = ?", selfie.ID).Count(&n)
+	if n != 0 {
+		t.Fatal("the selfie media row is still there")
+	}
+	if _, ok := f.driver.objects[selfie.ObjectKey]; ok {
+		t.Fatal("the stored selfie is still there")
+	}
+
+	if _, err := f.svc.DeleteSelfie(ctx, req.ID, admin.ID); !errors.Is(err, ErrVerificationSelfieDeleted) {
+		t.Fatalf("deleting twice: err = %v, want ErrVerificationSelfieDeleted", err)
+	}
+	if _, err := f.svc.DeleteSelfie(ctx, uuid.New(), admin.ID); !errors.Is(err, ErrVerificationNotFound) {
+		t.Fatalf("unknown request: err = %v", err)
+	}
+
+	deleted, total, err := f.svc.List(ctx, repository.VerificationFilter{UserID: &u.ID, Selfie: "deleted"})
+	if err != nil || total != 1 || deleted[0].ID != req.ID {
+		t.Fatalf("filter deleted: %d, %v", total, err)
+	}
+	if _, total, _ := f.svc.List(ctx, repository.VerificationFilter{UserID: &u.ID, Selfie: "kept"}); total != 0 {
+		t.Fatalf("filter kept = %d, want 0", total)
 	}
 }

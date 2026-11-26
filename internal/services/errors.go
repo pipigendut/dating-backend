@@ -23,6 +23,8 @@ var (
 	ErrVerificationPending           = errors.New("a verification request is already waiting for review")
 	ErrVerificationNotFound          = errors.New("verification request not found")
 	ErrVerificationNotPending        = errors.New("verification request has already been decided")
+	ErrVerificationSelfiePending     = errors.New("the selfie of a pending request is needed for its review")
+	ErrVerificationSelfieDeleted     = errors.New("the selfie of this request is already deleted")
 	ErrInvalidVerification           = errors.New("invalid verification request")
 	// ErrFaceVerificationFailed: the face matcher could not run (for example
 	// the ONNX model is missing). The cause is logged, not shown to the user,
@@ -55,12 +57,15 @@ var (
 	ErrParticipantNotFound = errors.New("not a participant of this event")
 	// ErrEventChatClosed: an event chat is read-only once the event is not
 	// running (or the sender no longer takes part).
-	ErrEventChatClosed     = errors.New("this event chat is read-only")
-	ErrEventNotOngoing     = errors.New("this is only possible while the event is running")
-	ErrNotEventParticipant = errors.New("only the event's participants can do this")
-	ErrResultsNotReady     = errors.New("the ranking is published when the event ends")
-	ErrInvalidComment      = errors.New("invalid comment")
-	ErrCommentNotFound     = errors.New("comment not found")
+	ErrEventChatClosed = errors.New("this event chat is read-only")
+	ErrEventNotOngoing = errors.New("this is only possible while the event is running")
+	// ErrOrganizesOngoingEvent: an organizer cannot delete their account while
+	// an event they organize is running.
+	ErrOrganizesOngoingEvent = errors.New("you organize an event that is running")
+	ErrNotEventParticipant   = errors.New("only the event's participants can do this")
+	ErrResultsNotReady       = errors.New("the ranking is published when the event ends")
+	ErrInvalidComment        = errors.New("invalid comment")
+	ErrCommentNotFound       = errors.New("comment not found")
 
 	// Reporting
 	ErrCannotReportSelf = errors.New("you cannot report yourself or your own group")

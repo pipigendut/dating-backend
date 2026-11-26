@@ -120,6 +120,11 @@ func (h *Handler) toVerification(v *entities.VerificationRequest, detail bool) a
 		m := h.toMedia(v.SelfieMedia)
 		resp.Selfie = &m
 	}
+	resp.SelfieDeletedAt = v.SelfieDeletedAt
+	if v.SelfieDeleter != nil {
+		d := toAdmin(v.SelfieDeleter)
+		resp.SelfieDeletedBy = &d
+	}
 	return resp
 }
 

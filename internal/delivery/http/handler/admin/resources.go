@@ -220,6 +220,7 @@ func (h *Handler) GrantConsumable(c *gin.Context) {
 // @Security AdminBearer
 // @Param    status query string false "pending, approved or rejected"
 // @Param    mode query string false "auto or manual"
+// @Param    selfie query string false "kept or deleted"
 // @Param    user_id query string false "User ID"
 // @Param    page query int false "Page" default(1)
 // @Param    page_size query int false "Page size" default(20)
@@ -230,6 +231,7 @@ func (h *Handler) ListVerifications(c *gin.Context) {
 	f := repository.VerificationFilter{
 		Status: entities.VerificationStatus(c.Query("status")),
 		Mode:   entities.VerificationMode(c.Query("mode")),
+		Selfie: c.Query("selfie"),
 		Page:   p,
 	}
 	if id, err := uuid.Parse(c.Query("user_id")); err == nil {
@@ -303,6 +305,27 @@ func (h *Handler) RejectVerification(c *gin.Context) {
 		return
 	}
 	v, err := h.svc.Verifications.Reject(c.Request.Context(), actor(c), id, req.Note)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	base.OK(c, h.toVerification(v, true))
+}
+
+// DeleteVerificationSelfie godoc
+// @Summary  Delete the selfie of a decided request (biometric data); the request stays
+// @Tags     admin-verifications
+// @Security AdminBearer
+// @Param    id path string true "Request ID"
+// @Success  200 {object} base.BaseResponse{data=admindto.VerificationResponse}
+// @Failure  409 {object} base.BaseResponse "Still pending, or already deleted"
+// @Router   /verifications/{id}/selfie [delete]
+func (h *Handler) DeleteVerificationSelfie(c *gin.Context) {
+	id, ok := pathID(c, "id")
+	if !ok {
+		return
+	}
+	v, err := h.svc.Verifications.DeleteSelfie(c.Request.Context(), actor(c), id)
 	if err != nil {
 		fail(c, err)
 		return

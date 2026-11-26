@@ -148,11 +148,17 @@ func (h *UserHandler) UpdateProfile(c *gin.Context) {
 // @Tags         users
 // @Security     BearerAuth
 // @Success      200  {object}  base.BaseResponse "Successfully deleted"
+// @Failure      409  {object}  base.BaseResponse "The user organizes an event that is running"
 // @Router       /users/profile [delete]
 func (h *UserHandler) DeleteAccount(c *gin.Context) {
 	userID := c.MustGet("userID").(uuid.UUID)
 
 	if err := h.userService.DeleteAccount(userID); err != nil {
+		if errors.Is(err, services.ErrOrganizesOngoingEvent) {
+			base.Error(c, http.StatusConflict,
+				"You organize an event that is running. End it first, then you can delete your account.", err.Error())
+			return
+		}
 		base.Error(c, http.StatusInternalServerError, "Failed to delete account", err.Error())
 		return
 	}

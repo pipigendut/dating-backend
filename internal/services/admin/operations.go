@@ -56,6 +56,16 @@ func (s *VerificationService) Reject(ctx context.Context, actor Actor, id uuid.U
 	return req, nil
 }
 
+// DeleteSelfie deletes the selfie of a decided request.
+func (s *VerificationService) DeleteSelfie(ctx context.Context, actor Actor, id uuid.UUID) (*entities.VerificationRequest, error) {
+	req, err := s.verifications.DeleteSelfie(ctx, id, *actor.adminID())
+	if err != nil {
+		return nil, err
+	}
+	s.auditor.Record(ctx, actor, ActionVerificationSelfieDelete, "verification", id.String(), map[string]any{"user_id": req.UserID})
+	return req, nil
+}
+
 // ---- media moderation ------------------------------------------------------
 
 type mediaStore interface {
@@ -96,7 +106,7 @@ func (s *MediaService) Delete(ctx context.Context, actor Actor, id uuid.UUID) er
 	}
 	if m.Purpose == entities.MediaPurposeVerificationSelfie {
 		// Selfies are the evidence of a verification decision.
-		return fmt.Errorf("%w: verification selfies are kept with their request", ErrForbidden)
+		return fmt.Errorf("%w: delete a verification selfie from its request under Verifications", ErrForbidden)
 	}
 	if err := s.backoffice.DetachMedia(ctx, id); err != nil {
 		return err

@@ -3399,6 +3399,12 @@ const docTemplateadmin = `{
                     },
                     {
                         "type": "string",
+                        "description": "kept or deleted",
+                        "name": "selfie",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
                         "description": "User ID",
                         "name": "user_id",
                         "in": "query"
@@ -3570,6 +3576,54 @@ const docTemplateadmin = `{
                                     }
                                 }
                             ]
+                        }
+                    }
+                }
+            }
+        },
+        "/verifications/{id}/selfie": {
+            "delete": {
+                "security": [
+                    {
+                        "AdminBearer": []
+                    }
+                ],
+                "tags": [
+                    "admin-verifications"
+                ],
+                "summary": "Delete the selfie of a decided request (biometric data); the request stays",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Request ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/admindto.VerificationResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "409": {
+                        "description": "Still pending, or already deleted",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
                         }
                     }
                 }
@@ -5454,6 +5508,13 @@ const docTemplateadmin = `{
                 },
                 "selfie": {
                     "$ref": "#/definitions/admindto.MediaResponse"
+                },
+                "selfie_deleted_at": {
+                    "description": "SelfieDeletedAt is set once an admin deleted the selfie; Selfie is then empty.",
+                    "type": "string"
+                },
+                "selfie_deleted_by": {
+                    "$ref": "#/definitions/admindto.AdminResponse"
                 },
                 "status": {
                     "type": "string"

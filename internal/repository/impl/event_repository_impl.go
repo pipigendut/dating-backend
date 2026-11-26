@@ -120,6 +120,15 @@ func (r *eventRepository) IsOrganizer(ctx context.Context, eventID, userID uuid.
 	return n > 0, err
 }
 
+func (r *eventRepository) OngoingOrganizedTitles(ctx context.Context, userID uuid.UUID) ([]string, error) {
+	var titles []string
+	err := r.db.WithContext(ctx).Table("events e").
+		Joins("JOIN event_organizers o ON o.event_id = e.id").
+		Where("o.user_id = ? AND e.status = ?", userID, entities.EventStatusOngoing).
+		Order("e.title").Pluck("e.title", &titles).Error
+	return titles, err
+}
+
 func (r *eventRepository) IsParticipant(ctx context.Context, eventID, entityID uuid.UUID) (bool, error) {
 	var n int64
 	err := r.db.WithContext(ctx).Model(&entities.EventParticipant{}).

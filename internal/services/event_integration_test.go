@@ -453,3 +453,43 @@ func TestEventParticipantsHideBlockedPeople(t *testing.T) {
 		t.Errorf("the organizer sees %v; everyone must be listed", n)
 	}
 }
+
+func TestOrganizerCannotDeleteAccountWhileEventRuns(t *testing.T) {
+	f := newEventFixture(t)
+	users := NewUserService(impl.NewUserRepo(f.db), impl.NewJobRepository(f.db), impl.NewSessionRepo(f.db), nil, nil, nil, f.repo)
+	org := f.user("busy-organizer")
+	e := f.event(entities.EventStatusOngoing, 10, 10, org)
+
+	err := users.DeleteAccount(org.ID)
+	if !errors.Is(err, ErrOrganizesOngoingEvent) || !strings.Contains(err.Error(), e.Title) {
+		t.Fatalf("deleting while organizing a running event: err = %v, want ErrOrganizesOngoingEvent naming %q", err, e.Title)
+	}
+	var left int64
+	f.db.Model(&entities.User{}).Where("id = ?", org.ID).Count(&left)
+	if left != 1 {
+		t.Fatal("the account was deleted anyway")
+	}
+
+	// Published, ended and cancelled events do not hold the account.
+	for _, status := range []entities.EventStatus{entities.EventStatusPublished, entities.EventStatusEnded, entities.EventStatusCancelled} {
+		f.event(status, 10, 10, org)
+	}
+	if ok, err := f.repo.SetStatus(context.Background(), e.ID, []entities.EventStatus{entities.EventStatusOngoing}, entities.EventStatusEnded, time.Now()); err != nil || !ok {
+		t.Fatalf("ending: %v %v", ok, err)
+	}
+	if err := users.DeleteAccount(org.ID); err != nil {
+		t.Fatalf("deleting after the event ended: %v", err)
+	}
+	f.db.Model(&entities.User{}).Where("id = ?", org.ID).Count(&left)
+	if left != 0 {
+		t.Fatal("the account was not deleted after the event ended")
+	}
+
+	// A participant (not an organizer) of a running event can always leave.
+	org2, guest := f.user("organizer-2"), f.user("guest")
+	running := f.event(entities.EventStatusOngoing, 10, 10, org2)
+	f.join(org2, guest, running)
+	if err := users.DeleteAccount(guest.ID); err != nil {
+		t.Fatalf("a participant deleting their account: %v", err)
+	}
+}

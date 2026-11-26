@@ -64,7 +64,8 @@ func fail(c *gin.Context, err error) {
 		status, message = http.StatusForbidden, err.Error()
 	case errors.Is(err, adminsvc.ErrNotFound), errors.Is(err, services.ErrVerificationNotFound), errors.Is(err, services.ErrMediaNotFound):
 		status, message = http.StatusNotFound, err.Error()
-	case errors.Is(err, adminsvc.ErrConflict), errors.Is(err, services.ErrVerificationNotPending), errors.Is(err, services.ErrMediaNotReady):
+	case errors.Is(err, adminsvc.ErrConflict), errors.Is(err, services.ErrVerificationNotPending), errors.Is(err, services.ErrMediaNotReady),
+		errors.Is(err, services.ErrVerificationSelfiePending), errors.Is(err, services.ErrVerificationSelfieDeleted):
 		status, message = http.StatusConflict, err.Error()
 	case errors.Is(err, services.ErrMediaTooLarge):
 		status, message = http.StatusRequestEntityTooLarge, err.Error()
