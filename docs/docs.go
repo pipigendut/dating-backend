@@ -3253,14 +3253,14 @@ const docTemplate = `{
                 }
             }
         },
-        "/swipe/undo": {
+        "/swipe/rewind": {
             "post": {
                 "security": [
                     {
                         "BearerAuth": []
                     }
                 ],
-                "description": "Takes back the swiper's most recent swipe, which must be on swiped_entity_id. For plans with the undo_swipe feature. A pass that had cleared the other side's like restores it; an undone crush is refunded. A like that already matched cannot be undone.",
+                "description": "Takes back the swiper's most recent swipe when it was a dislike on swiped_entity_id, so the card can be seen again. Likes and crushes cannot be rewound. For plans with the rewind feature. A dislike that had cleared the other side's like restores it.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3270,15 +3270,15 @@ const docTemplate = `{
                 "tags": [
                     "swipe"
                 ],
-                "summary": "Undo the last swipe",
+                "summary": "Rewind the last dislike",
                 "parameters": [
                     {
-                        "description": "Swipe to undo",
+                        "description": "Dislike to rewind",
                         "name": "request",
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/dtov1.UndoSwipeRequest"
+                            "$ref": "#/definitions/dtov1.RewindSwipeRequest"
                         }
                     }
                 ],
@@ -3286,19 +3286,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "allOf": [
-                                {
-                                    "$ref": "#/definitions/base.BaseResponse"
-                                },
-                                {
-                                    "type": "object",
-                                    "properties": {
-                                        "data": {
-                                            "$ref": "#/definitions/dtov1.UndoSwipeResponse"
-                                        }
-                                    }
-                                }
-                            ]
+                            "$ref": "#/definitions/base.BaseResponse"
                         }
                     },
                     "402": {
@@ -3308,7 +3296,7 @@ const docTemplate = `{
                         }
                     },
                     "409": {
-                        "description": "Not the last swipe, or it became a match",
+                        "description": "Not the last swipe, or not a dislike",
                         "schema": {
                             "$ref": "#/definitions/base.BaseResponse"
                         }
@@ -5039,6 +5027,21 @@ const docTemplate = `{
                 }
             }
         },
+        "dtov1.RewindSwipeRequest": {
+            "type": "object",
+            "required": [
+                "swiped_entity_id",
+                "swiper_entity_id"
+            ],
+            "properties": {
+                "swiped_entity_id": {
+                    "type": "string"
+                },
+                "swiper_entity_id": {
+                    "type": "string"
+                }
+            }
+        },
         "dtov1.SentLikeResponse": {
             "type": "object",
             "properties": {
@@ -5119,29 +5122,6 @@ const docTemplate = `{
                 "token": {
                     "type": "string",
                     "example": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
-                }
-            }
-        },
-        "dtov1.UndoSwipeRequest": {
-            "type": "object",
-            "required": [
-                "swiped_entity_id",
-                "swiper_entity_id"
-            ],
-            "properties": {
-                "swiped_entity_id": {
-                    "type": "string"
-                },
-                "swiper_entity_id": {
-                    "type": "string"
-                }
-            }
-        },
-        "dtov1.UndoSwipeResponse": {
-            "type": "object",
-            "properties": {
-                "direction": {
-                    "type": "string"
                 }
             }
         },

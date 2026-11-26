@@ -50,11 +50,11 @@ var Defaults = map[string]Default{
 	"device":                user(20, time.Minute),
 	"media-upload":          user(60, time.Minute),
 
-	"swipe":      user(60, time.Minute), // faster than a person can swipe: a script
-	"unmatch":    user(30, time.Minute), // unmatch and unlike
-	"swipe-undo": user(30, time.Minute), // subscribers taking back their last swipe
-	"block":      user(30, time.Minute), // block and unblock share it, so toggling cannot flood
-	"report":     user(10, time.Hour),   // reports of people, groups and event comments
+	"swipe":        user(60, time.Minute), // faster than a person can swipe: a script
+	"unmatch":      user(30, time.Minute), // unmatch and unlike
+	"swipe-rewind": user(30, time.Minute), // subscribers taking back their last dislike
+	"block":        user(30, time.Minute), // block and unblock share it, so toggling cannot flood
+	"report":       user(10, time.Hour),   // reports of people, groups and event comments
 
 	"chat-message":      user(30, time.Minute), // over the WebSocket and the GIF endpoint
 	"chat-message-hour": user(300, time.Hour),  // stops scripted messages to many matches

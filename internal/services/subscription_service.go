@@ -15,8 +15,6 @@ type SubscriptionService interface {
 	HasFeature(ctx context.Context, userID uuid.UUID, featureKey string) (bool, interface{}, error)
 	GetConsumables(ctx context.Context, userID uuid.UUID) (map[string]int, error)
 	UseConsumable(ctx context.Context, userID uuid.UUID, consumableType string) (bool, error)
-	// RefundConsumable gives one item back (an undone crush).
-	RefundConsumable(ctx context.Context, userID uuid.UUID, consumableType string) error
 	IsBoosted(ctx context.Context, entityID uuid.UUID) (bool, *time.Time, error)
 	// BoostStatus is IsBoosted for an entity the user may act as.
 	BoostStatus(ctx context.Context, userID, entityID uuid.UUID) (bool, *time.Time, error)
@@ -114,10 +112,6 @@ func (s *subscriptionService) UseConsumable(ctx context.Context, userID uuid.UUI
 	}
 
 	return false, nil
-}
-
-func (s *subscriptionService) RefundConsumable(ctx context.Context, userID uuid.UUID, consumableType string) error {
-	return s.repo.UpdateConsumable(ctx, userID, consumableType, 1)
 }
 
 func (s *subscriptionService) IsBoosted(ctx context.Context, entityID uuid.UUID) (bool, *time.Time, error) {

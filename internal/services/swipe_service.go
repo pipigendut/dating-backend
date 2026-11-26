@@ -3,7 +3,6 @@ package services
 import (
 	"context"
 	"errors"
-	"log"
 	"time"
 
 	"github.com/google/uuid"
@@ -22,13 +21,14 @@ type SwipeService interface {
 	DeleteMatch(ctx context.Context, userID, swiperEntityID, targetEntityID uuid.UUID) error
 	GetLikesSummary(ctx context.Context, userID uuid.UUID) (*LikesSummary, error)
 	Unlike(ctx context.Context, userID, swiperEntityID, targetEntityID uuid.UUID) error
-	// UndoSwipe takes back the swiper's most recent swipe, which must be on
-	// swipedEntityID. Subscribers with the undo_swipe feature only.
-	UndoSwipe(ctx context.Context, userID, swiperEntityID, swipedEntityID uuid.UUID) (entities.SwipeDirection, error)
+	// RewindSwipe takes back the swiper's most recent swipe when it was a
+	// dislike (pass) on swipedEntityID, so the card can be seen again. Likes
+	// and crushes are never taken back. Subscribers with the rewind feature only.
+	RewindSwipe(ctx context.Context, userID, swiperEntityID, swipedEntityID uuid.UUID) error
 }
 
-// FeatureUndoSwipe is the plan feature that allows undoing a swipe.
-const FeatureUndoSwipe = "undo_swipe"
+// FeatureRewind is the plan feature that allows rewinding a dislike.
+const FeatureRewind = "rewind"
 
 type SwipeFilter struct {
 	SwiperEntityID    uuid.UUID
@@ -812,7 +812,7 @@ func (s *swipeService) CreateSwipe(ctx context.Context, swiperUserID, swiperEnti
 		case entities.SwipeDirectionPass:
 			// If we pass, and they liked us, clear their like record
 			// This effectively removes them from our 'Likes You' list.
-			// The pass keeps what it cleared, so an undo can restore it.
+			// The pass keeps what it cleared, so a rewind can restore it.
 			var theirs entities.Swipe
 			err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 				Where("swiper_entity_id = ? AND swiped_entity_id = ? AND direction IN ?",
@@ -1086,66 +1086,54 @@ func (s *swipeService) GetLikesSummary(ctx context.Context, userID uuid.UUID) (*
 }
 
 // Unlike withdraws the like swiperEntityID gave targetEntityID, on behalf of userID.
-func (s *swipeService) UndoSwipe(ctx context.Context, userID, swiperEntityID, swipedEntityID uuid.UUID) (entities.SwipeDirection, error) {
+func (s *swipeService) RewindSwipe(ctx context.Context, userID, swiperEntityID, swipedEntityID uuid.UUID) error {
 	if err := s.requireEntityOwner(ctx, userID, swiperEntityID); err != nil {
-		return "", err
+		return err
 	}
-	allowed, _, err := s.subscription.HasFeature(ctx, userID, FeatureUndoSwipe)
+	allowed, _, err := s.subscription.HasFeature(ctx, userID, FeatureRewind)
 	if err != nil {
-		return "", err
+		return err
 	}
 	if !allowed {
-		return "", ErrUndoNotInPlan
+		return ErrRewindNotInPlan
 	}
 
-	var undone entities.Swipe
-	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// The user row serializes this with the user's swipes (CreateSwipe
-		// locks it too), so the "most recent" swipe cannot change under us.
+		// locks it too), so the most recent swipe cannot change under us.
 		var user entities.User
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&user, "id = ?", userID).Error; err != nil {
 			return err
 		}
 
-		// Only the most recent swipe can be taken back.
-		err := tx.Where("swiper_entity_id = ?", swiperEntityID).
-			Order("updated_at DESC").First(&undone).Error
-		if errors.Is(err, gorm.ErrRecordNotFound) || (err == nil && undone.SwipedEntityID != swipedEntityID) {
-			return ErrNothingToUndo
+		// Only the most recent swipe can be rewound...
+		var last entities.Swipe
+		err := tx.Where("swiper_entity_id = ?", swiperEntityID).Order("updated_at DESC").First(&last).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) || (err == nil && last.SwipedEntityID != swipedEntityID) {
+			return ErrNothingToRewind
 		}
 		if err != nil {
 			return err
 		}
-
-		// A like that became a match stays: there is a conversation now.
-		if undone.Direction != entities.SwipeDirectionPass {
-			id1, id2 := swiperEntityID, swipedEntityID
-			if id1.String() > id2.String() {
-				id1, id2 = id2, id1
-			}
-			var matched int64
-			if err := tx.Model(&entities.Match{}).Where("entity1_id = ? AND entity2_id = ?", id1, id2).Count(&matched).Error; err != nil {
-				return err
-			}
-			if matched > 0 {
-				return ErrUndoMatched
-			}
+		// ...and only a dislike: a like or a crush has been sent and stays.
+		if last.Direction != entities.SwipeDirectionPass {
+			return ErrRewindOnlyDislike
 		}
 
-		if err := tx.Delete(&undone).Error; err != nil {
+		if err := tx.Delete(&last).Error; err != nil {
 			return err
 		}
 
-		// The pass had cleared their like: it comes back as it was.
-		if undone.Direction == entities.SwipeDirectionPass && undone.ClearedLikeDirection != nil {
+		// The dislike had cleared their like: it comes back as it was.
+		if last.ClearedLikeDirection != nil {
 			restored := entities.Swipe{
 				SwiperEntityID: swipedEntityID,
 				SwipedEntityID: swiperEntityID,
-				Direction:      *undone.ClearedLikeDirection,
+				Direction:      *last.ClearedLikeDirection,
 			}
-			if undone.ClearedLikeAt != nil {
-				restored.CreatedAt = *undone.ClearedLikeAt
-				restored.UpdatedAt = *undone.ClearedLikeAt
+			if last.ClearedLikeAt != nil {
+				restored.CreatedAt = *last.ClearedLikeAt
+				restored.UpdatedAt = *last.ClearedLikeAt
 			}
 			// They may have swiped again since: theirs wins.
 			if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&restored).Error; err != nil {
@@ -1153,27 +1141,13 @@ func (s *swipeService) UndoSwipe(ctx context.Context, userID, swiperEntityID, sw
 			}
 		}
 
-		// The free daily count gets the swipe back (a crush never used it).
+		// A free user's daily count gets the swipe back.
 		today := time.Now().UTC().Format(time.DateOnly)
-		if !user.IsPremium && undone.Direction != entities.SwipeDirectionCrush &&
-			user.SwipeCountToday > 0 && user.SwipeCountDate != nil && user.SwipeCountDate.Format(time.DateOnly) == today {
-			if err := tx.Model(&user).Update("swipe_count_today", user.SwipeCountToday-1).Error; err != nil {
-				return err
-			}
+		if !user.IsPremium && user.SwipeCountToday > 0 && user.SwipeCountDate != nil && user.SwipeCountDate.Format(time.DateOnly) == today {
+			return tx.Model(&user).Update("swipe_count_today", user.SwipeCountToday-1).Error
 		}
 		return nil
 	})
-	if err != nil {
-		return "", err
-	}
-
-	// The crush spent on it comes back.
-	if undone.Direction == entities.SwipeDirectionCrush {
-		if err := s.subscription.RefundConsumable(ctx, userID, "crush"); err != nil {
-			log.Printf("[Swipe] undo of a crush by %s: refunding the crush failed: %v", userID, err)
-		}
-	}
-	return undone.Direction, nil
 }
 
 func (s *swipeService) Unlike(ctx context.Context, userID, swiperEntityID, targetEntityID uuid.UUID) error {

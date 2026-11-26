@@ -879,6 +879,16 @@ definitions:
     - entity_id
     - reason
     type: object
+  dtov1.RewindSwipeRequest:
+    properties:
+      swiped_entity_id:
+        type: string
+      swiper_entity_id:
+        type: string
+    required:
+    - swiped_entity_id
+    - swiper_entity_id
+    type: object
   dtov1.SentLikeResponse:
     properties:
       created_at:
@@ -933,21 +943,6 @@ definitions:
         type: string
       token:
         example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
-        type: string
-    type: object
-  dtov1.UndoSwipeRequest:
-    properties:
-      swiped_entity_id:
-        type: string
-      swiper_entity_id:
-        type: string
-    required:
-    - swiped_entity_id
-    - swiper_entity_id
-    type: object
-  dtov1.UndoSwipeResponse:
-    properties:
-      direction:
         type: string
     type: object
   dtov1.UpdateProfileRequest:
@@ -3065,44 +3060,39 @@ paths:
       summary: Get sent likes
       tags:
       - swipe
-  /swipe/undo:
+  /swipe/rewind:
     post:
       consumes:
       - application/json
-      description: Takes back the swiper's most recent swipe, which must be on swiped_entity_id.
-        For plans with the undo_swipe feature. A pass that had cleared the other side's
-        like restores it; an undone crush is refunded. A like that already matched
-        cannot be undone.
+      description: Takes back the swiper's most recent swipe when it was a dislike
+        on swiped_entity_id, so the card can be seen again. Likes and crushes cannot
+        be rewound. For plans with the rewind feature. A dislike that had cleared
+        the other side's like restores it.
       parameters:
-      - description: Swipe to undo
+      - description: Dislike to rewind
         in: body
         name: request
         required: true
         schema:
-          $ref: '#/definitions/dtov1.UndoSwipeRequest'
+          $ref: '#/definitions/dtov1.RewindSwipeRequest'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            allOf:
-            - $ref: '#/definitions/base.BaseResponse'
-            - properties:
-                data:
-                  $ref: '#/definitions/dtov1.UndoSwipeResponse'
-              type: object
+            $ref: '#/definitions/base.BaseResponse'
         "402":
           description: Not in the user's plan
           schema:
             $ref: '#/definitions/base.BaseResponse'
         "409":
-          description: Not the last swipe, or it became a match
+          description: Not the last swipe, or not a dislike
           schema:
             $ref: '#/definitions/base.BaseResponse'
       security:
       - BearerAuth: []
-      summary: Undo the last swipe
+      summary: Rewind the last dislike
       tags:
       - swipe
   /swipe/unlike/{entity_id}:

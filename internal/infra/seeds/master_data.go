@@ -169,7 +169,7 @@ func SeedMasterData(db *gorm.DB) error {
 			{"f0000000-0000-0000-0000-000000000005", premiumID, "see_likes", true, "Match+", "Eye", "See Who Likes You", false, 0},
 			{"f0000000-0000-0000-0000-000000000006", premiumID, "priority_likes", true, "Match+", "Star", "Priority Likes", false, 0},
 			{"f0000000-0000-0000-0000-000000000007", premiumID, "unlimited_likes", true, "Match+", "Heart", "Unlimited Likes", false, 0},
-			{"f0000000-0000-0000-0000-100000000002", premiumID, "undo_swipe", true, "Take Control", "RotateCcw", "Undo swipe", false, 0},
+			{"f0000000-0000-0000-0000-100000000002", premiumID, "rewind", true, "Take Control", "RotateCcw", "Rewind", false, 0},
 			{"f0000000-0000-0000-0000-000000000013", premiumID, "monthly_boost", true, "Take Control", "Zap", "1 free boost per month", true, 1},
 
 			{"f0000000-0000-0000-0000-000000000008", ultimateID, "hide_ads", true, "Take Control", "ShieldOff", "Hide Ads", false, 0},
@@ -179,7 +179,7 @@ func SeedMasterData(db *gorm.DB) error {
 			{"f0000000-0000-0000-0000-000000000012", ultimateID, "passport_mode", true, "Take Control", "Globe", "Passport Mode", false, 0},
 			{"f0000000-0000-0000-0000-000000000014", ultimateID, "monthly_boost", true, "Take Control", "Zap", "1 free boost per month", true, 1},
 			{"f0000000-0000-0000-0000-000000000015", ultimateID, "monthly_crush", true, "Match+", "Crown", "5 free crushes per week", true, 5},
-			{"f0000000-0000-0000-0000-100000000003", ultimateID, "undo_swipe", true, "Take Control", "RotateCcw", "Undo swipe", false, 0},
+			{"f0000000-0000-0000-0000-100000000003", ultimateID, "rewind", true, "Take Control", "RotateCcw", "Rewind", false, 0},
 		}
 
 		for _, f := range featureList {

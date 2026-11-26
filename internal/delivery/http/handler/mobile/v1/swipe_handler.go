@@ -320,36 +320,35 @@ func (h *SwipeHandler) Unlike(c *gin.Context) {
 	base.OK(c, nil)
 }
 
-// UndoSwipe godoc
-// @Summary      Undo the last swipe
-// @Description  Takes back the swiper's most recent swipe, which must be on swiped_entity_id. For plans with the undo_swipe feature. A pass that had cleared the other side's like restores it; an undone crush is refunded. A like that already matched cannot be undone.
+// RewindSwipe godoc
+// @Summary      Rewind the last dislike
+// @Description  Takes back the swiper's most recent swipe when it was a dislike on swiped_entity_id, so the card can be seen again. Likes and crushes cannot be rewound. For plans with the rewind feature. A dislike that had cleared the other side's like restores it.
 // @Tags         swipe
 // @Accept       json
 // @Produce      json
 // @Security     BearerAuth
-// @Param        request body dtov1.UndoSwipeRequest true "Swipe to undo"
-// @Success      200  {object}  base.BaseResponse{data=dtov1.UndoSwipeResponse}
+// @Param        request body dtov1.RewindSwipeRequest true "Dislike to rewind"
+// @Success      200  {object}  base.BaseResponse
 // @Failure      402  {object}  base.BaseResponse "Not in the user's plan"
-// @Failure      409  {object}  base.BaseResponse "Not the last swipe, or it became a match"
-// @Router       /swipe/undo [post]
-func (h *SwipeHandler) UndoSwipe(c *gin.Context) {
+// @Failure      409  {object}  base.BaseResponse "Not the last swipe, or not a dislike"
+// @Router       /swipe/rewind [post]
+func (h *SwipeHandler) RewindSwipe(c *gin.Context) {
 	userID := c.MustGet("userID").(uuid.UUID)
-	var req dtov1.UndoSwipeRequest
+	var req dtov1.RewindSwipeRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		base.Error(c, http.StatusBadRequest, "Invalid request", err.Error())
 		return
 	}
-	direction, err := h.swipeService.UndoSwipe(c.Request.Context(), userID, req.SwiperEntityID, req.SwipedEntityID)
-	if err != nil {
+	if err := h.swipeService.RewindSwipe(c.Request.Context(), userID, req.SwiperEntityID, req.SwipedEntityID); err != nil {
 		status := swipeErrorStatus(err)
-		message := "Failed to undo the swipe"
+		message := "Failed to rewind the swipe"
 		if status != http.StatusInternalServerError {
 			message = err.Error()
 		}
 		base.Error(c, status, message, err.Error())
 		return
 	}
-	base.OK(c, dtov1.UndoSwipeResponse{Direction: string(direction)})
+	base.OK(c, nil)
 }
 
 func (h *SwipeHandler) parseUUIDs(strs []string) []uuid.UUID {
@@ -418,9 +417,9 @@ func swipeErrorStatus(err error) int {
 		return http.StatusNotFound
 	case errors.Is(err, services.ErrDailySwipeLimitReached):
 		return http.StatusTooManyRequests
-	case errors.Is(err, services.ErrInsufficientCrushBalance), errors.Is(err, services.ErrUndoNotInPlan):
+	case errors.Is(err, services.ErrInsufficientCrushBalance), errors.Is(err, services.ErrRewindNotInPlan):
 		return http.StatusPaymentRequired
-	case errors.Is(err, services.ErrNothingToUndo), errors.Is(err, services.ErrUndoMatched):
+	case errors.Is(err, services.ErrNothingToRewind), errors.Is(err, services.ErrRewindOnlyDislike):
 		return http.StatusConflict
 	}
 	return http.StatusInternalServerError

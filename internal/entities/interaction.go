@@ -24,7 +24,7 @@ type Swipe struct {
 	PriorityScore  int            `gorm:"default:0;index" json:"priority_score"`
 	ProcessedAt    *time.Time     `gorm:"index" json:"processed_at,omitempty"`
 	// ClearedLike* record the like this pass cleared (the other side had
-	// liked us), so undoing the pass can restore it.
+	// liked us), so rewinding the pass can restore it.
 	ClearedLikeDirection *SwipeDirection `gorm:"type:varchar(20)" json:"-"`
 	ClearedLikeAt        *time.Time      `json:"-"`
 
