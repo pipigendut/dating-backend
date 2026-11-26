@@ -97,9 +97,10 @@ func NewSwipeService(
 }
 
 // withRanking fills the ranking configs into a candidate query: the bonus of
-// premium and boosted profiles, and how much the score weighs against chance.
-// They are numbers read from the configs, never user input.
-func (s *swipeService) withRanking(query string) string {
+// premium and boosted profiles and of those who sent the swiper a crush, and
+// how much the score weighs against chance. They are numbers read from the
+// configs and the swiper's id, never user input.
+func (s *swipeService) withRanking(query string, swiperEntityID uuid.UUID) string {
 	num := func(key string, def float64) string {
 		return strconv.FormatFloat(s.config.GetFloat(key, def), 'f', -1, 64)
 	}
@@ -108,6 +109,8 @@ func (s *swipeService) withRanking(query string) string {
 		"{{boost_score}}", num("boost_score", 200),
 		"{{score_weight}}", num("score_weight", 0.7),
 		"{{random_weight}}", num("random_weight", 0.3),
+		"{{crush_score_bonus}}", num("crush_score_bonus", 500),
+		"{{swiper_entity}}", swiperEntityID.String(),
 	).Replace(query)
 }
 
@@ -175,7 +178,10 @@ func (s *swipeService) GetSwipeUserCandidates(ctx context.Context, userID uuid.U
 					GREATEST(0, 100 - EXTRACT(EPOCH FROM (NOW() - COALESCE(u.last_active_at, e.updated_at)))/3600) +
 					CASE WHEN u.is_premium = true THEN {{premium_score}} ELSE 0 END +
 					CASE WHEN EXISTS (SELECT 1 FROM entity_boosts eb WHERE eb.entity_id = e.id AND eb.expires_at > NOW()) THEN {{boost_score}} ELSE 0 END -
-					CASE WHEN ru.id IS NOT NULL THEN 1000 ELSE 0 END
+					CASE WHEN ru.id IS NOT NULL THEN 1000 ELSE 0 END +
+					-- They sent the swiper a crush: show them early.
+					CASE WHEN EXISTS (SELECT 1 FROM swipes cs WHERE cs.swiper_entity_id = e.id
+						AND cs.swiped_entity_id = '{{swiper_entity}}' AND cs.direction = 'CRUSH') THEN {{crush_score_bonus}} ELSE 0 END
 				) as raw_score,
 				ri.last_shown
 			FROM entities e
@@ -278,7 +284,7 @@ func (s *swipeService) GetSwipeUserCandidates(ctx context.Context, userID uuid.U
 	args = append(args, limit)
 
 	var resultIDs []uuid.UUID
-	if err := s.db.WithContext(ctx).Raw(s.withRanking(query), args...).Scan(&resultIDs).Error; err != nil {
+	if err := s.db.WithContext(ctx).Raw(s.withRanking(query, filter.SwiperEntityID), args...).Scan(&resultIDs).Error; err != nil {
 		return nil, err
 	}
 
@@ -401,7 +407,10 @@ func (s *swipeService) GetSwipeGroupCandidates(ctx context.Context, userID uuid.
 					GREATEST(0, 100 - EXTRACT(EPOCH FROM (NOW() - COALESCE(u.last_active_at, uo.last_active_at, e.updated_at)))/3600) +
 					CASE WHEN (u.is_premium = true OR uo.is_premium = true) THEN {{premium_score}} ELSE 0 END +
 					CASE WHEN EXISTS (SELECT 1 FROM entity_boosts eb WHERE eb.entity_id = e.id AND eb.expires_at > NOW()) THEN {{boost_score}} ELSE 0 END -
-					CASE WHEN ru.id IS NOT NULL THEN 1000 ELSE 0 END
+					CASE WHEN ru.id IS NOT NULL THEN 1000 ELSE 0 END +
+					-- They sent the swiper a crush: show them early.
+					CASE WHEN EXISTS (SELECT 1 FROM swipes cs WHERE cs.swiper_entity_id = e.id
+						AND cs.swiped_entity_id = '{{swiper_entity}}' AND cs.direction = 'CRUSH') THEN {{crush_score_bonus}} ELSE 0 END
 				) as raw_score,
 				ri.last_shown
 			FROM entities e
@@ -521,7 +530,7 @@ func (s *swipeService) GetSwipeGroupCandidates(ctx context.Context, userID uuid.
 	args = append(args, limit)
 
 	var resultIDs []uuid.UUID
-	if err := s.db.WithContext(ctx).Raw(s.withRanking(query), args...).Scan(&resultIDs).Error; err != nil {
+	if err := s.db.WithContext(ctx).Raw(s.withRanking(query, filter.SwiperEntityID), args...).Scan(&resultIDs).Error; err != nil {
 		return nil, err
 	}
 
@@ -863,7 +872,12 @@ func (s *swipeService) CreateSwipe(ctx context.Context, swiperUserID, swiperEnti
 			// No match yet — notify the swiped entity
 			if s.notify != nil {
 				isCrush := direction == entities.SwipeDirectionCrush
-				_ = s.notify.TriggerLikeNotification(context.Background(), swiperEntityID, swipedEntityID, isCrush)
+				// A like is told when it shows in their list; a crush at once.
+				var after time.Duration
+				if !isCrush {
+					after = s.likeNotificationDelay(ctx, swipedEntityID)
+				}
+				_ = s.notify.TriggerLikeNotification(context.Background(), swiperEntityID, swipedEntityID, isCrush, after)
 			}
 		}
 	}
@@ -902,11 +916,34 @@ func (s *swipeService) getUserEntityIDs(ctx context.Context, userID uuid.UUID) [
 	return uuids
 }
 
+// likeDelayMinutes is how old a like must be before userID sees it: a while
+// for everyone (so a like cannot be traced to the profile just swiped), less
+// for premium users. Crushes are never held back.
+func (s *swipeService) likeDelayMinutes(ctx context.Context, userID uuid.UUID) int {
+	var premium bool
+	s.db.WithContext(ctx).Model(&entities.User{}).Select("is_premium").Where("id = ?", userID).Scan(&premium)
+	if premium {
+		return s.config.GetInt("incoming_like_delay_premium", 10)
+	}
+	return s.config.GetInt("incoming_like_delay_free", 60)
+}
+
+// likeNotificationDelay is when the target hears of a like: once it shows in
+// their list. A user's own plan decides; a group gets the free delay (its
+// members see it at different times, so the notice waits for the latest).
+func (s *swipeService) likeNotificationDelay(ctx context.Context, targetEntityID uuid.UUID) time.Duration {
+	var target entities.User
+	if err := s.db.WithContext(ctx).Select("id").First(&target, "entity_id = ?", targetEntityID).Error; err == nil {
+		return time.Duration(s.likeDelayMinutes(ctx, target.ID)) * time.Minute
+	}
+	return time.Duration(s.config.GetInt("incoming_like_delay_free", 60)) * time.Minute
+}
+
 func (s *swipeService) GetIncomingLikes(ctx context.Context, userID uuid.UUID, limit, offset int) ([]IncomingLike, error) {
 	expiryHours := s.config.GetInt("like_expiry_hours", 72)
 	entityIDs := s.getUserEntityIDs(ctx, userID)
 
-	swipes, err := s.swipeRepo.GetLikesYou(ctx, entityIDs, limit, offset, expiryHours)
+	swipes, err := s.swipeRepo.GetLikesYou(ctx, entityIDs, limit, offset, expiryHours, s.likeDelayMinutes(ctx, userID))
 	if err != nil {
 		return nil, err
 	}
@@ -1073,14 +1110,15 @@ func (s *swipeService) DeleteMatch(ctx context.Context, userID, swiperEntityID, 
 func (s *swipeService) GetLikesSummary(ctx context.Context, userID uuid.UUID) (*LikesSummary, error) {
 	expiryHours := s.config.GetInt("like_expiry_hours", 72)
 	entityIDs := s.getUserEntityIDs(ctx, userID)
+	delay := s.likeDelayMinutes(ctx, userID)
 
-	count, err := s.swipeRepo.CountLikesYou(ctx, entityIDs, expiryHours)
+	count, err := s.swipeRepo.CountLikesYou(ctx, entityIDs, expiryHours, delay)
 	if err != nil {
 		return nil, err
 	}
 
 	// Get the last liker photo
-	lastLikes, err := s.swipeRepo.GetLikesYou(ctx, entityIDs, 1, 0, expiryHours)
+	lastLikes, err := s.swipeRepo.GetLikesYou(ctx, entityIDs, 1, 0, expiryHours, delay)
 	var lastPhoto *entities.Media
 	if err == nil && len(lastLikes) > 0 {
 		var lastLikerEnt entities.Entity

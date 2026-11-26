@@ -52,11 +52,12 @@ func (r *swipeRepository) GetLikesSent(ctx context.Context, entityIDs []uuid.UUI
 	return swipes, err
 }
 
-func (r *swipeRepository) GetLikesYou(ctx context.Context, entityIDs []uuid.UUID, limit, offset, expiryHours int) ([]entities.Swipe, error) {
+func (r *swipeRepository) GetLikesYou(ctx context.Context, entityIDs []uuid.UUID, limit, offset, expiryHours, delayMinutes int) ([]entities.Swipe, error) {
 	var swipes []entities.Swipe
 	err := r.db.WithContext(ctx).
 		Where("swiped_entity_id IN ? AND direction IN ?", entityIDs, []entities.SwipeDirection{entities.SwipeDirectionLike, entities.SwipeDirectionCrush}).
 		Where("updated_at > NOW() - CAST(? AS FLOAT) * INTERVAL '1 hour'", expiryHours).
+		Where(likeVisible, entities.SwipeDirectionCrush, delayMinutes).
 		Where("NOT EXISTS (SELECT 1 FROM matches m WHERE (m.entity1_id = swipes.swiper_entity_id AND m.entity2_id = swipes.swiped_entity_id) OR (m.entity1_id = swipes.swiped_entity_id AND m.entity2_id = swipes.swiper_entity_id))").
 		Where("(swiped_entity_id, swiper_entity_id) NOT IN (?)", blockedPairs(r.db, entityIDs)).
 		Order("updated_at DESC").
@@ -65,16 +66,31 @@ func (r *swipeRepository) GetLikesYou(ctx context.Context, entityIDs []uuid.UUID
 	return swipes, err
 }
 
-func (r *swipeRepository) CountLikesYou(ctx context.Context, entityIDs []uuid.UUID, expiryHours int) (int64, error) {
+func (r *swipeRepository) CountLikesYou(ctx context.Context, entityIDs []uuid.UUID, expiryHours, delayMinutes int) (int64, error) {
 	var count int64
 	err := r.db.WithContext(ctx).
 		Model(&entities.Swipe{}).
 		Where("swiped_entity_id IN ? AND direction IN ?", entityIDs, []entities.SwipeDirection{entities.SwipeDirectionLike, entities.SwipeDirectionCrush}).
 		Where("created_at > NOW() - CAST(? AS FLOAT) * INTERVAL '1 hour'", expiryHours).
+		Where(likeVisible, entities.SwipeDirectionCrush, delayMinutes).
 		Where("NOT EXISTS (SELECT 1 FROM matches m WHERE (m.entity1_id = swipes.swiper_entity_id AND m.entity2_id = swipes.swiped_entity_id) OR (m.entity1_id = swipes.swiped_entity_id AND m.entity2_id = swipes.swiper_entity_id))").
 		Where("(swiped_entity_id, swiper_entity_id) NOT IN (?)", blockedPairs(r.db, entityIDs)).
 		Count(&count).Error
 	return count, err
+}
+
+// likeVisible: a crush shows at once, a like once it is old enough.
+const likeVisible = "(direction = ? OR updated_at <= NOW() - CAST(? AS FLOAT) * INTERVAL '1 minute')"
+
+func (r *swipeRepository) LikeStands(ctx context.Context, likerEntityID, targetEntityID uuid.UUID) (bool, error) {
+	var n int64
+	err := r.db.WithContext(ctx).Model(&entities.Swipe{}).
+		Where("swiper_entity_id = ? AND swiped_entity_id = ? AND direction IN ?", likerEntityID, targetEntityID,
+			[]entities.SwipeDirection{entities.SwipeDirectionLike, entities.SwipeDirectionCrush}).
+		Where("NOT EXISTS (SELECT 1 FROM matches m WHERE (m.entity1_id = ? AND m.entity2_id = ?) OR (m.entity1_id = ? AND m.entity2_id = ?))",
+			likerEntityID, targetEntityID, targetEntityID, likerEntityID).
+		Count(&n).Error
+	return n > 0, err
 }
 
 func (r *swipeRepository) DeleteMatch(ctx context.Context, entity1ID, entity2ID uuid.UUID) error {

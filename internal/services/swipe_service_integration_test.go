@@ -20,10 +20,16 @@ import (
 // fakeConfig serves the app configs the swipe service reads.
 type fakeConfig struct {
 	ConfigService
-	ints map[string]int
+	ints   map[string]int
+	floats map[string]float64
 }
 
-func (c fakeConfig) GetFloat(_ string, def float64) float64 { return def }
+func (c fakeConfig) GetFloat(key string, def float64) float64 {
+	if v, ok := c.floats[key]; ok {
+		return v
+	}
+	return def
+}
 
 func (c fakeConfig) GetInt(key string, def int) int {
 	if v, ok := c.ints[key]; ok {
@@ -554,13 +560,142 @@ func TestRankingComesFromTheConfigs(t *testing.T) {
 	svc := &swipeService{config: rankingConfig{floats: map[string]float64{
 		"premium_score": 75, "boost_score": 300.5, "score_weight": 0.9, "random_weight": 0.1,
 	}}}
-	got := svc.withRanking("p={{premium_score}} b={{boost_score}} s={{score_weight}} r={{random_weight}}")
-	if got != "p=75 b=300.5 s=0.9 r=0.1" {
+	swiper := uuid.New()
+	got := svc.withRanking("p={{premium_score}} b={{boost_score}} s={{score_weight}} r={{random_weight}} c={{crush_score_bonus}} w={{swiper_entity}}", swiper)
+	if got != "p=75 b=300.5 s=0.9 r=0.1 c=500 w="+swiper.String() {
 		t.Fatalf("got %q", got)
 	}
 	// Without configs, the shipped defaults.
 	svc = &swipeService{config: rankingConfig{}}
-	if got := svc.withRanking("{{premium_score}} {{boost_score}} {{score_weight}} {{random_weight}}"); got != "50 200 0.7 0.3" {
+	if got := svc.withRanking("{{premium_score}} {{boost_score}} {{score_weight}} {{random_weight}}", swiper); got != "50 200 0.7 0.3" {
 		t.Fatalf("defaults: %q", got)
+	}
+}
+
+// likeNotices records the like notices and when they are due.
+type likeNotices struct {
+	NotificationService
+	after map[uuid.UUID]time.Duration // by target entity
+}
+
+func (n *likeNotices) TriggerLikeNotification(_ context.Context, _, target uuid.UUID, _ bool, after time.Duration) error {
+	n.after[target] = after
+	return nil
+}
+
+func (n *likeNotices) TriggerMatchNotification(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) error {
+	return nil
+}
+
+func TestIncomingLikesAreHeldBack(t *testing.T) {
+	ctx := context.Background()
+	f := newSwipeFixture(t, 100)
+	notices := &likeNotices{after: map[uuid.UUID]time.Duration{}}
+	f.svc.(*swipeService).notify = notices
+	free, premium, alice, bob := f.user("free"), f.user("premium"), f.user("alice"), f.user("bob")
+	f.db.Model(&entities.User{}).Where("id = ?", premium.ID).Update("is_premium", true)
+	f.subs.crushes[bob.ID] = 1
+
+	if _, err := f.swipe(alice, alice.EntityID, free.EntityID, entities.SwipeDirectionLike); err != nil {
+		t.Fatal(err)
+	}
+	if notices.after[free.EntityID] != 60*time.Minute {
+		t.Fatalf("free target notified after %v, want 60m", notices.after[free.EntityID])
+	}
+	if _, err := f.swipe(alice, alice.EntityID, premium.EntityID, entities.SwipeDirectionLike); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.swipe(bob, bob.EntityID, free.EntityID, entities.SwipeDirectionCrush); err != nil {
+		t.Fatal(err)
+	}
+
+	// Notices are due when the like shows; a crush at once.
+	if notices.after[premium.EntityID] != 10*time.Minute {
+		t.Fatalf("premium target notified after %v, want 10m", notices.after[premium.EntityID])
+	}
+	if notices.after[free.EntityID] != 0 {
+		t.Fatalf("the crush to the free user was held back %v", notices.after[free.EntityID])
+	}
+
+	likers := func(u *entities.User) map[uuid.UUID]bool {
+		got, err := f.svc.GetIncomingLikes(ctx, u.ID, 50, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[uuid.UUID]bool{}
+		for _, l := range got {
+			out[l.Entity.ID] = true
+		}
+		return out
+	}
+	count := func(u *entities.User) int {
+		s, err := f.svc.GetLikesSummary(ctx, u.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s.Count
+	}
+
+	// Right away: the crush shows, the likes do not.
+	if l := likers(free); !l[bob.EntityID] || l[alice.EntityID] || count(free) != 1 {
+		t.Fatalf("free user right away: bob (crush) %v, alice (like) %v, count %d; want only the crush", l[bob.EntityID], l[alice.EntityID], count(free))
+	}
+	if likers(premium)[alice.EntityID] || count(premium) != 0 {
+		t.Fatal("the premium user sees a like before 10 minutes")
+	}
+
+	age := func(target *entities.User, minutes int) {
+		f.db.Exec(`UPDATE swipes SET updated_at = NOW() - make_interval(mins => ?), created_at = NOW() - make_interval(mins => ?)
+			WHERE swiper_entity_id = ? AND swiped_entity_id = ?`, minutes, minutes, alice.EntityID, target.EntityID)
+	}
+	// 11 minutes: the premium user sees it, the free user not yet.
+	age(premium, 11)
+	age(free, 11)
+	if !likers(premium)[alice.EntityID] || count(premium) != 1 {
+		t.Fatal("the premium user does not see a like after 11 minutes")
+	}
+	if likers(free)[alice.EntityID] {
+		t.Fatal("the free user sees a like after 11 minutes")
+	}
+	// 61 minutes: the free user sees it too.
+	age(free, 61)
+	if !likers(free)[alice.EntityID] || count(free) != 2 {
+		t.Fatalf("the free user after an hour: alice %v, count %d", likers(free)[alice.EntityID], count(free))
+	}
+}
+
+func TestCrushRaisesTheSenderInTheDeck(t *testing.T) {
+	f := newSwipeFixture(t, 100)
+	// No chance in the order: only the score decides.
+	f.svc.(*swipeService).config = fakeConfig{floats: map[string]float64{"random_weight": 0, "score_weight": 1}}
+	alice, bob, carol := f.user("alice"), f.user("bob"), f.user("carol")
+	// Carol was active more recently, so she would come first...
+	f.db.Model(&entities.User{}).Where("id = ?", bob.ID).Update("last_active_at", time.Now().Add(-5*time.Hour))
+	f.subs.crushes[bob.ID] = 1
+	order := func() []uuid.UUID {
+		f.db.Exec("DELETE FROM entity_impressions")
+		got, err := f.svc.GetSwipeUserCandidates(context.Background(), alice.ID, SwipeFilter{SwiperEntityID: alice.EntityID}, 1_000_000)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ids []uuid.UUID
+		for _, c := range got {
+			if c.Entity.ID == bob.EntityID || c.Entity.ID == carol.EntityID {
+				ids = append(ids, c.Entity.ID)
+			}
+		}
+		return ids
+	}
+	if got := order(); len(got) != 2 || got[0] != carol.EntityID {
+		t.Fatalf("before the crush: %v, want carol first", got)
+	}
+	// ...until bob sends alice a crush.
+	if _, err := f.swipe(bob, bob.EntityID, alice.EntityID, entities.SwipeDirectionCrush); err != nil {
+		t.Fatal(err)
+	}
+	// Swiping made bob active now; put that back so only the crush differs.
+	f.db.Model(&entities.User{}).Where("id = ?", bob.ID).Update("last_active_at", time.Now().Add(-5*time.Hour))
+	if got := order(); len(got) != 2 || got[0] != bob.EntityID {
+		t.Fatalf("after the crush: %v, want bob first", got)
 	}
 }

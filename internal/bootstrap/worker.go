@@ -36,7 +36,7 @@ func initWorkers(infra *Infrastructure, repos *Repositories, mediaSvc *services.
 	)
 
 	// Setup Worker with Tracking Router
-	notifyWorker := workers.NewNotificationWorker(repos.Chat, repos.User, repos.Redis, repos.Device, repos.Group, repos.Notification, infra.Push)
+	notifyWorker := workers.NewNotificationWorker(repos.Chat, repos.User, repos.Redis, repos.Device, repos.Group, repos.Notification, infra.Push).WithLikes(repos.Swipe)
 	cleanupHandler := jobs.NewUserCleanupHandler(infra.DB, mediaSvc)
 
 	jobRouter := background.NewJobRouter(repos.Job)

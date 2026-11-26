@@ -189,3 +189,43 @@ func TestEventNotice(t *testing.T) {
 		t.Fatalf("sent = %+v", push.sent)
 	}
 }
+
+type fakeLikes struct {
+	stands bool
+	err    error
+}
+
+func (f fakeLikes) LikeStands(context.Context, uuid.UUID, uuid.UUID) (bool, error) {
+	return f.stands, f.err
+}
+
+func likeTask(t *testing.T, p services.LikeNotificationPayload) *asynq.Task {
+	t.Helper()
+	b, err := json.Marshal(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return asynq.NewTask(services.TaskTypeNotificationLike, b)
+}
+
+func TestDelayedLikeNoticeIsDroppedWhenTheLikeIsGone(t *testing.T) {
+	ctx := context.Background()
+	task := likeTask(t, services.LikeNotificationPayload{LikerEntityID: uuid.New(), TargetEntityID: uuid.New()})
+
+	push := &fakePush{}
+	// Taken back, passed on or matched: nothing is sent (and the user
+	// repository, which would come next, is not even needed).
+	w := NewNotificationWorker(nil, nil, nil, fakeDevices{}, nil, nil, push).WithLikes(fakeLikes{stands: false})
+	if err := w.HandleLikeNotificationTask(ctx, task); err != nil {
+		t.Fatal(err)
+	}
+	if len(push.sent) != 0 {
+		t.Fatalf("sent %d notices for a like that is gone", len(push.sent))
+	}
+
+	// A failed check is retried by the queue rather than guessed.
+	w = NewNotificationWorker(nil, nil, nil, fakeDevices{}, nil, nil, push).WithLikes(fakeLikes{err: errors.New("db down")})
+	if err := w.HandleLikeNotificationTask(ctx, task); err == nil {
+		t.Fatal("a failed check was swallowed")
+	}
+}

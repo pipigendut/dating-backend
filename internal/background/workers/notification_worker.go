@@ -22,6 +22,19 @@ type NotificationWorker struct {
 	groupRepo  repository.GroupRepository
 	notifRepo  repository.NotificationRepository
 	push       push.Sender
+	likes      likeStander // nil: not checked
+}
+
+// likeStander tells whether a like still stands, for notices sent later.
+type likeStander interface {
+	LikeStands(ctx context.Context, likerEntityID, targetEntityID uuid.UUID) (bool, error)
+}
+
+// WithLikes lets the worker drop a delayed like notice when the like was
+// taken back or became a match in the meantime.
+func (w *NotificationWorker) WithLikes(likes likeStander) *NotificationWorker {
+	w.likes = likes
+	return w
 }
 
 func NewNotificationWorker(chatRepo repository.ChatRepository, userRepo repository.UserRepository, redisRepo repository.RedisRepository, deviceRepo repository.DeviceRepository, groupRepo repository.GroupRepository, notifRepo repository.NotificationRepository, pushSender push.Sender) *NotificationWorker {
@@ -213,6 +226,19 @@ func (w *NotificationWorker) HandleLikeNotificationTask(ctx context.Context, t *
 
 	if w.push == nil {
 		return nil
+	}
+
+	// A like is told later (once it shows in their list): by then it may
+	// have been taken back, passed on or become a match.
+	if w.likes != nil {
+		stands, err := w.likes.LikeStands(ctx, p.LikerEntityID, p.TargetEntityID)
+		if err != nil {
+			return err
+		}
+		if !stands {
+			log.Printf("[Worker] like notification skipped: the like no longer stands (liker=%s target=%s)", p.LikerEntityID, p.TargetEntityID)
+			return nil
+		}
 	}
 
 	targetUserIDs := w.resolveUserIDsFromEntity(ctx, p.TargetEntityID)

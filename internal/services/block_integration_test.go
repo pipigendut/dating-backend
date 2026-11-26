@@ -156,7 +156,7 @@ func TestBlockFiltersLikesAndLocksChat(t *testing.T) {
 	if _, err := f.swipe(bob, bob.EntityID, alice.EntityID, entities.SwipeDirectionLike); err != nil {
 		t.Fatal(err)
 	}
-	if n, _ := swipes.CountLikesYou(ctx, []uuid.UUID{alice.EntityID}, 24); n != 1 {
+	if n, _ := swipes.CountLikesYou(ctx, []uuid.UUID{alice.EntityID}, 24, 0); n != 1 {
 		t.Fatalf("likes before blocking = %d, want 1", n)
 	}
 
@@ -186,7 +186,7 @@ func TestBlockFiltersLikesAndLocksChat(t *testing.T) {
 	if err := f.blocks().Block(ctx, alice.ID, bob.EntityID); err != nil {
 		t.Fatal(err)
 	}
-	if n, _ := swipes.CountLikesYou(ctx, []uuid.UUID{bob.EntityID}, 24); n != 0 {
+	if n, _ := swipes.CountLikesYou(ctx, []uuid.UUID{bob.EntityID}, 24, 0); n != 0 {
 		t.Fatalf("bob still sees alice's like after she blocked him (%d)", n)
 	}
 	mine, _ := chats.BlockStatus(ctx, alice.ID, []uuid.UUID{conv.ID})
@@ -222,11 +222,11 @@ func TestBlockFiltersLikeLists(t *testing.T) {
 	}
 	likers := func(u *entities.User) map[uuid.UUID]bool {
 		t.Helper()
-		got, err := swipes.GetLikesYou(ctx, []uuid.UUID{u.EntityID}, 50, 0, 24)
+		got, err := swipes.GetLikesYou(ctx, []uuid.UUID{u.EntityID}, 50, 0, 24, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
-		n, err := swipes.CountLikesYou(ctx, []uuid.UUID{u.EntityID}, 24)
+		n, err := swipes.CountLikesYou(ctx, []uuid.UUID{u.EntityID}, 24, 0)
 		if err != nil {
 			t.Fatal(err)
 		}

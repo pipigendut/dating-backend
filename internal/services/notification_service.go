@@ -81,7 +81,9 @@ type EventNoticePayload struct {
 type NotificationService interface {
 	TriggerChatNotification(ctx context.Context, conversationID, lastMessageID uuid.UUID) error
 	TriggerMatchNotification(ctx context.Context, swiperEntityID, swipedEntityID, matchID uuid.UUID) error
-	TriggerLikeNotification(ctx context.Context, likerEntityID, targetEntityID uuid.UUID, isCrush bool) error
+	// TriggerLikeNotification tells the target about a like or crush, after
+	// deliverAfter (0: now). The worker skips it if the like is gone by then.
+	TriggerLikeNotification(ctx context.Context, likerEntityID, targetEntityID uuid.UUID, isCrush bool, deliverAfter time.Duration) error
 	TriggerVerificationNotification(ctx context.Context, payload VerificationNotificationPayload) error
 	TriggerReportReviewedNotification(ctx context.Context, userIDs []uuid.UUID) error
 	TriggerEventInviteNotification(ctx context.Context, p EventInviteNotificationPayload) error
@@ -140,7 +142,7 @@ func (s *notificationService) TriggerMatchNotification(ctx context.Context, swip
 	return err
 }
 
-func (s *notificationService) TriggerLikeNotification(ctx context.Context, likerEntityID, targetEntityID uuid.UUID, isCrush bool) error {
+func (s *notificationService) TriggerLikeNotification(ctx context.Context, likerEntityID, targetEntityID uuid.UUID, isCrush bool, deliverAfter time.Duration) error {
 	// Lightweight debounce: prevent duplicate notif in 60s window for same liker→target pair
 	debounceKey := fmt.Sprintf("like_notif_debounce:%s:%s", likerEntityID, targetEntityID)
 	isNew, err := s.redisRepo.SetNX(ctx, debounceKey, "1", 60*time.Second)
@@ -155,7 +157,11 @@ func (s *notificationService) TriggerLikeNotification(ctx context.Context, liker
 	})
 
 	task := asynq.NewTask(TaskTypeNotificationLike, payload)
-	_, err = s.asynqClient.EnqueueContext(ctx, task)
+	var opts []asynq.Option
+	if deliverAfter > 0 {
+		opts = append(opts, asynq.ProcessIn(deliverAfter))
+	}
+	_, err = s.asynqClient.EnqueueContext(ctx, task, opts...)
 	return err
 }
 
