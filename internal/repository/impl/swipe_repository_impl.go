@@ -57,7 +57,7 @@ func (r *swipeRepository) GetLikesYou(ctx context.Context, entityIDs []uuid.UUID
 	err := r.db.WithContext(ctx).
 		Where("swiped_entity_id IN ? AND direction IN ?", entityIDs, []entities.SwipeDirection{entities.SwipeDirectionLike, entities.SwipeDirectionCrush}).
 		Where("updated_at > NOW() - CAST(? AS FLOAT) * INTERVAL '1 hour'", expiryHours).
-		Where(likeVisible, entities.SwipeDirectionCrush, delayMinutes).
+		Where(likeVisible, delayMinutes, entities.SwipeDirectionCrush, delayMinutes).
 		Where("NOT EXISTS (SELECT 1 FROM matches m WHERE (m.entity1_id = swipes.swiper_entity_id AND m.entity2_id = swipes.swiped_entity_id) OR (m.entity1_id = swipes.swiped_entity_id AND m.entity2_id = swipes.swiper_entity_id))").
 		Where("(swiped_entity_id, swiper_entity_id) NOT IN (?)", blockedPairs(r.db, entityIDs)).
 		Order("updated_at DESC").
@@ -72,15 +72,17 @@ func (r *swipeRepository) CountLikesYou(ctx context.Context, entityIDs []uuid.UU
 		Model(&entities.Swipe{}).
 		Where("swiped_entity_id IN ? AND direction IN ?", entityIDs, []entities.SwipeDirection{entities.SwipeDirectionLike, entities.SwipeDirectionCrush}).
 		Where("created_at > NOW() - CAST(? AS FLOAT) * INTERVAL '1 hour'", expiryHours).
-		Where(likeVisible, entities.SwipeDirectionCrush, delayMinutes).
+		Where(likeVisible, delayMinutes, entities.SwipeDirectionCrush, delayMinutes).
 		Where("NOT EXISTS (SELECT 1 FROM matches m WHERE (m.entity1_id = swipes.swiper_entity_id AND m.entity2_id = swipes.swiped_entity_id) OR (m.entity1_id = swipes.swiped_entity_id AND m.entity2_id = swipes.swiper_entity_id))").
 		Where("(swiped_entity_id, swiper_entity_id) NOT IN (?)", blockedPairs(r.db, entityIDs)).
 		Count(&count).Error
 	return count, err
 }
 
-// likeVisible: a crush shows at once, a like once it is old enough.
-const likeVisible = "(direction = ? OR updated_at <= NOW() - CAST(? AS FLOAT) * INTERVAL '1 minute')"
+// likeVisible: with no delay every like shows at once (not compared with the
+// clock, which may differ a little between the app and the database); with
+// one, a crush shows at once and a like once it is old enough.
+const likeVisible = "(? = 0 OR direction = ? OR updated_at <= NOW() - CAST(? AS FLOAT) * INTERVAL '1 minute')"
 
 func (r *swipeRepository) LikeStands(ctx context.Context, likerEntityID, targetEntityID uuid.UUID) (bool, error) {
 	var n int64

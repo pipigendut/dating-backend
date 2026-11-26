@@ -104,15 +104,15 @@ func NewSwipeService(
 // how much the score weighs against chance. They are numbers read from the
 // configs and the swiper's id, never user input.
 func (s *swipeService) withRanking(query string, swiperEntityID uuid.UUID) string {
-	num := func(key string, def float64) string {
-		return strconv.FormatFloat(s.config.GetFloat(key, def), 'f', -1, 64)
+	num := func(key string) string {
+		return strconv.FormatFloat(s.config.Float(key), 'f', -1, 64)
 	}
 	return strings.NewReplacer(
-		"{{premium_score}}", num("premium_score", 50),
-		"{{boost_score}}", num("boost_score", 200),
-		"{{score_weight}}", num("score_weight", 0.7),
-		"{{random_weight}}", num("random_weight", 0.3),
-		"{{crush_score_bonus}}", num("crush_score_bonus", 500),
+		"{{premium_score}}", num("premium_score"),
+		"{{boost_score}}", num("boost_score"),
+		"{{score_weight}}", num("score_weight"),
+		"{{random_weight}}", num("random_weight"),
+		"{{crush_score_bonus}}", num("crush_score_bonus"),
 		"{{swiper_entity}}", swiperEntityID.String(),
 	).Replace(query)
 }
@@ -125,10 +125,10 @@ func (s *swipeService) GetSwipeUserCandidates(ctx context.Context, userID uuid.U
 	}
 
 	// 1. Configs
-	cooldownBoost := s.config.GetFloat("swipe_impression_cooldown_boost", 3.0)
-	cooldownPremium := s.config.GetFloat("swipe_impression_cooldown_premium", 10.0)
-	cooldownFree := s.config.GetFloat("swipe_impression_cooldown_free", 60.0)
-	recycleMinutes := s.config.GetFloat("pass_recycle_minutes", 4320.0)
+	cooldownBoost := s.config.Float("swipe_impression_cooldown_boost")
+	cooldownPremium := s.config.Float("swipe_impression_cooldown_premium")
+	cooldownFree := s.config.Float("swipe_impression_cooldown_free")
+	recycleMinutes := s.config.Float("pass_recycle_minutes")
 
 	// 2. Get swiper user
 	var swiperUser entities.User
@@ -213,16 +213,16 @@ func (s *swipeService) GetSwipeUserCandidates(ctx context.Context, userID uuid.U
 	`
 
 	args := []interface{}{
-		filter.SwiperEntityID,                    // recent_impressions
-		filter.SwiperEntityID,                    // recent_unmatches
-		filter.SwiperEntityID,                    // e.id != swiper
-		swiperUser.ID,                            // u.id != swiper user
-		filter.SwiperEntityID,                    // NOT EXISTS swipe
-		s.config.GetInt("like_expiry_hours", 72), // like expiry
-		recycleMinutes,                           // recycle duration
-		filter.SwiperEntityID,                    // NOT EXISTS matches side 1
-		filter.SwiperEntityID,                    // NOT EXISTS matches side 2
-		filter.SwiperEntityID,                    // blocked_entity_ids
+		filter.SwiperEntityID,             // recent_impressions
+		filter.SwiperEntityID,             // recent_unmatches
+		filter.SwiperEntityID,             // e.id != swiper
+		swiperUser.ID,                     // u.id != swiper user
+		filter.SwiperEntityID,             // NOT EXISTS swipe
+		s.config.Int("like_expiry_hours"), // like expiry
+		recycleMinutes,                    // recycle duration
+		filter.SwiperEntityID,             // NOT EXISTS matches side 1
+		filter.SwiperEntityID,             // NOT EXISTS matches side 2
+		filter.SwiperEntityID,             // blocked_entity_ids
 	}
 
 	// Location filter
@@ -342,10 +342,10 @@ func (s *swipeService) GetSwipeGroupCandidates(ctx context.Context, userID uuid.
 	}
 
 	// 1. Configs
-	cooldownBoost := s.config.GetFloat("swipe_impression_cooldown_boost", 3.0)
-	cooldownPremium := s.config.GetFloat("swipe_impression_cooldown_premium", 10.0)
-	cooldownFree := s.config.GetFloat("swipe_impression_cooldown_free", 60.0)
-	recycleMinutes := s.config.GetFloat("pass_recycle_minutes", 4320.0)
+	cooldownBoost := s.config.Float("swipe_impression_cooldown_boost")
+	cooldownPremium := s.config.Float("swipe_impression_cooldown_premium")
+	cooldownFree := s.config.Float("swipe_impression_cooldown_free")
+	recycleMinutes := s.config.Float("pass_recycle_minutes")
 
 	// 2. Get group swiper and all member user IDs
 	var g entities.Group
@@ -450,7 +450,7 @@ func (s *swipeService) GetSwipeGroupCandidates(ctx context.Context, userID uuid.
 		filter.SwiperEntityID,
 		filter.SwiperEntityID,
 		filter.SwiperEntityID,
-		s.config.GetInt("like_expiry_hours", 72),
+		s.config.Int("like_expiry_hours"),
 		recycleMinutes,
 		filter.SwiperEntityID,
 		filter.SwiperEntityID,
@@ -658,8 +658,8 @@ func (s *swipeService) CreateSwipe(ctx context.Context, swiperUserID, swiperEnti
 			return nil, nil, err
 		}
 		if !unlimited {
-			likeLimit = s.config.GetInt("max_limit_likes_free", 50)
-			likeWindow = time.Duration(s.config.GetInt("like_limit_window_minutes", 1440)) * time.Minute
+			likeLimit = s.config.Int("max_limit_likes_free")
+			likeWindow = time.Duration(s.config.Int("like_limit_window_minutes")) * time.Minute
 		}
 	}
 
@@ -937,9 +937,9 @@ func (s *swipeService) likeDelayMinutes(ctx context.Context, userID uuid.UUID) i
 	var premium bool
 	s.db.WithContext(ctx).Model(&entities.User{}).Select("is_premium").Where("id = ?", userID).Scan(&premium)
 	if premium {
-		return s.config.GetInt("incoming_like_delay_premium", 10)
+		return s.config.Int("incoming_like_delay_premium")
 	}
-	return s.config.GetInt("incoming_like_delay_free", 60)
+	return s.config.Int("incoming_like_delay_free")
 }
 
 // likeNotificationDelay is when the target hears of a like: once it shows in
@@ -950,11 +950,11 @@ func (s *swipeService) likeNotificationDelay(ctx context.Context, targetEntityID
 	if err := s.db.WithContext(ctx).Select("id").First(&target, "entity_id = ?", targetEntityID).Error; err == nil {
 		return time.Duration(s.likeDelayMinutes(ctx, target.ID)) * time.Minute
 	}
-	return time.Duration(s.config.GetInt("incoming_like_delay_free", 60)) * time.Minute
+	return time.Duration(s.config.Int("incoming_like_delay_free")) * time.Minute
 }
 
 func (s *swipeService) GetIncomingLikes(ctx context.Context, userID uuid.UUID, limit, offset int) ([]IncomingLike, error) {
-	expiryHours := s.config.GetInt("like_expiry_hours", 72)
+	expiryHours := s.config.Int("like_expiry_hours")
 	entityIDs := s.getUserEntityIDs(ctx, userID)
 
 	swipes, err := s.swipeRepo.GetLikesYou(ctx, entityIDs, limit, offset, expiryHours, s.likeDelayMinutes(ctx, userID))
@@ -1016,7 +1016,7 @@ type SentLike struct {
 }
 
 func (s *swipeService) GetLikesSent(ctx context.Context, userID uuid.UUID, limit, offset int) ([]SentLike, error) {
-	expiryHours := s.config.GetInt("like_expiry_hours", 72)
+	expiryHours := s.config.Int("like_expiry_hours")
 	entityIDs := s.getUserEntityIDs(ctx, userID)
 
 	swipes, err := s.swipeRepo.GetLikesSent(ctx, entityIDs, limit, offset, expiryHours)
@@ -1122,7 +1122,7 @@ func (s *swipeService) DeleteMatch(ctx context.Context, userID, swiperEntityID, 
 }
 
 func (s *swipeService) GetLikesSummary(ctx context.Context, userID uuid.UUID) (*LikesSummary, error) {
-	expiryHours := s.config.GetInt("like_expiry_hours", 72)
+	expiryHours := s.config.Int("like_expiry_hours")
 	entityIDs := s.getUserEntityIDs(ctx, userID)
 	delay := s.likeDelayMinutes(ctx, userID)
 

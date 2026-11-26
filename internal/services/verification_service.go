@@ -98,10 +98,7 @@ func (s *VerificationService) Mode() entities.VerificationMode {
 // engine. An unknown value means manual, so a typo never approves selfies
 // automatically.
 func (s *VerificationService) setting() (entities.VerificationMode, faceverify.Engine) {
-	if s.config == nil {
-		return entities.VerificationModeManual, ""
-	}
-	raw := strings.ToLower(strings.Trim(strings.TrimSpace(s.config.GetString(ConfigFaceVerificationMode, FaceVerificationManual)), `"`))
+	raw := strings.ToLower(strings.TrimSpace(s.config.String(ConfigFaceVerificationMode)))
 	switch raw {
 	case FaceVerificationAutoONNX:
 		return entities.VerificationModeAuto, faceverify.EngineONNX
@@ -318,11 +315,11 @@ func (s *VerificationService) read(ctx context.Context, media *entities.Media) (
 
 // checkDailyLimit caps submissions per user per day.
 func (s *VerificationService) checkDailyLimit(ctx context.Context, userID uuid.UUID) error {
-	if s.redis == nil || s.config == nil {
+	if s.redis == nil {
 		return nil
 	}
 	key := fmt.Sprintf("verify_face_limit:%s:%s", userID, s.now().Format("2006-01-02"))
-	limit := int64(s.config.GetInt("max_limit_face_verification_per_day", 5))
+	limit := int64(s.config.Int("max_limit_face_verification_per_day"))
 
 	count, err := s.redis.Incr(ctx, key).Result()
 	if err != nil {

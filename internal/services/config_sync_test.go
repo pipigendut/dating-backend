@@ -93,7 +93,7 @@ func TestConfigChangesReachEveryInstance(t *testing.T) {
 	if err := a.Set(ctx, "max_limit_likes_free", "80"); err != nil {
 		t.Fatal(err)
 	}
-	eventually(t, "b sees the new value", func() bool { return b.GetInt("max_limit_likes_free", 0) == 80 })
+	eventually(t, "b sees the new value", func() bool { return b.Int("max_limit_likes_free") == 80 })
 
 	// A reset on a removes keys on b too, not only changes them.
 	_ = db.DeleteAll(ctx)
@@ -102,7 +102,7 @@ func TestConfigChangesReachEveryInstance(t *testing.T) {
 	a.Changed(ctx)
 	eventually(t, "b drops the removed key", func() bool {
 		_, has := b.GetAllCached(ctx)["old_key"]
-		return !has && b.GetInt("max_limit_likes_free", 0) == 50
+		return !has && b.Int("max_limit_likes_free") == 50
 	})
 }
 
@@ -115,7 +115,7 @@ func TestConfigSyncReloadsPeriodicallyWhenANoticeIsMissed(t *testing.T) {
 
 	// Changed in the database with no notice at all.
 	_ = db.Set(ctx, "k", "2")
-	eventually(t, "the periodic reload picks it up", func() bool { return c.GetInt("k", 0) == 2 })
+	eventually(t, "the periodic reload picks it up", func() bool { return c.Int("k") == 2 })
 }
 
 func TestConfigWithoutSyncStillWorksAlone(t *testing.T) {
@@ -124,7 +124,7 @@ func TestConfigWithoutSyncStillWorksAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.Changed(context.Background()) // no bus: nothing to announce
-	if c.GetInt("k", 0) != 3 {
+	if c.Int("k") != 3 {
 		t.Fatal("a local change was lost")
 	}
 }
@@ -149,5 +149,5 @@ func TestRedisConfigBus(t *testing.T) {
 	if err := a.Set(ctx, "k", "2"); err != nil {
 		t.Fatal(err)
 	}
-	eventually(t, "b sees the change over Redis", func() bool { return b.GetInt("k", 0) == 2 })
+	eventually(t, "b sees the change over Redis", func() bool { return b.Int("k") == 2 })
 }

@@ -1,35 +1,11 @@
 package seeds
 
 import (
-	"os"
-	"strings"
-
 	"github.com/google/uuid"
 	"github.com/pipigendut/dating-backend/internal/entities"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
-
-// devConfigs are the values development uses instead, to try things out
-// quickly: passed profiles and likes come back within minutes, and profiles and
-// likes show without the usual delays.
-var devConfigs = map[string]string{
-	"swipe_impression_cooldown_free":    "10",
-	"swipe_impression_cooldown_premium": "0",
-	"swipe_impression_cooldown_boost":   "0",
-	"incoming_like_delay_free":          "0",
-	"incoming_like_delay_premium":       "0",
-	"pass_recycle_minutes":              "1",
-	"like_expiry_hours":                 "1",
-}
-
-// isDevelopment reports whether APP_ENV says development. Anything else,
-// including no APP_ENV, gets the production values: a server that forgot to
-// set it must not run with the quick ones.
-func isDevelopment() bool {
-	env := strings.ToLower(strings.TrimSpace(os.Getenv("APP_ENV")))
-	return env == "development" || env == "dev" || env == "local"
-}
 
 func SeedMasterData(db *gorm.DB) error {
 	return db.Transaction(func(tx *gorm.DB) error {
@@ -111,39 +87,8 @@ func SeedMasterData(db *gorm.DB) error {
 			}
 		}
 
-		// 5. Seed App Configurations: production values. Development gets
-		// faster ones (devConfigs) so changes can be seen without waiting.
-		configs := []entities.AppConfig{
-			{Key: "premium_score", Value: "50"},
-			{Key: "boost_score", Value: "200"},
-			{Key: "crush_score_bonus", Value: "500"},
-			{Key: "score_weight", Value: "0.7"},
-			{Key: "random_weight", Value: "0.3"},
-			{Key: "swipe_impression_cooldown_free", Value: "60"},
-			{Key: "swipe_impression_cooldown_premium", Value: "10"},
-			{Key: "swipe_impression_cooldown_boost", Value: "3"},
-			{Key: "incoming_like_delay_free", Value: "60"},
-			{Key: "incoming_like_delay_premium", Value: "10"},
-			{Key: "pass_recycle_minutes", Value: "4320"}, // 3 days
-			{Key: "like_expiry_hours", Value: "72"},      // 3 days
-			{Key: "max_limit_likes_free", Value: "50"},
-			{Key: "like_limit_window_minutes", Value: "1440"}, // 1 day
-			{Key: "max_limit_face_verification_per_day", Value: "5"},
-			{Key: "boost_duration_minutes", Value: "60"},
-			{Key: "register_promotion", Value: "true"},
-			// "auto_onnx": the ONNX face matcher decides; "auto_mock": every selfie
-			// is approved (development only); "manual": an admin reviews each request
-			{Key: "face_verification_mode", Value: `"manual"`},
-			// Rate limit overrides by scope; empty: every limit keeps its default.
-			{Key: "rate_limits", Value: "{}"},
-		}
-		if isDevelopment() {
-			for i := range configs {
-				if v, ok := devConfigs[configs[i].Key]; ok {
-					configs[i].Value = v
-				}
-			}
-		}
+		// 5. Seed App Configurations (see configs.go).
+		configs := AppConfigs(isDevelopment())
 
 		// Only missing keys are added: values changed from the admin dashboard
 		// survive re-seeding. (Resetting configs deletes them first.)

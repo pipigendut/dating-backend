@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 
@@ -35,25 +36,11 @@ type verificationFixture struct {
 	*swipeFixture
 	media    *MediaService
 	driver   *fakeDriver
-	config   *mutableConfig
+	config   *testConfig
 	faces    *fakeFaces
 	svc      *VerificationService
 	notifier *recordingNotifier
 }
-
-// mutableConfig serves face_verification_mode and the daily limit.
-type mutableConfig struct {
-	ConfigService
-	mode string
-}
-
-func (c *mutableConfig) GetString(key, def string) string {
-	if key == ConfigFaceVerificationMode {
-		return c.mode
-	}
-	return def
-}
-func (c *mutableConfig) GetInt(_ string, def int) int { return def }
 
 func newVerificationFixture(t *testing.T, mode string) *verificationFixture {
 	t.Helper()
@@ -62,7 +49,8 @@ func newVerificationFixture(t *testing.T, mode string) *verificationFixture {
 	media := NewMediaService(impl.NewMediaRepository(base.db),
 		storage.NewRegistry(&storage.Storage{Name: "store", Bucket: "b", PublicBaseURL: "https://cdn.test", Driver: driver}),
 		MediaConfig{PublicStorage: "store", PrivateStorage: "store"})
-	cfg := &mutableConfig{mode: mode}
+	modeJSON, _ := json.Marshal(mode)
+	cfg := newTestConfig(map[string]string{ConfigFaceVerificationMode: string(modeJSON)})
 	faces := &fakeFaces{score: 0.9}
 	notifier := &recordingNotifier{}
 	svc := NewVerificationService(impl.NewUserRepo(base.db), impl.NewVerificationRepository(base.db), media, faceverify.Engines{faceverify.EngineONNX: faces}, nil, cfg, notifier)
@@ -110,7 +98,7 @@ func TestVerificationAutomaticMode(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("a matching selfie verifies the user immediately", func(t *testing.T) {
-		f := newVerificationFixture(t, `"auto_onnx"`)
+		f := newVerificationFixture(t, "auto_onnx")
 		u := f.userWithPhoto("auto-match")
 		selfie := f.upload(u.ID, entities.MediaPurposeVerificationSelfie)
 
@@ -133,7 +121,7 @@ func TestVerificationAutomaticMode(t *testing.T) {
 	})
 
 	t.Run("a non-matching selfie is rejected with a reason", func(t *testing.T) {
-		f := newVerificationFixture(t, `"auto_onnx"`)
+		f := newVerificationFixture(t, "auto_onnx")
 		f.faces.score = 0.1
 		u := f.userWithPhoto("auto-mismatch")
 
@@ -189,7 +177,7 @@ func TestVerificationUnknownModeIsManual(t *testing.T) {
 
 func TestVerificationManualMode(t *testing.T) {
 	ctx := context.Background()
-	f := newVerificationFixture(t, `"manual"`)
+	f := newVerificationFixture(t, "manual")
 	// The reviewer must exist: reviewed_by references admins.
 	role := entities.Role{Name: "reviewer-" + uuid.NewString()[:8], IsSuper: true}
 	role.ID = uuid.New()
@@ -291,7 +279,7 @@ func TestVerificationRejectsBadInput(t *testing.T) {
 
 func TestVerificationDeleteSelfie(t *testing.T) {
 	ctx := context.Background()
-	f := newVerificationFixture(t, `"manual"`)
+	f := newVerificationFixture(t, "manual")
 	role := entities.Role{Name: "selfie-" + uuid.NewString()[:8], IsSuper: true}
 	role.ID = uuid.New()
 	if err := f.db.Omit("Permissions").Create(&role).Error; err != nil {

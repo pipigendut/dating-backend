@@ -34,7 +34,7 @@ func NewPromotionService(
 
 func (s *promotionService) HandleRegistrationPromotion(ctx context.Context, userID uuid.UUID) error {
 	// 1. Check if promotion is enabled
-	isPromoEnabled := s.configSvc.GetString("register_promotion", "false") == "true"
+	isPromoEnabled := s.configSvc.Bool("register_promotion")
 	if !isPromoEnabled {
 		return nil
 	}

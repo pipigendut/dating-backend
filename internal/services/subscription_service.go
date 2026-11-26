@@ -239,10 +239,7 @@ func (s *subscriptionService) ActivateBoost(ctx context.Context, userID, entityI
 		return nil, fmt.Errorf("insufficient boost balance")
 	}
 
-	durationMinutes := 60
-	if s.configSvc != nil {
-		durationMinutes = s.configSvc.GetInt("boost_duration_minutes", 60)
-	}
+	durationMinutes := s.configSvc.Int("boost_duration_minutes")
 
 	now := time.Now()
 	expiresAt := now.Add(time.Duration(durationMinutes) * time.Minute)

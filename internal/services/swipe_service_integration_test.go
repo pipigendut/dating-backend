@@ -17,27 +17,6 @@ import (
 // These tests run the swipe and match logic against a real PostgreSQL database
 // (see internal/testdb). They are skipped when TEST_DATABASE_URL is not set.
 
-// fakeConfig serves the app configs the swipe service reads.
-type fakeConfig struct {
-	ConfigService
-	ints   map[string]int
-	floats map[string]float64
-}
-
-func (c fakeConfig) GetFloat(key string, def float64) float64 {
-	if v, ok := c.floats[key]; ok {
-		return v
-	}
-	return def
-}
-
-func (c fakeConfig) GetInt(key string, def int) int {
-	if v, ok := c.ints[key]; ok {
-		return v
-	}
-	return def
-}
-
 // fakeSubscription stands in for monetization: a per-user crush balance and
 // the users whose plan includes rewind.
 type fakeSubscription struct {
@@ -77,7 +56,7 @@ func newSwipeFixture(t *testing.T) *swipeFixture {
 	subs := &fakeSubscription{crushes: map[uuid.UUID]int{}, rewind: map[uuid.UUID]bool{}}
 	svc := NewSwipeService(
 		db,
-		fakeConfig{},
+		newTestConfig(nil),
 		nil, // chat service: not used by the paths under test
 		subs,
 		nil, // notifications: optional
@@ -482,30 +461,17 @@ func TestPassKeepsAProfileOutOfTheDeck(t *testing.T) {
 	}
 }
 
-// rankingConfig serves the ranking configs.
-type rankingConfig struct {
-	ConfigService
-	floats map[string]float64
-}
-
-func (c rankingConfig) GetFloat(key string, def float64) float64 {
-	if v, ok := c.floats[key]; ok {
-		return v
-	}
-	return def
-}
-
 func TestRankingComesFromTheConfigs(t *testing.T) {
-	svc := &swipeService{config: rankingConfig{floats: map[string]float64{
-		"premium_score": 75, "boost_score": 300.5, "score_weight": 0.9, "random_weight": 0.1,
-	}}}
+	svc := &swipeService{config: newTestConfig(map[string]string{
+		"premium_score": "75", "boost_score": "300.5", "score_weight": "0.9", "random_weight": "0.1",
+	})}
 	swiper := uuid.New()
 	got := svc.withRanking("p={{premium_score}} b={{boost_score}} s={{score_weight}} r={{random_weight}} c={{crush_score_bonus}} w={{swiper_entity}}", swiper)
 	if got != "p=75 b=300.5 s=0.9 r=0.1 c=500 w="+swiper.String() {
 		t.Fatalf("got %q", got)
 	}
-	// Without configs, the shipped defaults.
-	svc = &swipeService{config: rankingConfig{}}
+	// The seeded values.
+	svc = &swipeService{config: newTestConfig(nil)}
 	if got := svc.withRanking("{{premium_score}} {{boost_score}} {{score_weight}} {{random_weight}}", swiper); got != "50 200 0.7 0.3" {
 		t.Fatalf("defaults: %q", got)
 	}
@@ -606,7 +572,7 @@ func TestIncomingLikesAreHeldBack(t *testing.T) {
 func TestCrushRaisesTheSenderInTheDeck(t *testing.T) {
 	f := newSwipeFixture(t)
 	// No chance in the order: only the score decides.
-	f.svc.(*swipeService).config = fakeConfig{floats: map[string]float64{"random_weight": 0, "score_weight": 1}}
+	f.svc.(*swipeService).config = newTestConfig(map[string]string{"random_weight": "0", "score_weight": "1"})
 	alice, bob, carol := f.user("alice"), f.user("bob"), f.user("carol")
 	// Carol was active more recently, so she would come first...
 	f.db.Model(&entities.User{}).Where("id = ?", bob.ID).Update("last_active_at", time.Now().Add(-5*time.Hour))
@@ -642,7 +608,7 @@ func TestCrushRaisesTheSenderInTheDeck(t *testing.T) {
 func TestLikeLimit(t *testing.T) {
 	f := newSwipeFixture(t)
 	// 2 likes per hour.
-	f.svc.(*swipeService).config = fakeConfig{ints: map[string]int{"max_limit_likes_free": 2, "like_limit_window_minutes": 60}}
+	f.svc.(*swipeService).config = newTestConfig(map[string]string{"max_limit_likes_free": "2", "like_limit_window_minutes": "60"})
 	alice := f.user("alice")
 	others := []*entities.User{f.user("b"), f.user("c"), f.user("d"), f.user("e")}
 

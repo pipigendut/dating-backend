@@ -77,6 +77,11 @@ func initMediaService(infra *Infrastructure, repos *Repositories) *services.Medi
 
 func initServices(infra *Infrastructure, repos *Repositories, asynqClient *asynq.Client, chatHub *wshub.Hub, mediaSvc *services.MediaService) *Services {
 	configSvc := services.NewConfigService(repos.Config)
+	// Every app config comes from the seeder; without them the app would run
+	// on zeros, so it does not start.
+	if missing := configSvc.Missing(seeds.ConfigKeys()); len(missing) > 0 {
+		log.Fatalf("App configs missing: %v. Run the seeder: go run ./cmd/seed", missing)
+	}
 	// Changes made from the dashboard on one instance reach every instance.
 	if infra.Redis != nil {
 		configSvc.Sync(context.Background(), services.NewRedisConfigBus(infra.Redis), 5*time.Minute)
@@ -99,7 +104,7 @@ func initServices(infra *Infrastructure, repos *Repositories, asynqClient *asynq
 	// Without Redis the limits let everything through. Limits can be changed
 	// from the dashboard in the rate_limits app config.
 	rateLimiter := middleware.NewRateLimiter(infra.Redis)
-	rateLimiter.Catalog().UseOverrides(func() string { return configSvc.GetString(ratelimit.ConfigKey, "") })
+	rateLimiter.Catalog().UseOverrides(func() string { return configSvc.Raw(ratelimit.ConfigKey) })
 	chatSvc := services.NewChatService(repos.Chat, repos.User, repos.Swipe, repos.Redis, notifySvc, chatHub, mediaSvc, rateLimiter)
 
 	entitySvc := services.NewEntityService(repos.Entity, repos.User)
