@@ -5265,9 +5265,6 @@ const docTemplate = `{
                         "$ref": "#/definitions/dtov1.PhotoResponse"
                     }
                 },
-                "relationshipType": {
-                    "$ref": "#/definitions/dtov1.MasterItemResponse"
-                },
                 "relationship_type": {
                     "$ref": "#/definitions/dtov1.MasterItemResponse"
                 },

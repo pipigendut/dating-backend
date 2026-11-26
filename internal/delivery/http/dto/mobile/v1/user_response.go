@@ -33,32 +33,31 @@ type PhotoResponse struct {
 }
 
 type UserResponse struct {
-	ID                    uuid.UUID                 `json:"id"`
-	EntityID              uuid.UUID                 `json:"entity_id"`
-	Email                 *string                   `json:"email,omitempty"`
-	Status                entities.UserStatus       `json:"status"`
-	FullName              string                    `json:"full_name"`
-	DateOfBirth           time.Time                 `json:"date_of_birth"`
-	Bio                   string                    `json:"bio"`
-	HeightCM              int                       `json:"height_cm"`
-	Gender                *MasterItemResponse       `json:"gender,omitempty"`
-	RelationshipType      *MasterItemResponse       `json:"relationship_type,omitempty"`
-	RelationshipTypeCamel *MasterItemResponse       `json:"relationshipType,omitempty"`
-	InterestedGenders     []MasterItemResponse      `json:"interested_genders,omitempty"`
-	Interests             []MasterItemResponse      `json:"interests,omitempty"`
-	Languages             []MasterItemResponse      `json:"languages,omitempty"`
-	Photos                []PhotoResponse           `json:"photos,omitempty"`
-	LocationCity          string                    `json:"location_city,omitempty"`
-	LocationCountry       string                    `json:"location_country,omitempty"`
-	Latitude              *float64                  `json:"latitude,omitempty"`
-	Longitude             *float64                  `json:"longitude,omitempty"`
-	Age                   int                       `json:"age"`
-	MainPhoto             string                    `json:"main_photo,omitempty"`
-	VerifiedAt            *time.Time                `json:"verified_at,omitempty"`
-	CreatedAt             time.Time                 `json:"created_at"`
-	UpdatedAt             time.Time                 `json:"updated_at"`
-	Subscription          *UserSubscriptionResponse `json:"subscription,omitempty"`
-	Consumables           []ConsumableItemResponse  `json:"consumables,omitempty"`
+	ID                uuid.UUID                 `json:"id"`
+	EntityID          uuid.UUID                 `json:"entity_id"`
+	Email             *string                   `json:"email,omitempty"`
+	Status            entities.UserStatus       `json:"status"`
+	FullName          string                    `json:"full_name"`
+	DateOfBirth       time.Time                 `json:"date_of_birth"`
+	Bio               string                    `json:"bio"`
+	HeightCM          int                       `json:"height_cm"`
+	Gender            *MasterItemResponse       `json:"gender,omitempty"`
+	RelationshipType  *MasterItemResponse       `json:"relationship_type,omitempty"`
+	InterestedGenders []MasterItemResponse      `json:"interested_genders,omitempty"`
+	Interests         []MasterItemResponse      `json:"interests,omitempty"`
+	Languages         []MasterItemResponse      `json:"languages,omitempty"`
+	Photos            []PhotoResponse           `json:"photos,omitempty"`
+	LocationCity      string                    `json:"location_city,omitempty"`
+	LocationCountry   string                    `json:"location_country,omitempty"`
+	Latitude          *float64                  `json:"latitude,omitempty"`
+	Longitude         *float64                  `json:"longitude,omitempty"`
+	Age               int                       `json:"age"`
+	MainPhoto         string                    `json:"main_photo,omitempty"`
+	VerifiedAt        *time.Time                `json:"verified_at,omitempty"`
+	CreatedAt         time.Time                 `json:"created_at"`
+	UpdatedAt         time.Time                 `json:"updated_at"`
+	Subscription      *UserSubscriptionResponse `json:"subscription,omitempty"`
+	Consumables       []ConsumableItemResponse  `json:"consumables,omitempty"`
 }
 
 type EntityResponse struct {

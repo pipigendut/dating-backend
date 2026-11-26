@@ -1041,8 +1041,6 @@ definitions:
         type: array
       relationship_type:
         $ref: '#/definitions/dtov1.MasterItemResponse'
-      relationshipType:
-        $ref: '#/definitions/dtov1.MasterItemResponse'
       status:
         $ref: '#/definitions/entities.UserStatus'
       subscription:

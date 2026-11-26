@@ -39,11 +39,9 @@ func ToUserResponse(u *entities.User, storage StorageURLProvider) dtov1.UserResp
 	if u.RelationshipType != nil {
 		rt := &dtov1.MasterItemResponse{ID: u.RelationshipType.ID, Name: u.RelationshipType.Name, Icon: u.RelationshipType.Icon}
 		resp.RelationshipType = rt
-		resp.RelationshipTypeCamel = rt
 	} else if u.RelationshipTypeID != nil {
 		rt := &dtov1.MasterItemResponse{ID: *u.RelationshipTypeID}
 		resp.RelationshipType = rt
-		resp.RelationshipTypeCamel = rt
 	}
 
 	for _, g := range u.InterestedGenders {
