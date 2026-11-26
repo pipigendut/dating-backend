@@ -6,8 +6,6 @@
 package adminrouter
 
 import (
-	"time"
-
 	"github.com/gin-gonic/gin"
 	adminhandler "github.com/pipigendut/dating-backend/internal/delivery/http/handler/admin"
 	"github.com/pipigendut/dating-backend/internal/delivery/http/middleware"
@@ -32,12 +30,12 @@ func Register(r *gin.Engine, cfg Config) {
 	// Public: signing in. Limited per address against password guessing; the
 	// account itself also locks after repeated failures.
 	auth := api.Group("/auth")
-	auth.POST("/login", limit.PerIP("admin-login", 10, time.Minute), h.Login)
-	auth.POST("/refresh", limit.PerIP("admin-refresh", 60, time.Minute), h.Refresh)
+	auth.POST("/login", limit.For("admin-login"), h.Login)
+	auth.POST("/refresh", limit.For("admin-refresh"), h.Refresh)
 	auth.POST("/logout", h.Logout)
 	// The second sign-in step. Each code guess also counts towards the
 	// account lock.
-	twoFactor := limit.PerIP("admin-2fa", 30, time.Minute)
+	twoFactor := limit.For("admin-2fa")
 	auth.POST("/2fa/setup", twoFactor, h.SetupTwoFactor)
 	auth.POST("/2fa/activate", twoFactor, h.ActivateTwoFactor)
 	auth.POST("/2fa/verify", twoFactor, h.VerifyTwoFactor)
@@ -45,12 +43,12 @@ func Register(r *gin.Engine, cfg Config) {
 	// Everything below requires a signed-in admin.
 	secured := api.Group("")
 	secured.Use(middleware.AdminAuth(cfg.Auth))
-	secured.Use(limit.PerIP("admin-api", 600, time.Minute))
+	secured.Use(limit.For("admin-api"))
 
 	secured.GET("/auth/me", h.Me)
 	// Both check a secret (the current password, a 2FA code): limited against
 	// guessing it from a stolen session.
-	reauth := limit.PerIP("admin-reauth", 10, time.Hour)
+	reauth := limit.For("admin-reauth")
 	secured.POST("/auth/password", reauth, h.ChangePassword)
 	secured.GET("/auth/2fa", h.TwoFactorStatus)
 	secured.POST("/auth/2fa/recovery-codes", reauth, h.RegenerateRecoveryCodes)

@@ -1,6 +1,9 @@
 package ratelimit
 
 import (
+	"io/fs"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -95,5 +98,49 @@ func TestCatalogList(t *testing.T) {
 	}
 	if !c.Known("swipe") || c.Known("nope") {
 		t.Fatal("Known")
+	}
+}
+
+func TestDefaultsAreValid(t *testing.T) {
+	for scope, d := range Defaults {
+		if d.Per != PerUser && d.Per != PerIP {
+			t.Errorf("%s: per %q", scope, d.Per)
+		}
+		if d.Limit.Max < 1 || d.Limit.Max > MaxMax {
+			t.Errorf("%s: max %d", scope, d.Limit.Max)
+		}
+		if d.Limit.Window < MinWindow || d.Limit.Window > MaxWindow || d.Limit.Window%time.Second != 0 {
+			t.Errorf("%s: window %v (the dashboard edits whole seconds)", scope, d.Limit.Window)
+		}
+	}
+	c := NewDefaultCatalog()
+	if len(c.List()) != len(Defaults) {
+		t.Fatalf("catalog lists %d limits, want all %d defaults", len(c.List()), len(Defaults))
+	}
+}
+
+// TestEveryDefaultIsUsed looks for each scope in the code that applies limits
+// (routes, the chat service), so a removed route does not leave a limit in the
+// dashboard that does nothing.
+func TestEveryDefaultIsUsed(t *testing.T) {
+	var source strings.Builder
+	for _, root := range []string{"../../router", "../services"} {
+		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return err
+			}
+			b, err := os.ReadFile(path)
+			source.Write(b)
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	code := source.String()
+	for scope := range Defaults {
+		if !strings.Contains(code, `"`+scope+`"`) {
+			t.Errorf("%q is in Defaults but no route or service uses it", scope)
+		}
 	}
 }

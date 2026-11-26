@@ -100,9 +100,6 @@ func initServices(infra *Infrastructure, repos *Repositories, asynqClient *asynq
 	// from the dashboard in the rate_limits app config.
 	rateLimiter := middleware.NewRateLimiter(infra.Redis)
 	rateLimiter.Catalog().UseOverrides(func() string { return configSvc.GetString(ratelimit.ConfigKey, "") })
-	for _, l := range services.ChatMessageLimits {
-		rateLimiter.Declare(l.Scope, "user", l.Max, l.Window)
-	}
 	chatSvc := services.NewChatService(repos.Chat, repos.User, repos.Swipe, repos.Redis, notifySvc, chatHub, mediaSvc, rateLimiter)
 
 	entitySvc := services.NewEntityService(repos.Entity, repos.User)

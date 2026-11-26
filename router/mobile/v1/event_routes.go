@@ -1,10 +1,6 @@
 package v1
 
-import (
-	"time"
-
-	"github.com/gin-gonic/gin"
-)
+import "github.com/gin-gonic/gin"
 
 func registerEventRoutes(v1 *gin.RouterGroup, h *Handlers, cfg RouterConfig) {
 	events := v1.Group("/events")
@@ -19,17 +15,17 @@ func registerEventRoutes(v1 *gin.RouterGroup, h *Handlers, cfg RouterConfig) {
 		events.GET("/:id/results", h.Event.GetResults)
 
 		// Participants.
-		events.POST("/:id/participants/:entity_id/like", cfg.RateLimiter.PerUser("event-like", 120, time.Minute), h.Event.LikeParticipant)
-		events.DELETE("/:id/participants/:entity_id/like", cfg.RateLimiter.PerUser("event-like", 120, time.Minute), h.Event.UnlikeParticipant)
-		events.POST("/:id/participants/:entity_id/comments", cfg.RateLimiter.PerUser("event-comment", 30, time.Minute), h.Event.AddComment)
-		events.DELETE("/:id/comments/:comment_id", cfg.RateLimiter.PerUser("event-comment-delete", 60, time.Minute), h.Event.DeleteComment)
-		events.POST("/:id/comments/:comment_id/report", cfg.RateLimiter.PerUser("report", 10, time.Hour), h.Event.ReportComment)
+		events.POST("/:id/participants/:entity_id/like", cfg.RateLimiter.For("event-like"), h.Event.LikeParticipant)
+		events.DELETE("/:id/participants/:entity_id/like", cfg.RateLimiter.For("event-like"), h.Event.UnlikeParticipant)
+		events.POST("/:id/participants/:entity_id/comments", cfg.RateLimiter.For("event-comment"), h.Event.AddComment)
+		events.DELETE("/:id/comments/:comment_id", cfg.RateLimiter.For("event-comment-delete"), h.Event.DeleteComment)
+		events.POST("/:id/comments/:comment_id/report", cfg.RateLimiter.For("report"), h.Event.ReportComment)
 
 		// Organizers.
-		events.POST("/:id/invites", cfg.RateLimiter.PerUser("event-invite", 60, time.Hour), h.Event.InviteByEmail)
-		events.POST("/:id/invite-links", cfg.RateLimiter.PerUser("event-invite-link", 60, time.Hour), h.Event.CreateInviteLink)
+		events.POST("/:id/invites", cfg.RateLimiter.For("event-invite"), h.Event.InviteByEmail)
+		events.POST("/:id/invite-links", cfg.RateLimiter.For("event-invite-link"), h.Event.CreateInviteLink)
 		events.GET("/:id/invites", h.Event.ListInvites)
-		manage := cfg.RateLimiter.PerUser("event-manage", 60, time.Minute)
+		manage := cfg.RateLimiter.For("event-manage")
 		events.DELETE("/:id/invites/:invite_id", manage, h.Event.RevokeInvite)
 		events.PATCH("/:id/quota", manage, h.Event.SetQuota)
 		events.DELETE("/:id/participants/:entity_id", manage, h.Event.RemoveParticipant)
@@ -41,11 +37,11 @@ func registerEventRoutes(v1 *gin.RouterGroup, h *Handlers, cfg RouterConfig) {
 	invites := v1.Group("/event-invites")
 	invites.Use(cfg.AuthMiddleware)
 	{
-		answer := cfg.RateLimiter.PerUser("event-invite-answer", 30, time.Minute)
+		answer := cfg.RateLimiter.For("event-invite-answer")
 		invites.POST("/:invite_id/accept", answer, h.Event.AcceptInvite)
 		invites.POST("/:invite_id/decline", answer, h.Event.DeclineInvite)
 		links := invites.Group("/links")
-		links.Use(cfg.RateLimiter.PerUser("event-invite-link-use", 30, time.Minute))
+		links.Use(cfg.RateLimiter.For("event-invite-link-use"))
 		links.GET("/:token", h.Event.PreviewInviteLink)
 		links.POST("/:token/accept", h.Event.AcceptInviteLink)
 	}

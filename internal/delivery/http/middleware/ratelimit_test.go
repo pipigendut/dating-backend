@@ -69,7 +69,7 @@ func request(mw gin.HandlerFunc, ip string, userID *uuid.UUID) *httptest.Respons
 
 func TestPerIPLimit(t *testing.T) {
 	f := newLimiterFixture()
-	mw := f.limiter.PerIP("login", 3, time.Minute)
+	mw := f.limiter.perIP("login", 3, time.Minute)
 
 	for i := 1; i <= 3; i++ {
 		if rec := request(mw, "203.0.113.7", nil); rec.Code != http.StatusOK {
@@ -93,7 +93,7 @@ func TestPerIPLimit(t *testing.T) {
 
 func TestLimitResetsWithTheWindow(t *testing.T) {
 	f := newLimiterFixture()
-	mw := f.limiter.PerIP("login", 1, time.Minute)
+	mw := f.limiter.perIP("login", 1, time.Minute)
 
 	request(mw, "203.0.113.7", nil)
 	if rec := request(mw, "203.0.113.7", nil); rec.Code != http.StatusTooManyRequests {
@@ -108,8 +108,8 @@ func TestLimitResetsWithTheWindow(t *testing.T) {
 
 func TestScopesAreCountedSeparately(t *testing.T) {
 	f := newLimiterFixture()
-	login := f.limiter.PerIP("login", 1, time.Minute)
-	register := f.limiter.PerIP("register", 1, time.Minute)
+	login := f.limiter.perIP("login", 1, time.Minute)
+	register := f.limiter.perIP("register", 1, time.Minute)
 
 	request(login, "203.0.113.7", nil)
 	if rec := request(register, "203.0.113.7", nil); rec.Code != http.StatusOK {
@@ -119,7 +119,7 @@ func TestScopesAreCountedSeparately(t *testing.T) {
 
 func TestPerUserLimit(t *testing.T) {
 	f := newLimiterFixture()
-	mw := f.limiter.PerUser("swipe", 2, time.Minute)
+	mw := f.limiter.perUser("swipe", 2, time.Minute)
 	alice, bob := uuid.New(), uuid.New()
 
 	// Two users behind the same address (e.g. a mobile carrier's NAT).
@@ -142,7 +142,7 @@ func TestLimiterFailsOpen(t *testing.T) {
 	t.Run("counter error", func(t *testing.T) {
 		f := newLimiterFixture()
 		f.counter.err = errors.New("redis down")
-		mw := f.limiter.PerIP("login", 1, time.Minute)
+		mw := f.limiter.perIP("login", 1, time.Minute)
 		for i := 0; i < 3; i++ {
 			if rec := request(mw, "203.0.113.7", nil); rec.Code != http.StatusOK {
 				t.Fatalf("status %d, want requests let through while the counter is down", rec.Code)
@@ -152,7 +152,7 @@ func TestLimiterFailsOpen(t *testing.T) {
 
 	t.Run("no limiter configured", func(t *testing.T) {
 		var limiter *RateLimiter // what NewRateLimiter returns without Redis
-		mw := limiter.PerIP("login", 1, time.Minute)
+		mw := limiter.perIP("login", 1, time.Minute)
 		for i := 0; i < 3; i++ {
 			if rec := request(mw, "203.0.113.7", nil); rec.Code != http.StatusOK {
 				t.Fatalf("status %d, want pass-through", rec.Code)
@@ -163,7 +163,7 @@ func TestLimiterFailsOpen(t *testing.T) {
 
 func TestLimitHeaders(t *testing.T) {
 	f := newLimiterFixture()
-	mw := f.limiter.PerIP("login", 2, time.Minute)
+	mw := f.limiter.perIP("login", 2, time.Minute)
 
 	rec := request(mw, "203.0.113.7", nil)
 	if rec.Header().Get("X-RateLimit-Limit") != "2" || rec.Header().Get("X-RateLimit-Remaining") != "1" {
@@ -177,7 +177,7 @@ func TestLimitHeaders(t *testing.T) {
 	}
 
 	var none *RateLimiter
-	if rec := request(none.PerIP("login", 2, time.Minute), "203.0.113.7", nil); rec.Header().Get("X-RateLimit-Limit") != "" {
+	if rec := request(none.perIP("login", 2, time.Minute), "203.0.113.7", nil); rec.Header().Get("X-RateLimit-Limit") != "" {
 		t.Fatal("headers were sent without a limiter")
 	}
 }
@@ -186,7 +186,7 @@ func TestLimitHeaders(t *testing.T) {
 // limit, the way every signed-in route of the app is wired.
 func TestAuthThenLimit(t *testing.T) {
 	f := newLimiterFixture()
-	mw := Then(AuthMiddleware(), f.limiter.PerUser("api", 2, time.Minute))
+	mw := Then(AuthMiddleware(), f.limiter.perUser("api", 2, time.Minute))
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	_ = r.SetTrustedProxies(nil)
@@ -241,26 +241,31 @@ func TestAuthThenLimit(t *testing.T) {
 }
 
 func TestAllow(t *testing.T) {
+	ctx := context.Background()
 	f := newLimiterFixture()
-	for i := 0; i < 2; i++ {
-		if ok, _ := f.limiter.Allow(context.Background(), "chat", "u1", 2, time.Minute); !ok {
+	max := ratelimit.Defaults["chat-message"].Limit.Max
+	for i := 0; i < max; i++ {
+		if ok, _ := f.limiter.Allow(ctx, "chat-message", "u1"); !ok {
 			t.Fatalf("hit %d refused", i+1)
 		}
 	}
-	ok, retry := f.limiter.Allow(context.Background(), "chat", "u1", 2, time.Minute)
+	ok, retry := f.limiter.Allow(ctx, "chat-message", "u1")
 	if ok || retry != 50*time.Second {
-		t.Fatalf("third hit: ok %v retry %v, want refused with 50s left", ok, retry)
+		t.Fatalf("hit over the default: ok %v retry %v, want refused with 50s left", ok, retry)
 	}
-	if ok, _ := f.limiter.Allow(context.Background(), "chat", "u2", 2, time.Minute); !ok {
+	if ok, _ := f.limiter.Allow(ctx, "chat-message", "u2"); !ok {
 		t.Fatal("another subject was refused")
+	}
+	if ok, _ := f.limiter.Allow(ctx, "no-such-scope", "u1"); !ok {
+		t.Fatal("an unknown scope was refused (it should be let through and logged)")
 	}
 
 	var none *RateLimiter
-	if ok, _ := none.Allow(context.Background(), "chat", "u1", 0, time.Minute); !ok {
+	if ok, _ := none.Allow(ctx, "chat-message", "u1"); !ok {
 		t.Fatal("a nil limiter refused")
 	}
 	f.counter.err = errors.New("redis down")
-	if ok, _ := f.limiter.Allow(context.Background(), "chat", "u1", 2, time.Minute); !ok {
+	if ok, _ := f.limiter.Allow(ctx, "chat-message", "u1"); !ok {
 		t.Fatal("refused while the counter is down")
 	}
 }
@@ -270,7 +275,7 @@ func TestOverridesApplyWithoutRestart(t *testing.T) {
 	f.limiter.catalog = ratelimit.NewCatalog()
 	raw := ""
 	f.limiter.catalog.UseOverrides(func() string { return raw })
-	mw := f.limiter.PerIP("login", 2, time.Minute)
+	mw := f.limiter.perIP("login", 2, time.Minute)
 
 	if !f.limiter.catalog.Known("login") {
 		t.Fatal("the route's limit was not declared")
@@ -289,11 +294,52 @@ func TestOverridesApplyWithoutRestart(t *testing.T) {
 	}
 
 	// Allow (chat) follows overrides too.
-	raw = `{"chat": {"max": 1}}`
-	if ok, _ := f.limiter.Allow(context.Background(), "chat", "u1", 100, time.Minute); !ok {
+	raw = `{"chat-message": {"max": 1}}`
+	if ok, _ := f.limiter.Allow(context.Background(), "chat-message", "u1"); !ok {
 		t.Fatal("first chat hit refused")
 	}
-	if ok, _ := f.limiter.Allow(context.Background(), "chat", "u1", 100, time.Minute); ok {
+	if ok, _ := f.limiter.Allow(context.Background(), "chat-message", "u1"); ok {
 		t.Fatal("the override of 1 was not applied to Allow")
 	}
+}
+
+func TestForUsesTheDefaultsTable(t *testing.T) {
+	f := newLimiterFixture()
+	f.limiter.catalog = ratelimit.NewDefaultCatalog()
+
+	// auth-register is per address in the table: two users at one address share it.
+	reg := ratelimit.Defaults["auth-register"]
+	if reg.Per != ratelimit.PerIP {
+		t.Fatalf("auth-register per %q, want ip", reg.Per)
+	}
+	mw := f.limiter.For("auth-register")
+	alice, bob := uuid.New(), uuid.New()
+	for i := 0; i < reg.Limit.Max; i++ {
+		request(mw, "203.0.113.7", &alice)
+	}
+	rec := request(mw, "203.0.113.7", &bob)
+	if rec.Code != http.StatusTooManyRequests || rec.Header().Get("X-RateLimit-Limit") != strconv.Itoa(reg.Limit.Max) {
+		t.Fatalf("over the default of %d: status %d limit %q", reg.Limit.Max, rec.Code, rec.Header().Get("X-RateLimit-Limit"))
+	}
+
+	// swipe is per user: another user at the same address is not affected.
+	swipe := f.limiter.For("swipe")
+	for i := 0; i < ratelimit.Defaults["swipe"].Limit.Max; i++ {
+		request(swipe, "198.51.100.1", &alice)
+	}
+	if rec := request(swipe, "198.51.100.1", &alice); rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("alice over the swipe default: status %d", rec.Code)
+	}
+	if rec := request(swipe, "198.51.100.1", &bob); rec.Code != http.StatusOK {
+		t.Fatalf("bob limited by alice: status %d", rec.Code)
+	}
+}
+
+func TestForRefusesAScopeWithoutDefault(t *testing.T) {
+	defer func() {
+		if r := recover(); r == nil {
+			t.Fatal("For accepted a scope missing from ratelimit.Defaults")
+		}
+	}()
+	NewRateLimiter(nil).For("profile-updte")
 }

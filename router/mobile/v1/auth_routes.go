@@ -1,10 +1,6 @@
 package v1
 
-import (
-	"time"
-
-	"github.com/gin-gonic/gin"
-)
+import "github.com/gin-gonic/gin"
 
 func registerAuthRoutes(v1 *gin.RouterGroup, h *Handlers, cfg RouterConfig) {
 	// These routes are open to anyone, so they are limited per client address
@@ -14,11 +10,11 @@ func registerAuthRoutes(v1 *gin.RouterGroup, h *Handlers, cfg RouterConfig) {
 
 	authGroup := v1.Group("/auth")
 	{
-		authGroup.POST("/check-email", limit.PerIP("auth-check-email", 30, time.Minute), h.Auth.CheckEmail)
-		authGroup.POST("/register", limit.PerIP("auth-register", 10, time.Minute), h.Auth.Register)
-		authGroup.POST("/login", limit.PerIP("auth-login", 20, time.Minute), h.Auth.Login)
-		authGroup.POST("/google", limit.PerIP("auth-google", 20, time.Minute), h.Auth.GoogleLogin)
-		authGroup.POST("/refresh", limit.PerIP("auth-refresh", 60, time.Minute), h.Auth.Refresh)
+		authGroup.POST("/check-email", limit.For("auth-check-email"), h.Auth.CheckEmail)
+		authGroup.POST("/register", limit.For("auth-register"), h.Auth.Register)
+		authGroup.POST("/login", limit.For("auth-login"), h.Auth.Login)
+		authGroup.POST("/google", limit.For("auth-google"), h.Auth.GoogleLogin)
+		authGroup.POST("/refresh", limit.For("auth-refresh"), h.Auth.Refresh)
 
 		// Logout requires auth
 		authGroup.POST("/logout", cfg.AuthMiddleware, h.Auth.Logout)

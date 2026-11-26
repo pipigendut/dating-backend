@@ -1,8 +1,6 @@
 package v1
 
 import (
-	"time"
-
 	"github.com/gin-gonic/gin"
 
 	// WebSocket Routes
@@ -22,7 +20,7 @@ func registerChatRoutes(v1 *gin.RouterGroup, h *Handlers, cfg RouterConfig) {
 		gifs := chat.Group("/gifs")
 		{
 			// Each search calls the GIF provider, which has its own quota.
-			gifSearch := cfg.RateLimiter.PerUser("gif-search", 60, time.Minute)
+			gifSearch := cfg.RateLimiter.For("gif-search")
 			gifs.GET("/search", gifSearch, h.Gif.Search)
 			gifs.GET("/trending", gifSearch, h.Gif.Trending)
 			gifs.POST("/send", h.Gif.SendGifMessage) // chat message limits apply (ChatService)

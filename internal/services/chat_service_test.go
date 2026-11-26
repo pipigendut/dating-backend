@@ -473,18 +473,19 @@ func TestNotifyBlockChangeGivesEachParticipantTheirView(t *testing.T) {
 	}
 }
 
-// countingLimiter allows max hits per scope and subject.
+// countingLimiter allows max hits per scope and subject (1000 for a scope not listed).
 type countingLimiter struct {
 	max  map[string]int
 	hits map[string]int
 }
 
-func (l *countingLimiter) Allow(_ context.Context, scope, subject string, max int, window time.Duration) (bool, time.Duration) {
+func (l *countingLimiter) Allow(_ context.Context, scope, subject string) (bool, time.Duration) {
 	if l.hits == nil {
 		l.hits = map[string]int{}
 	}
-	if m, ok := l.max[scope]; ok {
-		max = m
+	max, ok := l.max[scope]
+	if !ok {
+		max = 1000
 	}
 	l.hits[scope+"/"+subject]++
 	return l.hits[scope+"/"+subject] <= max, 7 * time.Second

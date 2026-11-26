@@ -1,10 +1,6 @@
 package v1
 
-import (
-	"time"
-
-	"github.com/gin-gonic/gin"
-)
+import "github.com/gin-gonic/gin"
 
 func registerReportRoutes(v1 *gin.RouterGroup, h *Handlers, cfg RouterConfig) {
 	reports := v1.Group("/reports")
@@ -12,7 +8,7 @@ func registerReportRoutes(v1 *gin.RouterGroup, h *Handlers, cfg RouterConfig) {
 	{
 		// Generous for real use, tight enough that reporting cannot flood
 		// the moderation queue.
-		reports.POST("", cfg.RateLimiter.PerUser("report", 10, time.Hour), h.Report.Report)
+		reports.POST("", cfg.RateLimiter.For("report"), h.Report.Report)
 		reports.GET("/recent-chats", h.Report.RecentEndedChats)
 	}
 }

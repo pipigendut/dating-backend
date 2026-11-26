@@ -54,7 +54,7 @@ type RateLimiter struct {
 }
 
 func NewRateLimiter(rdb *redis.Client) *RateLimiter {
-	l := &RateLimiter{now: time.Now, catalog: ratelimit.NewCatalog()}
+	l := &RateLimiter{now: time.Now, catalog: ratelimit.NewDefaultCatalog()}
 	if rdb != nil {
 		l.counter = redisCounter{redis: rdb}
 	}
@@ -69,9 +69,8 @@ func (l *RateLimiter) Catalog() *ratelimit.Catalog {
 	return l.catalog
 }
 
-// Declare records a limit used through Allow, so the dashboard lists it
-// before its first use.
-func (l *RateLimiter) Declare(scope, per string, max int, window time.Duration) {
+// declare records a limit in the catalog (a no-op when it is already there).
+func (l *RateLimiter) declare(scope, per string, max int, window time.Duration) {
 	if l != nil && l.catalog != nil {
 		l.catalog.Declare(scope, per, ratelimit.Limit{Max: max, Window: window})
 	}
@@ -86,17 +85,32 @@ func (l *RateLimiter) resolve(scope string, max int, window time.Duration) (int,
 	return r.Max, r.Window
 }
 
-// PerIP limits requests by client address. Use it on routes that are reachable
-// without logging in (login, registration, anonymous uploads).
-func (l *RateLimiter) PerIP(scope string, max int, window time.Duration) gin.HandlerFunc {
-	l.Declare(scope, "ip", max, window)
+// For limits a route by its scope, with the default written in
+// ratelimit.Defaults (per user or per address, as listed there) unless an
+// admin overrode it. A scope missing from Defaults is a programming error and
+// panics when the routes are registered, so the server does not start.
+func (l *RateLimiter) For(scope string) gin.HandlerFunc {
+	d, ok := ratelimit.Defaults[scope]
+	if !ok {
+		panic(fmt.Sprintf("rate limit %q has no default: add it to internal/ratelimit/defaults.go", scope))
+	}
+	if d.Per == ratelimit.PerIP {
+		return l.perIP(scope, d.Limit.Max, d.Limit.Window)
+	}
+	return l.perUser(scope, d.Limit.Max, d.Limit.Window)
+}
+
+// perIP limits requests by client address, for routes reachable without
+// logging in (login, registration, anonymous uploads).
+func (l *RateLimiter) perIP(scope string, max int, window time.Duration) gin.HandlerFunc {
+	l.declare(scope, ratelimit.PerIP, max, window)
 	return l.limit(scope, max, window, func(c *gin.Context) string { return "ip:" + c.ClientIP() })
 }
 
-// PerUser limits requests by authenticated user and must run after the auth
+// perUser limits requests by authenticated user and must run after the auth
 // middleware. Without a user it falls back to the client address.
-func (l *RateLimiter) PerUser(scope string, max int, window time.Duration) gin.HandlerFunc {
-	l.Declare(scope, "user", max, window)
+func (l *RateLimiter) perUser(scope string, max int, window time.Duration) gin.HandlerFunc {
+	l.declare(scope, ratelimit.PerUser, max, window)
 	return l.limit(scope, max, window, func(c *gin.Context) string {
 		if v, ok := c.Get("userID"); ok {
 			if id, ok := v.(uuid.UUID); ok {
@@ -108,13 +122,19 @@ func (l *RateLimiter) PerUser(scope string, max int, window time.Duration) gin.H
 }
 
 // Allow records one hit of subject under scope and reports whether it is within
-// max per window, and if not, how long until the window resets. It is for
-// limits outside HTTP routes (chat messages over the WebSocket). A nil
-// limiter allows everything; so does an unreachable counter (logged), so a
-// Redis hiccup never takes the app down with it.
-func (l *RateLimiter) Allow(ctx context.Context, scope, subject string, max int, window time.Duration) (bool, time.Duration) {
-	d := l.hit(ctx, scope, subject, max, window)
-	return d.allowed, d.retryAfter
+// the scope's limit (ratelimit.Defaults, or its override), and if not, how long
+// until the window resets. It is for limits outside HTTP routes (chat messages
+// over the WebSocket). A nil limiter allows everything; so does an unreachable
+// counter (logged), so a Redis hiccup never takes the app down with it. An
+// unknown scope is allowed and logged.
+func (l *RateLimiter) Allow(ctx context.Context, scope, subject string) (bool, time.Duration) {
+	d, ok := ratelimit.Defaults[scope]
+	if !ok {
+		log.Printf("[RateLimit] %q has no default in internal/ratelimit/defaults.go; not limited", scope)
+		return true, 0
+	}
+	res := l.hit(ctx, scope, subject, d.Limit.Max, d.Limit.Window)
+	return res.allowed, res.retryAfter
 }
 
 // decision is the outcome of one hit.
