@@ -31,6 +31,9 @@ type ChatService interface {
 	// NotifyBlockChange pushes the new lock state of the affected
 	// conversations to their participants.
 	NotifyBlockChange(ctx context.Context, userID, entityID uuid.UUID)
+
+	// SendToUser delivers an event to every connection of a user.
+	SendToUser(ctx context.Context, userID uuid.UUID, event wsmsg.WSEvent)
 }
 
 // chatMedia is what the chat needs from the media service: claiming an
@@ -112,6 +115,10 @@ func (s *chatService) participantsFor(ctx context.Context, conversationID, userI
 		}
 	}
 	return nil, ErrNotConversationParticipant
+}
+
+func (s *chatService) SendToUser(ctx context.Context, userID uuid.UUID, event wsmsg.WSEvent) {
+	s.deliver(ctx, userID, event)
 }
 
 // deliver sends an event to a user's connections on every instance of the app.

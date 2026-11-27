@@ -25,6 +25,18 @@ definitions:
     required:
     - entity_id
     type: object
+  dtov1.ActiveStatusRequest:
+    properties:
+      show_active:
+        type: boolean
+    required:
+    - show_active
+    type: object
+  dtov1.ActiveStatusResponse:
+    properties:
+      show_active:
+        type: boolean
+    type: object
   dtov1.AdResponse:
     properties:
       active:
@@ -148,6 +160,12 @@ definitions:
         type: boolean
       last_message:
         $ref: '#/definitions/dtov1.MessageResponse'
+      presence:
+        allOf:
+        - $ref: '#/definitions/dtov1.PresenceResponse'
+        description: |-
+          Presence: the other person's activity, in direct chats where both
+          show theirs.
       swiper_entity_id:
         type: string
       title:
@@ -768,6 +786,15 @@ definitions:
       is_main:
         type: boolean
       url:
+        type: string
+    type: object
+  dtov1.PresenceResponse:
+    properties:
+      last_active_at:
+        type: string
+      online:
+        type: boolean
+      user_id:
         type: string
     type: object
   dtov1.PurchaseRequest:
@@ -3146,6 +3173,58 @@ paths:
       summary: Unmatch an entity
       tags:
       - swipe
+  /users/active-status:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dtov1.ActiveStatusResponse'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Get the "show when I'm active" setting
+      tags:
+      - users
+    put:
+      consumes:
+      - application/json
+      description: When on, the people the user chats with see when they are online
+        or were last active. When off, the user does not see theirs either.
+      parameters:
+      - description: Setting
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dtov1.ActiveStatusRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dtov1.ActiveStatusResponse'
+              type: object
+        "400":
+          description: Invalid request
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - BearerAuth: []
+      summary: Switch "show when I'm active"
+      tags:
+      - users
   /users/notifications:
     get:
       consumes:

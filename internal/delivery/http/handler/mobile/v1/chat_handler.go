@@ -35,13 +35,15 @@ func chatAccessErrorStatus(err error) (int, bool) {
 
 type ChatHandler struct {
 	chatService    services.ChatService
+	presence       services.PresenceService
 	swipeService   services.SwipeService // Now needed if we want to get conversation for a match
 	storageService storageUsecase
 }
 
-func NewChatHandler(chatSvc services.ChatService, swipeSvc services.SwipeService, storageService storageUsecase) *ChatHandler {
+func NewChatHandler(chatSvc services.ChatService, presence services.PresenceService, swipeSvc services.SwipeService, storageService storageUsecase) *ChatHandler {
 	return &ChatHandler{
 		chatService:    chatSvc,
+		presence:       presence,
 		swipeService:   swipeSvc,
 		storageService: storageService,
 	}
@@ -82,6 +84,10 @@ func (h *ChatHandler) GetConversations(c *gin.Context) {
 		isTyping, _ := h.chatService.IsTyping(c.Request.Context(), conv.ID, userID) // Simplified
 
 		resp[i] = mapper.ToConversationResponse(&conv, userID, unreadCount, isTyping, h.storageService)
+	}
+	if err := h.attachPresence(c, userID, resp); err != nil {
+		base.Error(c, http.StatusInternalServerError, "Failed to get conversations", err.Error())
+		return
 	}
 
 	base.OK(c, resp)
@@ -166,6 +172,10 @@ func (h *ChatHandler) GetNewMatches(c *gin.Context) {
 	for i, match := range matches {
 		resp[i] = mapper.ToConversationResponse(&match, userID, 0, false, h.storageService)
 	}
+	if err := h.attachPresence(c, userID, resp); err != nil {
+		base.Error(c, http.StatusInternalServerError, "Failed to get new matches", err.Error())
+		return
+	}
 
 	base.OK(c, resp)
 }
@@ -200,6 +210,29 @@ func (h *ChatHandler) GetConversationByMatch(c *gin.Context) {
 		return
 	}
 
-	resp := mapper.ToConversationResponse(conv, userID, 0, false, h.storageService)
-	base.OK(c, resp)
+	resp := []dtov1.ConversationResponse{mapper.ToConversationResponse(conv, userID, 0, false, h.storageService)}
+	if err := h.attachPresence(c, userID, resp); err != nil {
+		base.Error(c, http.StatusInternalServerError, "Failed to get the conversation", err.Error())
+		return
+	}
+	base.OK(c, resp[0])
+}
+
+// attachPresence adds the other person's activity to the conversations
+// where the user may see it.
+func (h *ChatHandler) attachPresence(c *gin.Context, userID uuid.UUID, convs []dtov1.ConversationResponse) error {
+	ids := make([]uuid.UUID, len(convs))
+	for i := range convs {
+		ids[i] = convs[i].ID
+	}
+	presence, err := h.presence.ForConversations(c.Request.Context(), userID, ids)
+	if err != nil {
+		return err
+	}
+	for i := range convs {
+		if p, ok := presence[convs[i].ID]; ok {
+			convs[i].Presence = &dtov1.PresenceResponse{UserID: p.UserID, Online: p.Online, LastActiveAt: p.LastActiveAt}
+		}
+	}
+	return nil
 }

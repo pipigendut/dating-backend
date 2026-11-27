@@ -23,5 +23,9 @@ func registerUserRoutes(v1 *gin.RouterGroup, h *Handlers, cfg RouterConfig) {
 			notif.GET("", h.Notification.GetUserSettings)
 			notif.POST("", limit.For("notification-settings"), h.Notification.UpdateUserSetting)
 		}
+
+		// Whether the people the user chats with see when they are active.
+		users.GET("/active-status", h.Presence.GetActiveStatus)
+		users.PUT("/active-status", limit.For("active-status"), h.Presence.SetActiveStatus)
 	}
 }

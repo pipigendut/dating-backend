@@ -46,10 +46,6 @@ type ChatRepository interface {
 	GetConversationMessages(ctx context.Context, conversationID uuid.UUID, limit int, offset int) ([]entities.Message, error)
 	MarkMessagesAsRead(ctx context.Context, conversationID, userID uuid.UUID, messageID uuid.UUID) error
 	UpdateConversationLastMessage(ctx context.Context, conversationID, messageID uuid.UUID, sentAt time.Time) error
-
-	// Presence
-	UpdatePresence(ctx context.Context, presence *entities.UserPresence) error
-	GetUserPresence(ctx context.Context, userID uuid.UUID) (*entities.UserPresence, error)
 }
 
 // EventChatState is whether someone may write in an event chat.

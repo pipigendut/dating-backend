@@ -7,50 +7,16 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/pipigendut/dating-backend/internal/repository"
 	"github.com/pipigendut/dating-backend/internal/websocket/message"
 )
 
-// presenceRepo records online/offline transitions.
-type presenceRepo struct {
-	repository.RedisRepository
-	mu      sync.Mutex
-	online  map[uuid.UUID]int
-	offline map[uuid.UUID]int
-}
-
-func newPresenceRepo() *presenceRepo {
-	return &presenceRepo{online: map[uuid.UUID]int{}, offline: map[uuid.UUID]int{}}
-}
-
-func (r *presenceRepo) SetUserOnline(_ context.Context, id uuid.UUID) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.online[id]++
-	return nil
-}
-
-func (r *presenceRepo) SetUserOffline(_ context.Context, id uuid.UUID) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.offline[id]++
-	return nil
-}
-
-func (r *presenceRepo) counts(id uuid.UUID) (online, offline int) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.online[id], r.offline[id]
-}
-
-func startHub(t *testing.T) (*Hub, *presenceRepo) {
+func startHub(t *testing.T) *Hub {
 	t.Helper()
-	repo := newPresenceRepo()
-	h := NewHub(repo)
+	h := NewHub()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	go h.Run(ctx)
-	return h, repo
+	return h
 }
 
 // newConn builds a connection without a socket; events land in its send channel.
@@ -90,7 +56,7 @@ func isClosed(c *Client) bool {
 var ping = message.WSEvent{Type: message.EventReceiveMessage}
 
 func TestEveryConnectionOfAUserReceivesEvents(t *testing.T) {
-	h, _ := startHub(t)
+	h := startHub(t)
 	user := uuid.New()
 	phone, tablet := newConn(h, user, 4), newConn(h, user, 4)
 
@@ -108,7 +74,7 @@ func TestEveryConnectionOfAUserReceivesEvents(t *testing.T) {
 // closing. The old one's removal used to delete the new one from the hub,
 // leaving the user connected but deaf.
 func TestOldConnectionClosingDoesNotDropTheNewOne(t *testing.T) {
-	h, repo := startHub(t)
+	h := startHub(t)
 	user := uuid.New()
 	oldConn, newConn_ := newConn(h, user, 4), newConn(h, user, 4)
 
@@ -124,13 +90,10 @@ func TestOldConnectionClosingDoesNotDropTheNewOne(t *testing.T) {
 	if !isClosed(oldConn) {
 		t.Fatal("the old connection's channel was not closed")
 	}
-	if online, offline := repo.counts(user); online != 1 || offline != 0 {
-		t.Fatalf("online=%d offline=%d, want the user online once and never offline", online, offline)
-	}
 }
 
-func TestUserGoesOfflineOnlyWithTheirLastConnection(t *testing.T) {
-	h, repo := startHub(t)
+func TestConnectionsCloseOneAtATime(t *testing.T) {
+	h := startHub(t)
 	user := uuid.New()
 	a, b := newConn(h, user, 4), newConn(h, user, 4)
 
@@ -138,19 +101,16 @@ func TestUserGoesOfflineOnlyWithTheirLastConnection(t *testing.T) {
 	h.register <- b
 	h.unregister <- a
 	waitFor(t, "one connection left", func() bool { return h.ConnectionCount(user) == 1 })
-	if _, offline := repo.counts(user); offline != 0 {
-		t.Fatal("user marked offline while still connected")
+	if !isClosed(a) {
+		t.Fatal("the closed connection's channel is still open")
 	}
 
 	h.unregister <- b
-	waitFor(t, "the user to go offline", func() bool { _, off := repo.counts(user); return off == 1 })
-	if h.ConnectionCount(user) != 0 {
-		t.Fatal("connections left after the last one closed")
-	}
+	waitFor(t, "no connections left", func() bool { return h.ConnectionCount(user) == 0 })
 }
 
 func TestUnregisteringTwiceIsHarmless(t *testing.T) {
-	h, repo := startHub(t)
+	h := startHub(t)
 	user := uuid.New()
 	conn := newConn(h, user, 4)
 
@@ -163,13 +123,10 @@ func TestUnregisteringTwiceIsHarmless(t *testing.T) {
 	other := uuid.New()
 	h.register <- newConn(h, other, 4)
 	waitFor(t, "the hub to keep running", func() bool { return h.ConnectionCount(other) == 1 })
-	if _, offline := repo.counts(user); offline != 1 {
-		t.Fatalf("offline recorded %d times, want once", offline)
-	}
 }
 
 func TestDisconnectUserClosesAllTheirConnections(t *testing.T) {
-	h, _ := startHub(t)
+	h := startHub(t)
 	user, bystander := uuid.New(), uuid.New()
 	a, b, c := newConn(h, user, 4), newConn(h, user, 4), newConn(h, bystander, 4)
 
@@ -189,7 +146,7 @@ func TestDisconnectUserClosesAllTheirConnections(t *testing.T) {
 }
 
 func TestStuckConnectionDoesNotBlockDelivery(t *testing.T) {
-	h, _ := startHub(t)
+	h := startHub(t)
 	user := uuid.New()
 	stuck, healthy := newConn(h, user, 1), newConn(h, user, 8)
 
@@ -221,7 +178,7 @@ func TestStuckConnectionDoesNotBlockDelivery(t *testing.T) {
 
 // Broadcasting while connections come and go must never send on a closed channel.
 func TestBroadcastRacesWithDisconnects(t *testing.T) {
-	h, _ := startHub(t)
+	h := startHub(t)
 	user := uuid.New()
 
 	stop := make(chan struct{})

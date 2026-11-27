@@ -40,7 +40,7 @@ func NewApp() *App {
 	repos := initRepositories(infra)
 
 	// WebSocket Manager initialization (handles Hub and background loops)
-	wsManager := wshub.NewManager(repos.Redis, infra.Redis)
+	wsManager := wshub.NewManager(infra.Redis)
 	chatHub := wsManager.GetChatHub()
 
 	// Background worker setup
@@ -83,6 +83,7 @@ func NewApp() *App {
 			AppEnv:              infra.AppEnv,
 			ChatHub:             chatHub,
 			ChatService:         svcs.Chat,
+			Presence:            svcs.Presence,
 			AuthMiddleware:      authMiddleware,
 			BasicAuthMiddleware: basicAuthMiddleware,
 			RateLimiter:         rateLimiter,

@@ -546,15 +546,6 @@ CREATE TABLE user_notification_settings (
     is_enable boolean DEFAULT true
 );
 
-CREATE TABLE user_presences (
-    id uuid NOT NULL,
-    created_at timestamp with time zone,
-    updated_at timestamp with time zone,
-    user_id uuid NOT NULL,
-    is_online boolean,
-    last_seen_at timestamp with time zone
-);
-
 CREATE TABLE user_reports (
     id uuid NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
@@ -611,6 +602,7 @@ CREATE TABLE users (
     relationship_type_id uuid,
     is_premium boolean DEFAULT false,
     last_active_at timestamp with time zone,
+    show_active boolean DEFAULT true NOT NULL,
     status text,
     age integer,
     verified_at timestamp with time zone,
@@ -831,12 +823,6 @@ ALTER TABLE ONLY user_languages
 
 ALTER TABLE ONLY user_notification_settings
     ADD CONSTRAINT user_notification_settings_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY user_presences
-    ADD CONSTRAINT user_presences_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY user_presences
-    ADD CONSTRAINT user_presences_user_id_key UNIQUE (user_id);
 
 ALTER TABLE ONLY user_reports
     ADD CONSTRAINT user_reports_pkey PRIMARY KEY (id);
@@ -1193,14 +1179,6 @@ CREATE INDEX idx_user_notification_settings_updated_at ON user_notification_sett
 
 CREATE INDEX idx_user_notification_settings_user_id ON user_notification_settings USING btree (user_id);
 
-CREATE INDEX idx_user_presences_created_at ON user_presences USING btree (created_at);
-
-CREATE INDEX idx_user_presences_is_online ON user_presences USING btree (is_online);
-
-CREATE INDEX idx_user_presences_last_seen_at ON user_presences USING btree (last_seen_at);
-
-CREATE INDEX idx_user_presences_updated_at ON user_presences USING btree (updated_at);
-
 CREATE INDEX idx_user_reports_reported_entity ON user_reports USING btree (reported_entity_id);
 
 CREATE INDEX idx_user_reports_status_created ON user_reports USING btree (status, created_at DESC);
@@ -1507,9 +1485,6 @@ ALTER TABLE ONLY user_notification_settings
 
 ALTER TABLE ONLY user_notification_settings
     ADD CONSTRAINT user_notification_settings_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY user_presences
-    ADD CONSTRAINT user_presences_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY user_reports
     ADD CONSTRAINT user_reports_action_user_id_fkey FOREIGN KEY (action_user_id) REFERENCES users(id) ON DELETE SET NULL;

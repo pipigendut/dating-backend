@@ -61,8 +61,7 @@ type ConversationParticipant struct {
 	LastReadMessageID *uuid.UUID `gorm:"type:uuid;index"` // Optimization for read receipts
 
 	// Associations
-	User     *User         `gorm:"foreignKey:UserID"`
-	Presence *UserPresence `gorm:"foreignKey:UserID"`
+	User *User `gorm:"foreignKey:UserID"`
 }
 
 type MessageType string
@@ -112,11 +111,4 @@ type MessageRead struct {
 	MessageID      uuid.UUID `gorm:"type:uuid;index;not null"`
 	UserID         uuid.UUID `gorm:"type:uuid;index;not null"`
 	ConversationID uuid.UUID `gorm:"type:uuid;index;not null"`
-}
-
-type UserPresence struct {
-	BaseModel
-	UserID     uuid.UUID `gorm:"primaryKey;type:uuid"`
-	IsOnline   bool      `gorm:"index"`
-	LastSeenAt time.Time `gorm:"index"`
 }

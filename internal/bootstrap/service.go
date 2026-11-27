@@ -29,6 +29,7 @@ type Services struct {
 	Ad                 services.AdvertisementService
 	Verify             *services.VerificationService
 	Chat               services.ChatService
+	Presence           services.PresenceService
 	Entity             services.EntityService
 	Group              services.GroupService
 	Subscription       services.SubscriptionService
@@ -137,6 +138,7 @@ func initServices(infra *Infrastructure, repos *Repositories, asynqClient *asynq
 		Ad:                 adSvc,
 		Verify:             verifySvc,
 		Chat:               chatSvc,
+		Presence:           services.NewPresenceService(repos.Presence, repos.Redis, chatSvc),
 		Entity:             entitySvc,
 		Group:              groupSvc,
 		Subscription:       subscriptionService,

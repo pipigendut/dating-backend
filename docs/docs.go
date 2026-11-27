@@ -3385,6 +3385,97 @@ const docTemplate = `{
                 }
             }
         },
+        "/users/active-status": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "users"
+                ],
+                "summary": "Get the \"show when I'm active\" setting",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dtov1.ActiveStatusResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "When on, the people the user chats with see when they are online or were last active. When off, the user does not see theirs either.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "users"
+                ],
+                "summary": "Switch \"show when I'm active\"",
+                "parameters": [
+                    {
+                        "description": "Setting",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dtov1.ActiveStatusRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dtov1.ActiveStatusResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/users/notifications": {
             "get": {
                 "security": [
@@ -3760,6 +3851,25 @@ const docTemplate = `{
                 }
             }
         },
+        "dtov1.ActiveStatusRequest": {
+            "type": "object",
+            "required": [
+                "show_active"
+            ],
+            "properties": {
+                "show_active": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "dtov1.ActiveStatusResponse": {
+            "type": "object",
+            "properties": {
+                "show_active": {
+                    "type": "boolean"
+                }
+            }
+        },
         "dtov1.AdResponse": {
             "type": "object",
             "properties": {
@@ -3932,6 +4042,14 @@ const docTemplate = `{
                 },
                 "last_message": {
                     "$ref": "#/definitions/dtov1.MessageResponse"
+                },
+                "presence": {
+                    "description": "Presence: the other person's activity, in direct chats where both\nshow theirs.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/dtov1.PresenceResponse"
+                        }
+                    ]
                 },
                 "swiper_entity_id": {
                     "type": "string"
@@ -4870,6 +4988,20 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "url": {
+                    "type": "string"
+                }
+            }
+        },
+        "dtov1.PresenceResponse": {
+            "type": "object",
+            "properties": {
+                "last_active_at": {
+                    "type": "string"
+                },
+                "online": {
+                    "type": "boolean"
+                },
+                "user_id": {
                     "type": "string"
                 }
             }

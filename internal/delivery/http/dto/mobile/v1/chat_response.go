@@ -24,6 +24,9 @@ type ConversationResponse struct {
 	IsBlocked bool `json:"is_blocked"`
 	// BlockedByMe: the requesting user made the block and can lift it.
 	BlockedByMe bool `json:"blocked_by_me"`
+	// Presence: the other person's activity, in direct chats where both
+	// show theirs.
+	Presence *PresenceResponse `json:"presence,omitempty"`
 }
 
 type MessageResponse struct {

@@ -236,7 +236,7 @@ func (h *UserCleanupHandler) ProcessTask(ctx context.Context, t *asynq.Task) err
 			}
 		}
 
-		// 6. Auth, Devices, Presence
+		// 6. Auth, Devices
 		log.Printf("[UserCleanupJob] Stage 6: Deleting auth/device data")
 		if err := tx.Unscoped().Where("user_id = ?", userID).Delete(&entities.AuthProvider{}).Error; err != nil {
 			return fmt.Errorf("failed to delete auth providers: %w", err)
@@ -246,9 +246,6 @@ func (h *UserCleanupHandler) ProcessTask(ctx context.Context, t *asynq.Task) err
 		}
 		if err := tx.Unscoped().Where("user_id = ?", userID).Delete(&entities.RefreshToken{}).Error; err != nil {
 			return fmt.Errorf("failed to delete refresh tokens: %w", err)
-		}
-		if err := tx.Unscoped().Where("user_id = ?", userID).Delete(&entities.UserPresence{}).Error; err != nil {
-			return fmt.Errorf("failed to delete presence: %w", err)
 		}
 
 		// 7. Pivot tables

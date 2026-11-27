@@ -4,7 +4,6 @@ import (
 	"context"
 	"sync"
 
-	"github.com/pipigendut/dating-backend/internal/repository"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -16,9 +15,9 @@ type Manager struct {
 }
 
 // NewManager creates a new WebSocket manager.
-func NewManager(redisRepo repository.RedisRepository, rdb *redis.Client) *Manager {
+func NewManager(rdb *redis.Client) *Manager {
 	m := &Manager{
-		chatHub: NewHub(redisRepo),
+		chatHub: NewHub(),
 	}
 
 	// Pre-start the chat hub

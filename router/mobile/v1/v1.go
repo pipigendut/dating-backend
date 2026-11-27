@@ -12,6 +12,7 @@ type Handlers struct {
 	Auth         *handlerv1.AuthHandler
 	User         *handlerv1.UserHandler
 	Notification *handlerv1.NotificationHandler
+	Presence     *handlerv1.PresenceHandler
 	Master       *handlerv1.MasterHandler
 	Monetization *handlerv1.MonetizationHandler
 	Swipe        *handlerv1.SwipeHandler
@@ -30,6 +31,7 @@ type RouterConfig struct {
 	AppEnv              string
 	ChatHub             *wshub.Hub
 	ChatService         services.ChatService
+	Presence            services.PresenceService
 	AuthMiddleware      gin.HandlerFunc
 	BasicAuthMiddleware gin.HandlerFunc
 	// RateLimiter may be nil (no Redis); its methods then return pass-through middleware.

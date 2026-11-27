@@ -14,18 +14,18 @@ import (
 
 // RegisterRoutes registers the app's WebSocket: /ws carries chat events,
 // notifications and presence.
-func RegisterRoutes(rg *gin.RouterGroup, h *hub.Hub, chatSvc hub.ChatServiceInterface) {
-	rg.GET("/ws", handleWs(h, chatSvc, handler.ServeWs))
+func RegisterRoutes(rg *gin.RouterGroup, h *hub.Hub, chatSvc hub.ChatServiceInterface, presence hub.Presence) {
+	rg.GET("/ws", handleWs(h, chatSvc, presence, handler.ServeWs))
 }
 
-func handleWs(h *hub.Hub, chatSvc hub.ChatServiceInterface, srv func(*hub.Hub, hub.ChatServiceInterface, http.ResponseWriter, *http.Request, uuid.UUID)) gin.HandlerFunc {
+func handleWs(h *hub.Hub, chatSvc hub.ChatServiceInterface, presence hub.Presence, srv func(*hub.Hub, hub.ChatServiceInterface, hub.Presence, http.ResponseWriter, *http.Request, uuid.UUID)) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		userID, err := getUserID(c)
 		if err != nil {
 			c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
 			return
 		}
-		srv(h, chatSvc, c.Writer, c.Request, userID)
+		srv(h, chatSvc, presence, c.Writer, c.Request, userID)
 	}
 }
 

@@ -9,7 +9,6 @@ import (
 	"github.com/pipigendut/dating-backend/internal/entities"
 	"github.com/pipigendut/dating-backend/internal/repository"
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
 type chatRepository struct {
@@ -81,7 +80,6 @@ func (r *chatRepository) GetNewMatches(ctx context.Context, userID uuid.UUID, li
 	query := r.db.WithContext(ctx).
 		Preload("Participants", "user_id != ?", userID).
 		Preload("Participants.User.Photos").Preload("Participants.User.Photos.Media").
-		Preload("Participants.Presence").
 		Preload("Match").
 		Preload("Match.Entity1.User").
 		Preload("Match.Entity1.Group.Members").
@@ -111,7 +109,6 @@ func (r *chatRepository) GetConversationByID(ctx context.Context, id uuid.UUID) 
 	var conv entities.Conversation
 	err := r.db.WithContext(ctx).
 		Preload("Participants.User.Photos").Preload("Participants.User.Photos.Media").
-		Preload("Participants.Presence").
 		Preload("Match").
 		Preload("Match.Entity1.User").
 		Preload("Match.Entity1.Group.Members").
@@ -145,7 +142,6 @@ func (r *chatRepository) GetUserConversations(ctx context.Context, userID uuid.U
 	query := r.db.WithContext(ctx).
 		Preload("Participants", "user_id != ?", userID).
 		Preload("Participants.User.Photos").Preload("Participants.User.Photos.Media").
-		Preload("Participants.Presence").
 		Preload("Match").
 		Preload("Match.Entity1.User").
 		Preload("Match.Entity1.Group.Members").
@@ -277,22 +273,6 @@ func (r *chatRepository) UpdateConversationLastMessage(ctx context.Context, conv
 			"last_message_id": messageID,
 			"last_message_at": sentAt,
 		}).Error
-}
-
-func (r *chatRepository) UpdatePresence(ctx context.Context, presence *entities.UserPresence) error {
-	return r.db.WithContext(ctx).Clauses(clause.OnConflict{
-		Columns:   []clause.Column{{Name: "user_id"}},
-		DoUpdates: clause.AssignmentColumns([]string{"is_online", "last_seen_at", "updated_at"}),
-	}).Create(presence).Error
-}
-
-func (r *chatRepository) GetUserPresence(ctx context.Context, userID uuid.UUID) (*entities.UserPresence, error) {
-	var presence entities.UserPresence
-	err := r.db.WithContext(ctx).Where("user_id = ?", userID).First(&presence).Error
-	if err != nil {
-		return nil, err
-	}
-	return &presence, nil
 }
 
 func (r *chatRepository) PurgeEndedConversations(ctx context.Context, endedBefore time.Time, limit int) (int64, error) {

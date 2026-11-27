@@ -47,6 +47,7 @@ var Defaults = map[string]Default{
 	"account-delete":        user(5, time.Hour),
 	"verification":          user(10, time.Hour), // each attempt may run the face matcher
 	"notification-settings": user(60, time.Minute),
+	"active-status":         user(20, time.Minute), // each switch tells everyone the user chats with
 	"device":                user(20, time.Minute),
 	"media-upload":          user(60, time.Minute),
 

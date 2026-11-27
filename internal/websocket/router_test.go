@@ -12,15 +12,39 @@ import (
 	"github.com/google/uuid"
 	gws "github.com/gorilla/websocket"
 	"github.com/pipigendut/dating-backend/internal/entities"
-	"github.com/pipigendut/dating-backend/internal/repository"
 	"github.com/pipigendut/dating-backend/internal/websocket/hub"
 	"github.com/pipigendut/dating-backend/pkg/auth"
 )
 
-type fakeRedis struct{ repository.RedisRepository }
+// presenceCall is one call the WebSocket made to the presence service.
+type presenceCall struct {
+	what   string // connected, refreshed, disconnected
+	userID uuid.UUID
+	connID string
+}
 
-func (fakeRedis) SetUserOnline(context.Context, uuid.UUID) error  { return nil }
-func (fakeRedis) SetUserOffline(context.Context, uuid.UUID) error { return nil }
+type fakePresence struct{ calls chan presenceCall }
+
+func (f *fakePresence) Connected(_ context.Context, userID uuid.UUID, connID string) {
+	f.calls <- presenceCall{"connected", userID, connID}
+}
+func (f *fakePresence) Refreshed(_ context.Context, userID uuid.UUID, connID string) {
+	f.calls <- presenceCall{"refreshed", userID, connID}
+}
+func (f *fakePresence) Disconnected(_ context.Context, userID uuid.UUID, connID string) {
+	f.calls <- presenceCall{"disconnected", userID, connID}
+}
+
+func (f *fakePresence) next(t *testing.T) presenceCall {
+	t.Helper()
+	select {
+	case c := <-f.calls:
+		return c
+	case <-time.After(2 * time.Second):
+		t.Fatal("no presence call")
+		return presenceCall{}
+	}
+}
 
 type sentMessage struct {
 	senderID       uuid.UUID
@@ -43,23 +67,29 @@ func (f *fakeChat) SendReadReceipt(context.Context, uuid.UUID, uuid.UUID, uuid.U
 }
 
 func newTestServer(t *testing.T) (wsBase string, chat *fakeChat) {
+	wsBase, chat, _ = newTestServerWithPresence(t)
+	return wsBase, chat
+}
+
+func newTestServerWithPresence(t *testing.T) (wsBase string, chat *fakeChat, presence *fakePresence) {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 
-	h := hub.NewHub(fakeRedis{})
+	h := hub.NewHub()
 	ctx, cancel := context.WithCancel(context.Background())
 	go h.Run(ctx)
 
 	chat = &fakeChat{sent: make(chan sentMessage, 8)}
 	r := gin.New()
-	RegisterRoutes(r.Group("/api/v1"), h, chat)
+	presence = &fakePresence{calls: make(chan presenceCall, 16)}
+	RegisterRoutes(r.Group("/api/v1"), h, chat, presence)
 
 	srv := httptest.NewServer(r)
 	t.Cleanup(func() {
 		srv.Close()
 		cancel()
 	})
-	return "ws" + strings.TrimPrefix(srv.URL, "http") + "/api/v1", chat
+	return "ws" + strings.TrimPrefix(srv.URL, "http") + "/api/v1", chat, presence
 }
 
 func mustToken(t *testing.T, userID uuid.UUID) string {
@@ -173,5 +203,39 @@ func writeJSON(t *testing.T, conn *gws.Conn, payload string) {
 	t.Helper()
 	if err := conn.WriteMessage(gws.TextMessage, []byte(payload)); err != nil {
 		t.Fatalf("write: %v", err)
+	}
+}
+
+// Each connection comes online on its own and goes when it closes, so
+// presence can tell a user's devices apart.
+func TestConnectionsReportPresence(t *testing.T) {
+	wsBase, _, presence := newTestServerWithPresence(t)
+	me := uuid.New()
+	header := http.Header{"Authorization": {"Bearer " + mustToken(t, me)}}
+
+	phone, _, err := gws.DefaultDialer.Dial(wsBase+"/ws", header)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tablet, _, err := gws.DefaultDialer.Dial(wsBase+"/ws", header)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, b := presence.next(t), presence.next(t)
+	if a.what != "connected" || b.what != "connected" || a.userID != me || b.userID != me {
+		t.Fatalf("calls %+v, %+v; want both connections of the user connected", a, b)
+	}
+	if a.connID == "" || a.connID == b.connID {
+		t.Fatalf("connection ids %q and %q; want two distinct ones", a.connID, b.connID)
+	}
+
+	_ = phone.Close()
+	gone := presence.next(t)
+	if gone.what != "disconnected" || gone.userID != me || (gone.connID != a.connID && gone.connID != b.connID) {
+		t.Fatalf("call %+v; want one of the user's connections disconnected", gone)
+	}
+	_ = tablet.Close()
+	if last := presence.next(t); last.what != "disconnected" || last.connID == gone.connID {
+		t.Fatalf("call %+v; want the other connection disconnected", last)
 	}
 }

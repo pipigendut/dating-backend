@@ -7,7 +7,6 @@ import (
 	"sync"
 
 	"github.com/google/uuid"
-	"github.com/pipigendut/dating-backend/internal/repository"
 	"github.com/pipigendut/dating-backend/internal/websocket/message"
 	"github.com/redis/go-redis/v9"
 )
@@ -23,15 +22,13 @@ type Hub struct {
 	register   chan *Client
 	unregister chan *Client
 	mu         sync.RWMutex
-	redisRepo  repository.RedisRepository
 }
 
-func NewHub(redisRepo repository.RedisRepository) *Hub {
+func NewHub() *Hub {
 	return &Hub{
 		clients:    make(map[uuid.UUID]map[*Client]struct{}),
 		register:   make(chan *Client),
 		unregister: make(chan *Client),
-		redisRepo:  redisRepo,
 	}
 }
 
@@ -40,20 +37,10 @@ func (h *Hub) Run(ctx context.Context) {
 	for {
 		select {
 		case client := <-h.register:
-			// The user comes online with their first connection.
-			if h.add(client) {
-				if err := h.redisRepo.SetUserOnline(ctx, client.userID); err != nil {
-					log.Printf("[WebSocket] failed to mark userID %s online: %v", client.userID, err)
-				}
-			}
+			h.add(client)
 
 		case client := <-h.unregister:
-			// ...and goes offline only when their last connection is gone.
-			if h.remove(client) {
-				if err := h.redisRepo.SetUserOffline(ctx, client.userID); err != nil {
-					log.Printf("[WebSocket] failed to mark userID %s offline: %v", client.userID, err)
-				}
-			}
+			h.remove(client)
 
 		case <-ctx.Done():
 			return
@@ -61,8 +48,8 @@ func (h *Hub) Run(ctx context.Context) {
 	}
 }
 
-// add tracks a connection and reports whether it is the user's first.
-func (h *Hub) add(client *Client) (first bool) {
+// add tracks a connection.
+func (h *Hub) add(client *Client) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
@@ -72,27 +59,24 @@ func (h *Hub) add(client *Client) (first bool) {
 		h.clients[client.userID] = conns
 	}
 	conns[client] = struct{}{}
-	return len(conns) == 1
 }
 
-// remove stops tracking a connection and reports whether it was the user's
-// last. Removing a connection that is not tracked (already removed) is a no-op,
-// so its send channel is closed exactly once.
-func (h *Hub) remove(client *Client) (last bool) {
+// remove stops tracking a connection. Removing a connection that is not
+// tracked (already removed) is a no-op, so its send channel is closed exactly
+// once.
+func (h *Hub) remove(client *Client) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
 	conns := h.clients[client.userID]
 	if _, ok := conns[client]; !ok {
-		return false
+		return
 	}
 	delete(conns, client)
 	close(client.send)
 	if len(conns) == 0 {
 		delete(h.clients, client.userID)
-		return true
 	}
-	return false
 }
 
 // BroadcastEvent sends a WSEvent to every connection of a user.

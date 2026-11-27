@@ -48,7 +48,6 @@ DROP TABLE IF EXISTS user_interested_genders CASCADE;
 DROP TABLE IF EXISTS user_interests CASCADE;
 DROP TABLE IF EXISTS user_languages CASCADE;
 DROP TABLE IF EXISTS user_notification_settings CASCADE;
-DROP TABLE IF EXISTS user_presences CASCADE;
 DROP TABLE IF EXISTS user_reports CASCADE;
 DROP TABLE IF EXISTS user_subscriptions CASCADE;
 DROP TABLE IF EXISTS users CASCADE;

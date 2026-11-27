@@ -1,14 +1,19 @@
 package message
 
-import "github.com/google/uuid"
+import (
+	"time"
+
+	"github.com/google/uuid"
+)
 
 // EventType defines the type of WebSocket event
 type EventType string
 
 const (
-	EventUserOnline  EventType = "USER_ONLINE"
-	EventUserOffline EventType = "USER_OFFLINE"
-	EventError       EventType = "ERROR"
+	// EventPresence: someone the recipient chats with came online, went
+	// offline, or stopped showing their activity.
+	EventPresence EventType = "PRESENCE"
+	EventError    EventType = "ERROR"
 )
 
 // WSEvent is the top-level envelope for all WebSocket messages
@@ -30,4 +35,12 @@ type ErrorPayload struct {
 	Request EventType `json:"request,omitempty"`
 	// RetryAfter is in seconds, with reason "rate_limited".
 	RetryAfter int `json:"retry_after,omitempty"`
+}
+
+// PresencePayload is the payload for PRESENCE events. Online false with no
+// LastActiveAt means the user no longer shows their activity.
+type PresencePayload struct {
+	UserID       uuid.UUID  `json:"user_id"`
+	Online       bool       `json:"online"`
+	LastActiveAt *time.Time `json:"last_active_at"`
 }

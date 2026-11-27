@@ -28,21 +28,61 @@ func NewRedisRepository(client *redis.Client) repository.RedisRepository {
 	return &redisRepository{client: client}
 }
 
-// Online Status
-func (r *redisRepository) SetUserOnline(ctx context.Context, userID uuid.UUID) error {
+// Presence: a sorted set per user, connection id → expiry (unix ms).
+
+func (r *redisRepository) PresenceConnect(ctx context.Context, userID uuid.UUID, connID string, ttl time.Duration) (bool, error) {
 	key := fmt.Sprintf(KeyUserOnline, userID.String())
-	return r.client.Set(ctx, key, "1", 24*time.Hour).Err()
+	now := time.Now()
+	pipe := r.client.TxPipeline()
+	pipe.ZRemRangeByScore(ctx, key, "-inf", strconv.FormatInt(now.UnixMilli(), 10))
+	live := pipe.ZCard(ctx, key)
+	pipe.ZAdd(ctx, key, redis.Z{Score: float64(now.Add(ttl).UnixMilli()), Member: connID})
+	pipe.Expire(ctx, key, ttl)
+	if _, err := pipe.Exec(ctx); err != nil {
+		return false, err
+	}
+	return live.Val() == 0, nil
 }
 
-func (r *redisRepository) SetUserOffline(ctx context.Context, userID uuid.UUID) error {
+func (r *redisRepository) PresenceRefresh(ctx context.Context, userID uuid.UUID, connID string, ttl time.Duration) error {
 	key := fmt.Sprintf(KeyUserOnline, userID.String())
-	return r.client.Del(ctx, key).Err()
+	pipe := r.client.TxPipeline()
+	pipe.ZAdd(ctx, key, redis.Z{Score: float64(time.Now().Add(ttl).UnixMilli()), Member: connID})
+	pipe.Expire(ctx, key, ttl)
+	_, err := pipe.Exec(ctx)
+	return err
 }
 
-func (r *redisRepository) IsUserOnline(ctx context.Context, userID uuid.UUID) (bool, error) {
+func (r *redisRepository) PresenceDisconnect(ctx context.Context, userID uuid.UUID, connID string) (bool, error) {
 	key := fmt.Sprintf(KeyUserOnline, userID.String())
-	exists, err := r.client.Exists(ctx, key).Result()
-	return exists > 0, err
+	pipe := r.client.TxPipeline()
+	pipe.ZRem(ctx, key, connID)
+	pipe.ZRemRangeByScore(ctx, key, "-inf", strconv.FormatInt(time.Now().UnixMilli(), 10))
+	live := pipe.ZCard(ctx, key)
+	if _, err := pipe.Exec(ctx); err != nil {
+		return false, err
+	}
+	return live.Val() == 0, nil
+}
+
+func (r *redisRepository) OnlineUsers(ctx context.Context, userIDs []uuid.UUID) (map[uuid.UUID]bool, error) {
+	out := make(map[uuid.UUID]bool, len(userIDs))
+	if len(userIDs) == 0 {
+		return out, nil
+	}
+	now := strconv.FormatInt(time.Now().UnixMilli(), 10)
+	pipe := r.client.Pipeline()
+	counts := make([]*redis.IntCmd, len(userIDs))
+	for i, id := range userIDs {
+		counts[i] = pipe.ZCount(ctx, fmt.Sprintf(KeyUserOnline, id.String()), "("+now, "+inf")
+	}
+	if _, err := pipe.Exec(ctx); err != nil && !errors.Is(err, redis.Nil) {
+		return nil, err
+	}
+	for i, id := range userIDs {
+		out[id] = counts[i].Val() > 0
+	}
+	return out, nil
 }
 
 // Typing Indicator

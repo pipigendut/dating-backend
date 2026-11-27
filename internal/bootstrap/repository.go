@@ -21,6 +21,7 @@ type Repositories struct {
 	Ad           repository.AdvertisementRepository
 	Config       repository.ConfigRepository
 	Chat         repository.ChatRepository
+	Presence     repository.PresenceRepository
 	Media        repository.MediaRepository
 	Verification repository.VerificationRepository
 	Block        repository.BlockRepository
@@ -55,6 +56,7 @@ func initRepositories(infra *Infrastructure) *Repositories {
 		Ad:           impl.NewAdvertisementRepository(infra.DB),
 		Config:       impl.NewConfigRepository(infra.DB),
 		Chat:         impl.NewChatRepository(infra.DB),
+		Presence:     impl.NewPresenceRepository(infra.DB),
 		Media:        impl.NewMediaRepository(infra.DB),
 		Verification: impl.NewVerificationRepository(infra.DB),
 		Admin:        impl.NewAdminRepository(infra.DB),

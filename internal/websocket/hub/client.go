@@ -25,6 +25,15 @@ type ChatServiceInterface interface {
 	SendReadReceipt(ctx context.Context, userID, conversationID, messageID uuid.UUID) error
 }
 
+// Presence follows each connection: it comes online when the connection
+// opens, stays online while pings come back, and goes when it closes. The
+// presence service implements it.
+type Presence interface {
+	Connected(ctx context.Context, userID uuid.UUID, connID string)
+	Refreshed(ctx context.Context, userID uuid.UUID, connID string)
+	Disconnected(ctx context.Context, userID uuid.UUID, connID string)
+}
+
 const (
 	writeWait      = 10 * time.Second
 	pongWait       = 60 * time.Second
@@ -76,16 +85,19 @@ func Upgrade(w http.ResponseWriter, r *http.Request) (*websocket.Conn, error) {
 }
 
 // RegisterClient creates a new Client, registers it with the Hub, and starts its pumps.
-func RegisterClient(h *Hub, conn *websocket.Conn, chatSvc ChatServiceInterface, userID uuid.UUID) {
+func RegisterClient(h *Hub, conn *websocket.Conn, chatSvc ChatServiceInterface, presence Presence, userID uuid.UUID) {
 	client := &Client{
 		hub:         h,
 		conn:        conn,
 		send:        make(chan []byte, 256),
 		userID:      userID,
+		connID:      uuid.NewString(),
 		chatService: chatSvc,
+		presence:    presence,
 	}
 	log.Printf("[WebSocket] New connection established for userID: %s", userID)
 	h.register <- client
+	presence.Connected(context.Background(), userID, client.connID)
 	go client.writePump()
 	go client.readPump()
 }
@@ -95,7 +107,9 @@ type Client struct {
 	conn        *websocket.Conn
 	send        chan []byte
 	userID      uuid.UUID
+	connID      string // tells this connection apart from the user's others
 	chatService ChatServiceInterface
+	presence    Presence
 }
 
 // readPump pumps messages from the WebSocket connection to the hub
@@ -108,11 +122,13 @@ func (c *Client) readPump() {
 		}
 		c.hub.unregister <- c
 		_ = c.conn.Close()
+		c.presence.Disconnected(context.Background(), c.userID, c.connID)
 	}()
 	c.conn.SetReadLimit(maxMessageSize)
 	_ = c.conn.SetReadDeadline(time.Now().Add(pongWait))
 	c.conn.SetPongHandler(func(string) error {
 		_ = c.conn.SetReadDeadline(time.Now().Add(pongWait))
+		c.presence.Refreshed(context.Background(), c.userID, c.connID)
 		return nil
 	})
 

@@ -32,11 +32,14 @@ type User struct {
 	RelationshipTypeID *uuid.UUID `gorm:"type:uuid;index"`
 	IsPremium          bool       `gorm:"default:false;index"`
 	LastActiveAt       time.Time  `gorm:"index"`
-	Status             UserStatus `gorm:"index"`
-	Age                int        `gorm:"index"`
-	VerifiedAt         *time.Time `gorm:"index"`
-	BannedAt           *time.Time
-	BanReason          string
+	// ShowActive: the people this user chats with see when they are online or
+	// were last active; when off, this user does not see theirs either.
+	ShowActive bool       `gorm:"not null;default:true"`
+	Status     UserStatus `gorm:"index"`
+	Age        int        `gorm:"index"`
+	VerifiedAt *time.Time `gorm:"index"`
+	BannedAt   *time.Time
+	BanReason  string
 
 	// Associations
 	Entity           *Entity                 `gorm:"foreignKey:EntityID" json:"entity,omitempty"`
