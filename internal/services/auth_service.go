@@ -639,7 +639,12 @@ func (u *AuthService) RefreshToken(refreshTokenStr string, client DeviceDTO) (st
 	if err != nil || tokenRec.RevokedAt != nil || tokenRec.ExpiresAt.Before(time.Now()) {
 		return "", "", ErrInvalidSession
 	}
-	if owner, err := u.repo.GetByID(tokenRec.UserID); err == nil && owner.Status == entities.UserStatusBanned {
+	// A deleted account is gone at once, not when its cleanup runs.
+	owner, err := u.repo.GetByID(tokenRec.UserID)
+	if err != nil {
+		return "", "", ErrInvalidSession
+	}
+	if owner.Status == entities.UserStatusBanned {
 		return "", "", ErrUserBanned
 	}
 

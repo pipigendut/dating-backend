@@ -290,6 +290,10 @@ func (u *UserService) DeleteAccount(userID uuid.UUID) error {
 	if err := u.repo.Delete(userID); err != nil {
 		return err
 	}
+	// Signed out everywhere now; the cleanup job removes the rest later.
+	if err := u.sessionRepo.RevokeAllUserTokens(userID); err != nil {
+		log.Printf("[UserService] revoking the sessions of deleted user %s: %v", userID, err)
+	}
 
 	// 3. Insert background job into DB tracking table
 	jobID := uuid.New()

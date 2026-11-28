@@ -79,8 +79,10 @@ func (r *deviceRepo) SignOutAll(ctx context.Context, userID uuid.UUID, at time.T
 
 func (r *deviceRepo) PushDevices(ctx context.Context, userID uuid.UUID) ([]entities.Device, error) {
 	devices := []entities.Device{}
+	// Only accounts that are still here and not banned.
 	err := r.db.WithContext(ctx).
-		Where("user_id = ? AND signed_out_at IS NULL AND fcm_token IS NOT NULL AND fcm_token <> ''", userID).
+		Joins("JOIN users u ON u.id = devices.user_id AND u.deleted_at IS NULL AND u.status <> ?", entities.UserStatusBanned).
+		Where("devices.user_id = ? AND devices.signed_out_at IS NULL AND devices.fcm_token IS NOT NULL AND devices.fcm_token <> ''", userID).
 		Find(&devices).Error
 	return devices, err
 }

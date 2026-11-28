@@ -212,3 +212,32 @@ func TestLogoutAllSignsOutEveryDevice(t *testing.T) {
 }
 
 func ptr(s string) *string { return &s }
+
+// Deleting an account signs it out at once, not when its cleanup job runs,
+// and push stops for deleted and banned accounts.
+func TestGoneAccountsAreSignedOutAndGetNoPush(t *testing.T) {
+	ctx := context.Background()
+	f := newSessionFixture(t)
+	leaving, banned := f.user("leaving"), f.user("banned")
+	leavingToken := f.signIn(leaving, phone("phone-1"))
+	f.signIn(banned, phone("phone-2"))
+
+	users := NewUserService(impl.NewUserRepo(f.db), impl.NewJobRepository(f.db), impl.NewSessionRepo(f.db), nil, nil, nil, nil)
+	if err := users.DeleteAccount(leaving.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := f.auth.RefreshToken(leavingToken, DeviceDTO{DeviceID: "phone-1"}); !errors.Is(err, ErrInvalidSession) {
+		t.Fatalf("a deleted account still refreshes: %v", err)
+	}
+
+	f.db.Model(&entities.User{}).Where("id = ?", banned.ID).UpdateColumn("status", entities.UserStatusBanned)
+	for _, u := range []*entities.User{leaving, banned} {
+		push, err := f.devices.PushDevices(ctx, u.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(push) != 0 {
+			t.Fatalf("push still goes to %s", u.FullName)
+		}
+	}
+}
