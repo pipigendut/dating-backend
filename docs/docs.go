@@ -4597,7 +4597,8 @@ const docTemplate = `{
             ],
             "properties": {
                 "bio": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 500
                 },
                 "date_of_birth": {
                     "type": "string"
@@ -4631,6 +4632,8 @@ const docTemplate = `{
                 },
                 "interests": {
                     "type": "array",
+                    "maxItems": 5,
+                    "minItems": 3,
                     "items": {
                         "type": "string"
                     }
@@ -5045,7 +5048,8 @@ const docTemplate = `{
             ],
             "properties": {
                 "bio": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 500
                 },
                 "date_of_birth": {
                     "type": "string",
@@ -5076,6 +5080,8 @@ const docTemplate = `{
                 },
                 "interests": {
                     "type": "array",
+                    "maxItems": 5,
+                    "minItems": 3,
                     "items": {
                         "type": "string"
                     }
@@ -5261,7 +5267,8 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "bio": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 500
                 },
                 "date_of_birth": {
                     "description": "YYYY-MM-DD",
@@ -5281,6 +5288,8 @@ const docTemplate = `{
                 },
                 "interests": {
                     "type": "array",
+                    "maxItems": 5,
+                    "minItems": 3,
                     "items": {
                         "type": "string"
                     }

@@ -525,6 +525,7 @@ definitions:
   dtov1.GoogleLoginRequest:
     properties:
       bio:
+        maxLength: 500
         type: string
       date_of_birth:
         type: string
@@ -550,6 +551,8 @@ definitions:
       interests:
         items:
           type: string
+        maxItems: 5
+        minItems: 3
         type: array
       languages:
         items:
@@ -819,6 +822,7 @@ definitions:
   dtov1.RegisterEmailRequest:
     properties:
       bio:
+        maxLength: 500
         type: string
       date_of_birth:
         example: "1995-01-01"
@@ -842,6 +846,8 @@ definitions:
       interests:
         items:
           type: string
+        maxItems: 5
+        minItems: 3
         type: array
       languages:
         items:
@@ -975,6 +981,7 @@ definitions:
   dtov1.UpdateProfileRequest:
     properties:
       bio:
+        maxLength: 500
         type: string
       date_of_birth:
         description: YYYY-MM-DD
@@ -990,6 +997,8 @@ definitions:
       interests:
         items:
           type: string
+        maxItems: 5
+        minItems: 3
         type: array
       languages:
         items:

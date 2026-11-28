@@ -4591,7 +4591,8 @@
             ],
             "properties": {
                 "bio": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 500
                 },
                 "date_of_birth": {
                     "type": "string"
@@ -4625,6 +4626,8 @@
                 },
                 "interests": {
                     "type": "array",
+                    "maxItems": 5,
+                    "minItems": 3,
                     "items": {
                         "type": "string"
                     }
@@ -5039,7 +5042,8 @@
             ],
             "properties": {
                 "bio": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 500
                 },
                 "date_of_birth": {
                     "type": "string",
@@ -5070,6 +5074,8 @@
                 },
                 "interests": {
                     "type": "array",
+                    "maxItems": 5,
+                    "minItems": 3,
                     "items": {
                         "type": "string"
                     }
@@ -5255,7 +5261,8 @@
             "type": "object",
             "properties": {
                 "bio": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 500
                 },
                 "date_of_birth": {
                     "description": "YYYY-MM-DD",
@@ -5275,6 +5282,8 @@
                 },
                 "interests": {
                     "type": "array",
+                    "maxItems": 5,
+                    "minItems": 3,
                     "items": {
                         "type": "string"
                     }

@@ -30,14 +30,14 @@ type RegisterEmailRequest struct {
 	DateOfBirth     string          `json:"date_of_birth" binding:"required" example:"1995-01-01"`
 	Gender          *string         `json:"gender"`
 	HeightCM        *int            `json:"height_cm"`
-	Bio             *string         `json:"bio"`
+	Bio             *string         `json:"bio" binding:"omitempty,max=500"`
 	InterestedIn    *string         `json:"interested_in"`
 	LookingFor      *string         `json:"looking_for"`
 	LocationCity    *string         `json:"location_city"`
 	LocationCountry *string         `json:"location_country"`
 	Latitude        *float64        `json:"latitude"`
 	Longitude       *float64        `json:"longitude"`
-	Interests       *[]string       `json:"interests"`
+	Interests       *[]string       `json:"interests" binding:"omitempty,min=3,max=5"`
 	Languages       *[]string       `json:"languages"`
 	Photos          *[]PhotoRequest `json:"photos"`
 	Device          DeviceRequest   `json:"device"`
@@ -58,14 +58,14 @@ type GoogleLoginRequest struct {
 	DateOfBirth     *string         `json:"date_of_birth"`
 	Gender          *string         `json:"gender"`
 	HeightCM        *int            `json:"height_cm"`
-	Bio             *string         `json:"bio"`
+	Bio             *string         `json:"bio" binding:"omitempty,max=500"`
 	InterestedIn    *string         `json:"interested_in"`
 	LookingFor      *string         `json:"looking_for"`
 	LocationCity    *string         `json:"location_city"`
 	LocationCountry *string         `json:"location_country"`
 	Latitude        *float64        `json:"latitude"`
 	Longitude       *float64        `json:"longitude"`
-	Interests       *[]string       `json:"interests"`
+	Interests       *[]string       `json:"interests" binding:"omitempty,min=3,max=5"`
 	Languages       *[]string       `json:"languages"`
 	Photos          *[]PhotoRequest `json:"photos"`
 	Device          DeviceRequest   `json:"device"`
