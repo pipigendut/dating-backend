@@ -21,6 +21,4 @@ type NotificationRepository interface {
 	GetUserSettingsWithMetadata(ctx context.Context, userID uuid.UUID) ([]entities.UserNotificationSetting, error)
 
 	// Modular management
-	DeactivateAllUserSettings(ctx context.Context, userID uuid.UUID) error
-	ActivateAllUserSettings(ctx context.Context, userID uuid.UUID) error
 }

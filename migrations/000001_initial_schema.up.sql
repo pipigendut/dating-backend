@@ -124,15 +124,19 @@ CREATE TABLE devices (
     created_at timestamp with time zone,
     updated_at timestamp with time zone,
     user_id uuid NOT NULL,
-    device_id character varying(255),
-    device_name text,
-    device_model text,
-    os_version text,
-    app_version text,
+    device_id character varying(255) NOT NULL,
+    platform character varying(10) NOT NULL,
+    device_name text DEFAULT ''::text NOT NULL,
+    device_model text DEFAULT ''::text NOT NULL,
+    os_version text DEFAULT ''::text NOT NULL,
+    app_version text DEFAULT ''::text NOT NULL,
+    user_agent text DEFAULT ''::text NOT NULL,
     fcm_token text,
-    last_ip text,
-    last_login timestamp with time zone,
-    is_active boolean
+    last_ip text DEFAULT ''::text NOT NULL,
+    last_login_at timestamp with time zone NOT NULL,
+    last_seen_at timestamp with time zone NOT NULL,
+    signed_out_at timestamp with time zone,
+    CONSTRAINT devices_platform_check CHECK (((platform)::text = ANY ((ARRAY['ios'::character varying, 'android'::character varying, 'web'::character varying])::text[])))
 );
 
 CREATE TABLE entities (
@@ -922,6 +926,9 @@ CREATE INDEX idx_devices_created_at ON devices USING btree (created_at);
 CREATE INDEX idx_devices_updated_at ON devices USING btree (updated_at);
 
 CREATE INDEX idx_devices_user_id ON devices USING btree (user_id);
+
+-- The devices that receive push notifications.
+CREATE INDEX idx_devices_push ON devices USING btree (user_id) WHERE ((signed_out_at IS NULL) AND (fcm_token IS NOT NULL));
 
 CREATE INDEX idx_entities_created_at ON entities USING btree (created_at);
 

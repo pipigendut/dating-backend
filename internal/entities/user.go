@@ -100,18 +100,46 @@ type Photo struct {
 	Media *Media `gorm:"foreignKey:MediaID"`
 }
 
+// Platform is where the app runs.
+type Platform string
+
+const (
+	PlatformIOS     Platform = "ios"
+	PlatformAndroid Platform = "android"
+	PlatformWeb     Platform = "web"
+)
+
+// ParsePlatform returns the platform a client names, and whether it is one.
+func ParsePlatform(s string) (Platform, bool) {
+	switch p := Platform(s); p {
+	case PlatformIOS, PlatformAndroid, PlatformWeb:
+		return p, true
+	}
+	return "", false
+}
+
+// Device is one install of the app (a phone, a browser) a user signed in on.
+// DeviceID is the app's own id for the install, stable across sign-ins.
 type Device struct {
 	BaseModel
 	UserID      uuid.UUID `gorm:"type:uuid;index;uniqueIndex:idx_device_user"`
 	DeviceID    string    `gorm:"uniqueIndex:idx_device_user"`
+	Platform    Platform  `gorm:"type:varchar(10);not null"`
 	DeviceName  string
 	DeviceModel string
 	OSVersion   string
 	AppVersion  string
-	FCMToken    *string
-	LastIP      string
-	LastLogin   time.Time
-	IsActive    bool
+	UserAgent   string
+	// FCMToken receives push notifications; nil when push is off on this device.
+	FCMToken *string
+	LastIP   string
+	// LastLoginAt is the last sign-in or registration; LastSeenAt the last
+	// request the device made.
+	LastLoginAt time.Time
+	LastSeenAt  time.Time
+	// SignedOutAt is set when the device signed out (or was signed out); nil
+	// while it is signed in.
+	SignedOutAt *time.Time
 }
 
 type RefreshToken struct {

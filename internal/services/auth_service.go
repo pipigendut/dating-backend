@@ -30,15 +30,17 @@ func getRefreshTokenExpiry() time.Duration {
 type AuthService struct {
 	repo             repository.UserRepository
 	sessionRepo      repository.SessionRepository
+	devices          repository.DeviceRepository
 	entityRepo       repository.EntityRepository
 	mediaService     *MediaService
 	promotionService PromotionService
 }
 
-func NewAuthService(repo repository.UserRepository, sessionRepo repository.SessionRepository, entityRepo repository.EntityRepository, mediaService *MediaService, promotionService PromotionService) *AuthService {
+func NewAuthService(repo repository.UserRepository, sessionRepo repository.SessionRepository, devices repository.DeviceRepository, entityRepo repository.EntityRepository, mediaService *MediaService, promotionService PromotionService) *AuthService {
 	return &AuthService{
 		repo:             repo,
 		sessionRepo:      sessionRepo,
+		devices:          devices,
 		entityRepo:       entityRepo,
 		mediaService:     mediaService,
 		promotionService: promotionService,
@@ -105,14 +107,33 @@ func (u *AuthService) claimPhotos(ctx context.Context, userID uuid.UUID, photos 
 	}
 }
 
+// DeviceDTO is the device a sign-in happens on: what the app sent in the
+// request body, plus its platform, user agent and address from the request.
 type DeviceDTO struct {
 	DeviceID    string
+	Platform    entities.Platform
 	DeviceName  string
 	DeviceModel string
 	OSVersion   string
 	AppVersion  string
+	UserAgent   string
 	FCMToken    string
-	LastIP      string
+	IP          string
+}
+
+// ErrUnknownPlatform: a sign-in did not say whether it comes from iOS,
+// Android or the web.
+var ErrUnknownPlatform = errors.New("unknown client platform")
+
+// ErrInvalidSession: a refresh token that is unknown, used, expired, or no
+// longer belongs to a signed-in device.
+var ErrInvalidSession = errors.New("invalid or expired session")
+
+func (d DeviceDTO) validate() error {
+	if _, ok := entities.ParsePlatform(string(d.Platform)); !ok {
+		return ErrUnknownPlatform
+	}
+	return nil
 }
 
 type GoogleLoginDTO struct {
@@ -164,81 +185,67 @@ type LoginEmailDTO struct {
 	Device   DeviceDTO
 }
 
-func (u *AuthService) generateTokensAndDevice(userID uuid.UUID, dto DeviceDTO) (string, string, error) {
+// signIn records the device a user signs in (or registers) on and issues
+// its first tokens.
+func (u *AuthService) signIn(userID uuid.UUID, dto DeviceDTO) (string, string, error) {
+	if err := dto.validate(); err != nil {
+		return "", "", err
+	}
+	now := time.Now()
+	device := &entities.Device{
+		UserID:      userID,
+		DeviceID:    dto.DeviceID,
+		Platform:    dto.Platform,
+		DeviceName:  dto.DeviceName,
+		DeviceModel: dto.DeviceModel,
+		OSVersion:   dto.OSVersion,
+		AppVersion:  dto.AppVersion,
+		UserAgent:   dto.UserAgent,
+		LastIP:      dto.IP,
+		LastLoginAt: now,
+		LastSeenAt:  now,
+	}
+	if dto.FCMToken != "" {
+		device.FCMToken = &dto.FCMToken
+	}
+	if err := u.devices.SignIn(context.Background(), device); err != nil {
+		return "", "", fmt.Errorf("recording the device: %w", err)
+	}
+	return u.issueTokens(userID, device.ID)
+}
+
+// issueTokens gives a device a new access token and refresh token.
+func (u *AuthService) issueTokens(userID, deviceRowID uuid.UUID) (string, string, error) {
 	accessToken, err := auth.GenerateToken(userID)
 	if err != nil {
 		return "", "", err
 	}
-
-	refreshTokenStr, err := auth.GenerateRefreshToken()
+	refreshToken, err := auth.GenerateRefreshToken()
 	if err != nil {
 		return "", "", err
 	}
-
-	hashedToken := auth.HashToken(refreshTokenStr)
-
-	// Save or update Device
-	deviceID := dto.DeviceID
-	if deviceID == "" {
-		deviceID = uuid.NewString() // Fallback if client doesn't provide one
-	}
-
-	device, err := u.sessionRepo.GetDeviceByDeviceIDAndUserID(deviceID, userID)
-	if err != nil {
-		device = &entities.Device{
-			UserID:      userID,
-			DeviceID:    deviceID,
-			DeviceName:  dto.DeviceName,
-			DeviceModel: dto.DeviceModel,
-			OSVersion:   dto.OSVersion,
-			AppVersion:  dto.AppVersion,
-			LastIP:      dto.LastIP,
-			LastLogin:   time.Now(),
-			IsActive:    true,
-		}
-		if dto.FCMToken != "" {
-			device.FCMToken = &dto.FCMToken
-		}
-		err = u.sessionRepo.CreateDevice(device)
-		if err != nil {
-			log.Printf("[generateTokensAndDevice] Error creating device: %v", err)
-		}
-	} else {
-		device.LastLogin = time.Now()
-		device.IsActive = true
-		device.DeviceName = dto.DeviceName
-		device.OSVersion = dto.OSVersion
-		if dto.FCMToken != "" {
-			device.FCMToken = &dto.FCMToken
-		}
-		err = u.sessionRepo.UpdateDevice(device)
-		if err != nil {
-			log.Printf("[generateTokensAndDevice] Error updating device: %v", err)
-		}
+	if err := u.sessionRepo.CreateRefreshToken(&entities.RefreshToken{
+		UserID:    userID,
+		DeviceID:  deviceRowID,
+		TokenHash: auth.HashToken(refreshToken),
+		ExpiresAt: time.Now().Add(getRefreshTokenExpiry()),
+	}); err != nil {
+		return "", "", err
 	}
 
 	// Every sign-in, registration and token refresh passes here, so it doubles
 	// as "the user opened the app" for activity stats and discovery ranking.
 	if err := u.repo.MarkActive(userID, time.Now()); err != nil {
-		log.Printf("[generateTokensAndDevice] Error marking user %s active: %v", userID, err)
+		log.Printf("[AuthService] marking user %s active: %v", userID, err)
 	}
-
-	// Save RefreshToken
-	rf := &entities.RefreshToken{
-		UserID:    userID,
-		DeviceID:  device.ID,
-		TokenHash: hashedToken,
-		ExpiresAt: time.Now().Add(getRefreshTokenExpiry()),
-	}
-	err = u.sessionRepo.CreateRefreshToken(rf)
-	if err != nil {
-		return "", "", err
-	}
-
-	return accessToken, refreshTokenStr, nil
+	return accessToken, refreshToken, nil
 }
 
 func (u *AuthService) LoginWithGoogle(dto GoogleLoginDTO) (string, string, *entities.User, error) {
+	// Before anything is created: a sign-in must say what it runs on.
+	if err := dto.Device.validate(); err != nil {
+		return "", "", nil, err
+	}
 	// 1. Check if this Google account is already linked
 	user, err := u.repo.GetByProvider("google", dto.GoogleID)
 	if err == nil {
@@ -249,7 +256,7 @@ func (u *AuthService) LoginWithGoogle(dto GoogleLoginDTO) (string, string, *enti
 		if fullUser != nil {
 			user = fullUser
 		}
-		token, refresh, err := u.generateTokensAndDevice(user.ID, dto.Device)
+		token, refresh, err := u.signIn(user.ID, dto.Device)
 		return token, refresh, user, err
 	}
 
@@ -268,7 +275,7 @@ func (u *AuthService) LoginWithGoogle(dto GoogleLoginDTO) (string, string, *enti
 		if fullUser != nil {
 			user = fullUser
 		}
-		token, refresh, err := u.generateTokensAndDevice(user.ID, dto.Device)
+		token, refresh, err := u.signIn(user.ID, dto.Device)
 		return token, refresh, user, err
 	}
 
@@ -362,7 +369,7 @@ func (u *AuthService) LoginWithGoogle(dto GoogleLoginDTO) (string, string, *enti
 		newUser = fullUser
 	}
 
-	token, refresh, err := u.generateTokensAndDevice(newUser.ID, dto.Device)
+	token, refresh, err := u.signIn(newUser.ID, dto.Device)
 	if err == nil {
 		// Apply registration promotion for NEW users only
 		if user == nil || !user.DeletedAt.Valid {
@@ -490,6 +497,10 @@ func (u *AuthService) CheckEmail(email string) (bool, error) {
 }
 
 func (u *AuthService) RegisterEmail(dto RegisterEmailDTO) (string, string, *entities.User, error) {
+	// Before anything is created: a sign-in must say what it runs on.
+	if err := dto.Device.validate(); err != nil {
+		return "", "", nil, err
+	}
 	// First check if email belongs to an existing (and possibly soft-deleted) user
 	existingUser, err := u.repo.GetByEmailUnscoped(dto.Email)
 	if err != nil && err != gorm.ErrRecordNotFound {
@@ -582,7 +593,7 @@ func (u *AuthService) RegisterEmail(dto RegisterEmailDTO) (string, string, *enti
 		user = fullUser
 	}
 
-	token, refresh, err := u.generateTokensAndDevice(user.ID, dto.Device)
+	token, refresh, err := u.signIn(user.ID, dto.Device)
 	if err == nil {
 		// Apply registration promotion for NEW users only
 		if existingUser == nil {
@@ -595,6 +606,10 @@ func (u *AuthService) RegisterEmail(dto RegisterEmailDTO) (string, string, *enti
 }
 
 func (u *AuthService) LoginEmail(dto LoginEmailDTO) (string, string, *entities.User, error) {
+	// Before anything is created: a sign-in must say what it runs on.
+	if err := dto.Device.validate(); err != nil {
+		return "", "", nil, err
+	}
 	user, err := u.repo.GetByEmail(dto.Email)
 	if err != nil {
 		return "", "", nil, errors.New("email or password incorrect")
@@ -612,42 +627,59 @@ func (u *AuthService) LoginEmail(dto LoginEmailDTO) (string, string, *entities.U
 		user = fullUser
 	}
 
-	token, refresh, err := u.generateTokensAndDevice(user.ID, dto.Device)
+	token, refresh, err := u.signIn(user.ID, dto.Device)
 	return token, refresh, user, err
 }
 
-func (u *AuthService) RefreshToken(refreshTokenStr, deviceID string) (string, string, error) {
-	hashedToken := auth.HashToken(refreshTokenStr)
-	tokenRec, err := u.sessionRepo.GetRefreshTokenByHash(hashedToken)
-	if err != nil {
-		return "", "", errors.New("invalid or expired refresh token")
-	}
-
-	if tokenRec.RevokedAt != nil || tokenRec.ExpiresAt.Before(time.Now()) {
-		return "", "", errors.New("refresh token is expired or revoked")
+// RefreshToken trades a refresh token for new tokens. The token must belong
+// to the device asking, and that device must still be signed in; each token
+// works once.
+func (u *AuthService) RefreshToken(refreshTokenStr string, client DeviceDTO) (string, string, error) {
+	tokenRec, err := u.sessionRepo.GetRefreshTokenByHash(auth.HashToken(refreshTokenStr))
+	if err != nil || tokenRec.RevokedAt != nil || tokenRec.ExpiresAt.Before(time.Now()) {
+		return "", "", ErrInvalidSession
 	}
 	if owner, err := u.repo.GetByID(tokenRec.UserID); err == nil && owner.Status == entities.UserStatusBanned {
 		return "", "", ErrUserBanned
 	}
 
-	device, err := u.sessionRepo.GetDeviceByDeviceIDAndUserID(deviceID, tokenRec.UserID)
-	if err != nil || !device.IsActive {
-		return "", "", errors.New("invalid or inactive device")
+	ctx := context.Background()
+	device, err := u.devices.Get(ctx, tokenRec.UserID, client.DeviceID)
+	if err != nil || device.SignedOutAt != nil || device.ID != tokenRec.DeviceID {
+		return "", "", ErrInvalidSession
+	}
+	if err := u.sessionRepo.RevokeRefreshToken(tokenRec.ID); err != nil {
+		return "", "", err
 	}
 
-	_ = u.sessionRepo.RevokeRefreshToken(tokenRec.ID)
-
-	return u.generateTokensAndDevice(tokenRec.UserID, DeviceDTO{
-		DeviceID:    deviceID,
-		DeviceName:  device.DeviceName,
-		DeviceModel: device.DeviceModel,
-		OSVersion:   device.OSVersion,
-		AppVersion:  device.AppVersion,
-		LastIP:      device.LastIP,
-	})
+	seen := repository.DeviceSeen{At: time.Now(), IP: client.IP, Platform: client.Platform, AppVersion: client.AppVersion, UserAgent: client.UserAgent}
+	if err := u.devices.Seen(ctx, tokenRec.UserID, client.DeviceID, seen); err != nil {
+		log.Printf("[AuthService] recording device %s seen: %v", client.DeviceID, err)
+	}
+	return u.issueTokens(tokenRec.UserID, device.ID)
 }
 
-func (u *AuthService) Logout(deviceID string, userID uuid.UUID) error {
-	_ = u.sessionRepo.RevokeAllUserTokens(userID)
-	return u.sessionRepo.DeactivateDevice(deviceID, userID)
+// Logout signs out one device: its tokens stop working and it gets no more
+// push notifications. The user's other devices stay signed in.
+func (u *AuthService) Logout(userID uuid.UUID, deviceID string) error {
+	ctx := context.Background()
+	device, err := u.devices.Get(ctx, userID, deviceID)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil // nothing signed in there
+	}
+	if err != nil {
+		return err
+	}
+	if err := u.sessionRepo.RevokeDeviceTokens(device.ID); err != nil {
+		return err
+	}
+	return u.devices.SignOut(ctx, userID, deviceID, time.Now())
+}
+
+// LogoutAll signs out every device of the user, e.g. after losing a phone.
+func (u *AuthService) LogoutAll(userID uuid.UUID) error {
+	if err := u.sessionRepo.RevokeAllUserTokens(userID); err != nil {
+		return err
+	}
+	return u.devices.SignOutAll(context.Background(), userID, time.Now())
 }

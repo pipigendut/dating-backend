@@ -10,6 +10,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/pipigendut/dating-backend/internal/delivery/http/clientinfo"
 	base "github.com/pipigendut/dating-backend/internal/delivery/http/dto"
 	"github.com/pipigendut/dating-backend/internal/delivery/http/mapper"
 	"github.com/pipigendut/dating-backend/internal/services"
@@ -66,6 +67,9 @@ func (h *AuthHandler) Register(c *gin.Context) {
 		base.Error(c, http.StatusBadRequest, "Invalid request", err.Error())
 		return
 	}
+	if !knownPlatform(c) {
+		return
+	}
 
 	var photosDTO *[]services.PhotoDTO
 	if req.Photos != nil {
@@ -94,15 +98,7 @@ func (h *AuthHandler) Register(c *gin.Context) {
 		Interests:       req.Interests,
 		Languages:       req.Languages,
 		Photos:          photosDTO,
-		Device: services.DeviceDTO{
-			DeviceID:    req.Device.DeviceID,
-			DeviceName:  req.Device.DeviceName,
-			DeviceModel: req.Device.DeviceModel,
-			OSVersion:   req.Device.OSVersion,
-			AppVersion:  req.Device.AppVersion,
-			FCMToken:    req.Device.FCMToken,
-			LastIP:      c.ClientIP(),
-		},
+		Device:          deviceFrom(c, req.Device),
 	}
 
 	token, refresh, user, err := h.svc.RegisterEmail(dto)
@@ -130,19 +126,14 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		base.Error(c, http.StatusBadRequest, "Invalid request", err.Error())
 		return
 	}
+	if !knownPlatform(c) {
+		return
+	}
 
 	dto := services.LoginEmailDTO{
 		Email:    req.Email,
 		Password: req.Password,
-		Device: services.DeviceDTO{
-			DeviceID:    req.Device.DeviceID,
-			DeviceName:  req.Device.DeviceName,
-			DeviceModel: req.Device.DeviceModel,
-			OSVersion:   req.Device.OSVersion,
-			AppVersion:  req.Device.AppVersion,
-			FCMToken:    req.Device.FCMToken,
-			LastIP:      c.ClientIP(),
-		},
+		Device:   deviceFrom(c, req.Device),
 	}
 
 	token, refresh, user, err := h.svc.LoginEmail(dto)
@@ -174,6 +165,9 @@ func (h *AuthHandler) GoogleLogin(c *gin.Context) {
 		base.Error(c, http.StatusBadRequest, "Invalid request", err.Error())
 		return
 	}
+	if !knownPlatform(c) {
+		return
+	}
 
 	var photosDTO *[]services.PhotoDTO
 	if req.Photos != nil {
@@ -203,15 +197,7 @@ func (h *AuthHandler) GoogleLogin(c *gin.Context) {
 		Interests:       req.Interests,
 		Languages:       req.Languages,
 		Photos:          photosDTO,
-		Device: services.DeviceDTO{
-			DeviceID:    req.Device.DeviceID,
-			DeviceName:  req.Device.DeviceName,
-			DeviceModel: req.Device.DeviceModel,
-			OSVersion:   req.Device.OSVersion,
-			AppVersion:  req.Device.AppVersion,
-			FCMToken:    req.Device.FCMToken,
-			LastIP:      c.ClientIP(),
-		},
+		Device:          deviceFrom(c, req.Device),
 	}
 
 	token, refresh, user, err := h.svc.LoginWithGoogle(dto)
@@ -245,9 +231,20 @@ func (h *AuthHandler) Refresh(c *gin.Context) {
 		return
 	}
 
-	token, refresh, err := h.svc.RefreshToken(req.RefreshToken, req.DeviceID)
+	client := clientinfo.From(c)
+	token, refresh, err := h.svc.RefreshToken(req.RefreshToken, services.DeviceDTO{
+		DeviceID:   req.DeviceID,
+		Platform:   client.Platform,
+		AppVersion: client.AppVersion,
+		UserAgent:  client.UserAgent,
+		IP:         client.IP,
+	})
+	if errors.Is(err, services.ErrUserBanned) {
+		base.Error(c, http.StatusForbidden, err.Error(), nil)
+		return
+	}
 	if err != nil {
-		base.Error(c, http.StatusUnauthorized, err.Error(), nil)
+		base.Error(c, http.StatusUnauthorized, services.ErrInvalidSession.Error(), nil)
 		return
 	}
 
@@ -255,13 +252,13 @@ func (h *AuthHandler) Refresh(c *gin.Context) {
 }
 
 // Logout godoc
-// @Summary      Logout
-// @Description  Revokes tokens and deactivates the associated device for the currently authenticated user.
+// @Summary      Log out this device
+// @Description  Signs out the device the request names: its tokens stop working and it gets no more push notifications. The user's other devices stay signed in.
 // @Tags         auth
 // @Security     BearerAuth
 // @Accept       json
 // @Produce      json
-// @Param        request  body      dtov1.LogoutRequest  true  "Device data"
+// @Param        request  body      dtov1.LogoutRequest  true  "Device"
 // @Success      200      {object}  base.BaseResponse
 // @Failure      401      {object}  base.BaseResponse
 // @Router       /auth/logout [post]
@@ -271,34 +268,53 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 		base.Error(c, http.StatusBadRequest, "Invalid request", err.Error())
 		return
 	}
-
-	userID, exists := c.Get("userID")
-	if !exists {
-		base.Error(c, http.StatusUnauthorized, "Unauthorized", nil)
+	if err := h.svc.Logout(c.MustGet("userID").(uuid.UUID), req.DeviceID); err != nil {
+		base.Error(c, http.StatusInternalServerError, "Failed to log out", err.Error())
 		return
 	}
-
-	var uid uuid.UUID
-	switch v := userID.(type) {
-	case string:
-		var err error
-		uid, err = uuid.Parse(v)
-		if err != nil {
-			base.Error(c, http.StatusBadRequest, "Invalid User ID format", nil)
-			return
-		}
-	case uuid.UUID:
-		uid = v
-	default:
-		base.Error(c, http.StatusBadRequest, "Invalid User ID type", nil)
-		return
-	}
-
-	err := h.svc.Logout(req.DeviceID, uid)
-	if err != nil {
-		base.Error(c, http.StatusInternalServerError, err.Error(), nil)
-		return
-	}
-
 	base.OK(c, nil)
+}
+
+// LogoutAll godoc
+// @Summary      Log out of all devices
+// @Description  Signs out every device of the user, this one included.
+// @Tags         auth
+// @Security     BearerAuth
+// @Produce      json
+// @Success      200      {object}  base.BaseResponse
+// @Failure      401      {object}  base.BaseResponse
+// @Router       /auth/logout-all [post]
+func (h *AuthHandler) LogoutAll(c *gin.Context) {
+	if err := h.svc.LogoutAll(c.MustGet("userID").(uuid.UUID)); err != nil {
+		base.Error(c, http.StatusInternalServerError, "Failed to log out", err.Error())
+		return
+	}
+	base.OK(c, nil)
+}
+
+// knownPlatform refuses a sign-in that does not say whether it comes from
+// iOS, Android or the web (the app always sends it).
+func knownPlatform(c *gin.Context) bool {
+	if clientinfo.From(c).Platform == "" {
+		base.Error(c, http.StatusBadRequest, "Unknown client platform", "send the "+clientinfo.HeaderPlatform+" header: ios, android or web")
+		return false
+	}
+	return true
+}
+
+// deviceFrom is the device a sign-in happens on: the body's description of
+// it, and what the request headers say.
+func deviceFrom(c *gin.Context, d dtov1.DeviceRequest) services.DeviceDTO {
+	client := clientinfo.From(c)
+	return services.DeviceDTO{
+		DeviceID:    d.DeviceID,
+		Platform:    client.Platform,
+		DeviceName:  d.DeviceName,
+		DeviceModel: d.DeviceModel,
+		OSVersion:   d.OSVersion,
+		AppVersion:  d.AppVersion,
+		UserAgent:   client.UserAgent,
+		FCMToken:    d.FCMToken,
+		IP:          client.IP,
+	}
 }

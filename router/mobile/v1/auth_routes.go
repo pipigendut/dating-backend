@@ -18,5 +18,6 @@ func registerAuthRoutes(v1 *gin.RouterGroup, h *Handlers, cfg RouterConfig) {
 
 		// Logout requires auth
 		authGroup.POST("/logout", cfg.AuthMiddleware, h.Auth.Logout)
+		authGroup.POST("/logout-all", cfg.AuthMiddleware, h.Auth.LogoutAll)
 	}
 }

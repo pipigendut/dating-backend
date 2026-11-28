@@ -17,7 +17,7 @@ func initHandlersV1(infra *Infrastructure, repos *Repositories, svcs *Services) 
 		Gif:          handlerv1.NewGifHandler(svcs.Gif, svcs.Chat),
 		Entity:       handlerv1.NewEntityHandler(svcs.Entity, svcs.Media, svcs.Block),
 		Group:        handlerv1.NewGroupHandler(svcs.Group, svcs.Media),
-		Device:       handlerv1.NewDeviceHandler(repos.Device, repos.Notification),
+		Device:       handlerv1.NewDeviceHandler(repos.Device),
 		Media:        handlerv1.NewMediaHandler(svcs.Media),
 		Notification: handlerv1.NewNotificationHandler(svcs.NotificationConfig),
 		Presence:     handlerv1.NewPresenceHandler(svcs.Presence),

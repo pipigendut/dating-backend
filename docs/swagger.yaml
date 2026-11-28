@@ -937,6 +937,14 @@ definitions:
       swiper_entity_id:
         type: string
     type: object
+  dtov1.SetPushTokenRequest:
+    properties:
+      fcm_token:
+        maxLength: 4096
+        type: string
+    required:
+    - fcm_token
+    type: object
   dtov1.SetQuotaRequest:
     properties:
       quota:
@@ -1301,10 +1309,11 @@ paths:
     post:
       consumes:
       - application/json
-      description: Revokes tokens and deactivates the associated device for the currently
-        authenticated user.
+      description: 'Signs out the device the request names: its tokens stop working
+        and it gets no more push notifications. The user''s other devices stay signed
+        in.'
       parameters:
-      - description: Device data
+      - description: Device
         in: body
         name: request
         required: true
@@ -1323,7 +1332,26 @@ paths:
             $ref: '#/definitions/base.BaseResponse'
       security:
       - BearerAuth: []
-      summary: Logout
+      summary: Log out this device
+      tags:
+      - auth
+  /auth/logout-all:
+    post:
+      description: Signs out every device of the user, this one included.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - BearerAuth: []
+      summary: Log out of all devices
       tags:
       - auth
   /auth/refresh:
@@ -1636,6 +1664,65 @@ paths:
       summary: Get new matches (no messages)
       tags:
       - chat
+  /devices/push-token:
+    delete:
+      description: The device stays signed in; the user's other devices keep their
+        notifications.
+      parameters:
+      - description: The app's id for this install
+        in: header
+        name: X-Device-ID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+        "404":
+          description: The device is not signed in
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - BearerAuth: []
+      summary: Stop push notifications on this device
+      tags:
+      - devices
+    put:
+      consumes:
+      - application/json
+      description: Saves the device's push token. The device is the one in the X-Device-ID
+        header and must be signed in.
+      parameters:
+      - description: The app's id for this install
+        in: header
+        name: X-Device-ID
+        required: true
+        type: string
+      - description: Push token
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dtov1.SetPushTokenRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+        "404":
+          description: The device is not signed in
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - BearerAuth: []
+      summary: Receive push notifications on this device
+      tags:
+      - devices
   /entities/{id}:
     get:
       consumes:

@@ -19,11 +19,11 @@ type fakeDevices struct {
 	tokens map[uuid.UUID][]string
 }
 
-func (f fakeDevices) GetUserDevices(_ context.Context, userID uuid.UUID) ([]entities.Device, error) {
+func (f fakeDevices) PushDevices(_ context.Context, userID uuid.UUID) ([]entities.Device, error) {
 	var out []entities.Device
 	for _, t := range f.tokens[userID] {
 		token := t
-		out = append(out, entities.Device{UserID: userID, FCMToken: &token, IsActive: true})
+		out = append(out, entities.Device{UserID: userID, FCMToken: &token})
 	}
 	return out, nil
 }

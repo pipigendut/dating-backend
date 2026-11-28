@@ -238,7 +238,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Revokes tokens and deactivates the associated device for the currently authenticated user.",
+                "description": "Signs out the device the request names: its tokens stop working and it gets no more push notifications. The user's other devices stay signed in.",
                 "consumes": [
                     "application/json"
                 ],
@@ -248,10 +248,10 @@
                 "tags": [
                     "auth"
                 ],
-                "summary": "Logout",
+                "summary": "Log out this device",
                 "parameters": [
                     {
-                        "description": "Device data",
+                        "description": "Device",
                         "name": "request",
                         "in": "body",
                         "required": true,
@@ -260,6 +260,37 @@
                         }
                     }
                 ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/auth/logout-all": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Signs out every device of the user, this one included.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Log out of all devices",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -788,6 +819,96 @@
                                     }
                                 }
                             ]
+                        }
+                    }
+                }
+            }
+        },
+        "/devices/push-token": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Saves the device's push token. The device is the one in the X-Device-ID header and must be signed in.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "devices"
+                ],
+                "summary": "Receive push notifications on this device",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The app's id for this install",
+                        "name": "X-Device-ID",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Push token",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dtov1.SetPushTokenRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "The device is not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The device stays signed in; the user's other devices keep their notifications.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "devices"
+                ],
+                "summary": "Stop push notifications on this device",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The app's id for this install",
+                        "name": "X-Device-ID",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "The device is not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
                         }
                     }
                 }
@@ -5194,6 +5315,18 @@
                 },
                 "swiper_entity_id": {
                     "type": "string"
+                }
+            }
+        },
+        "dtov1.SetPushTokenRequest": {
+            "type": "object",
+            "required": [
+                "fcm_token"
+            ],
+            "properties": {
+                "fcm_token": {
+                    "type": "string",
+                    "maxLength": 4096
                 }
             }
         },

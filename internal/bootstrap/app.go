@@ -80,11 +80,12 @@ func NewApp() *App {
 		AppEnv:         infra.AppEnv,
 		AuthMiddleware: authMiddleware,
 		V1Config: v1.RouterConfig{
-			AppEnv:              infra.AppEnv,
-			ChatHub:             chatHub,
-			ChatService:         svcs.Chat,
-			Presence:            svcs.Presence,
-			AuthMiddleware:      authMiddleware,
+			AppEnv:      infra.AppEnv,
+			ChatHub:     chatHub,
+			ChatService: svcs.Chat,
+			Presence:    svcs.Presence,
+			// Signed-in requests also keep their device's last seen up to date.
+			AuthMiddleware:      middleware.Then(authMiddleware, middleware.DeviceSeen(repos.Device, middleware.RedisSeenGate{Client: infra.Redis})),
 			BasicAuthMiddleware: basicAuthMiddleware,
 			RateLimiter:         rateLimiter,
 		},

@@ -80,7 +80,7 @@ func (w *NotificationWorker) HandleNotificationGroupTask(ctx context.Context, t 
 		// For dating apps, we usually send push if they've been inactive for > 10s
 
 		// 4. Fetch all active devices for this user
-		devices, err := w.deviceRepo.GetUserDevices(ctx, part.UserID)
+		devices, err := w.deviceRepo.PushDevices(ctx, part.UserID)
 		if err != nil {
 			log.Printf("[Worker] Failed to fetch devices for user %s: %v", part.UserID, err)
 			continue
@@ -299,7 +299,7 @@ func (w *NotificationWorker) resolveUserIDsFromEntity(ctx context.Context, entit
 
 // getTokensForUser fetches active FCM tokens for a given user.
 func (w *NotificationWorker) getTokensForUser(ctx context.Context, userID uuid.UUID) []string {
-	devices, err := w.deviceRepo.GetUserDevices(ctx, userID)
+	devices, err := w.deviceRepo.PushDevices(ctx, userID)
 	if err != nil {
 		return nil
 	}
