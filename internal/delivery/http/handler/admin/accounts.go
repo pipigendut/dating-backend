@@ -216,7 +216,7 @@ func (h *Handler) Meta(c *gin.Context) {
 		MediaPurposes: []string{
 			string(entities.MediaPurposeProfilePhoto), string(entities.MediaPurposeChatAttachment),
 			string(entities.MediaPurposeVerificationSelfie), string(entities.MediaPurposeAnnouncementImage),
-			string(entities.MediaPurposeEventCover),
+			string(entities.MediaPurposeEventCover), string(entities.MediaPurposePaymentMethodIcon),
 		},
 	})
 }

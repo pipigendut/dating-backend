@@ -5548,6 +5548,9 @@ const docTemplate = `{
                         "store"
                     ]
                 },
+                "icon_url": {
+                    "type": "string"
+                },
                 "name": {
                     "type": "string",
                     "example": "QRIS"

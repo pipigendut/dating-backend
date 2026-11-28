@@ -1702,6 +1702,7 @@ CREATE TABLE payment_methods (
     is_active boolean DEFAULT false NOT NULL,
     sort_order integer DEFAULT 0 NOT NULL,
     provider_id uuid,
+    icon_media_id uuid,
     CONSTRAINT payment_methods_code_check CHECK (((code)::text ~ '^[a-z0-9_]+$'::text)),
     CONSTRAINT payment_methods_group_check CHECK (((method_group)::text = ANY ((ARRAY['qris'::character varying, 'ewallet'::character varying, 'va'::character varying, 'card'::character varying, 'store'::character varying])::text[]))),
     CONSTRAINT payment_methods_platforms_check CHECK ((platforms <@ ARRAY['web'::text, 'ios'::text, 'android'::text])),
@@ -1738,6 +1739,9 @@ CREATE INDEX idx_provider_methods_method_id ON provider_methods USING btree (met
 
 ALTER TABLE ONLY payment_methods
     ADD CONSTRAINT payment_methods_provider_fkey FOREIGN KEY (provider_id, id) REFERENCES provider_methods(provider_id, method_id);
+
+ALTER TABLE ONLY payment_methods
+    ADD CONSTRAINT payment_methods_icon_media_id_fkey FOREIGN KEY (icon_media_id) REFERENCES media(id) ON DELETE SET NULL;
 
 -- The one ledger of purchases, from every channel, store renewals included.
 -- product is what was bought as it was then; the catalog may change.

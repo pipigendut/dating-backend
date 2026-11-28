@@ -874,6 +874,8 @@ definitions:
         - card
         - store
         type: string
+      icon_url:
+        type: string
       name:
         example: QRIS
         type: string

@@ -197,7 +197,7 @@ func (h *Handler) UpdatePaymentProvider(c *gin.Context) {
 	h.ListPaymentProviders(c)
 }
 
-func toMethod(m *payments.MethodInfo) admindto.PaymentMethodResponse {
+func toMethod(m *adminsvc.MethodView) admindto.PaymentMethodResponse {
 	out := admindto.PaymentMethodResponse{
 		ID: m.ID, Code: m.Code, Name: m.Name, Group: string(m.MethodGroup), IsActive: m.IsActive,
 		SortOrder: m.SortOrder, ProviderID: m.ProviderID, UpdatedAt: m.UpdatedAt,
@@ -208,6 +208,9 @@ func toMethod(m *payments.MethodInfo) admindto.PaymentMethodResponse {
 	}
 	if m.Provider != nil {
 		out.Provider = m.Provider.Code
+	}
+	if m.IconURL != "" {
+		out.IconURL = &m.IconURL
 	}
 	for _, sp := range m.Supports {
 		out.Supports = append(out.Supports, admindto.MethodSupportResponse{
@@ -255,6 +258,32 @@ func (h *Handler) UpdatePaymentMethod(c *gin.Context) {
 		return
 	}
 	if _, err := h.svc.Payments.SetMethod(c.Request.Context(), actor(c), id, req.ProviderID, *req.IsActive); err != nil {
+		fail(c, err)
+		return
+	}
+	h.ListPaymentMethods(c)
+}
+
+// UpdatePaymentMethodIcon godoc
+// @Summary      Set or remove a payment method's icon
+// @Description  media_id is a completed admin upload with purpose payment_method_icon (PNG, JPEG or WebP, up to 1 MB); null removes the icon. The replaced icon is deleted.
+// @Tags         admin-payments
+// @Security     AdminBearer
+// @Param        id path string true "Method ID"
+// @Param        request body admindto.SetPaymentMethodIconRequest true "Icon"
+// @Success      200 {object} base.BaseResponse{data=[]admindto.PaymentMethodResponse}
+// @Failure      400 {object} base.BaseResponse "Not an upload for payment method icons, or not ready"
+// @Router       /payments/methods/{id}/icon [put]
+func (h *Handler) UpdatePaymentMethodIcon(c *gin.Context) {
+	id, ok := pathID(c, "id")
+	if !ok {
+		return
+	}
+	var req admindto.SetPaymentMethodIconRequest
+	if !bind(c, &req) {
+		return
+	}
+	if err := h.svc.Payments.SetMethodIcon(c.Request.Context(), actor(c), id, req.MediaID); err != nil {
 		fail(c, err)
 		return
 	}

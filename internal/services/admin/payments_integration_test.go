@@ -37,7 +37,7 @@ func TestAdminPaymentSwitching(t *testing.T) {
 	reg := payments.NewRegistry()
 	reg.AddGateway(stubGateway{"midtrans_" + sfx}, entities.EnvSandbox)
 	reg.AddGateway(stubGateway{"xendit_" + sfx}, entities.EnvSandbox)
-	svc := NewPaymentService(payments.NewService(f.db, reg), NewAuditor(impl.NewAuditRepository(f.db)))
+	svc := NewPaymentService(payments.NewService(f.db, reg), &fakeMediaStore{f: f, deleted: map[uuid.UUID]bool{}}, NewAuditor(impl.NewAuditRepository(f.db)))
 	admin := f.actorFor(f.admin(f.role(false, rbac.PaymentsView, rbac.PaymentsManage)))
 
 	provider := func(code string) *entities.PaymentProvider {
@@ -225,5 +225,69 @@ func TestAdminProducts(t *testing.T) {
 	}
 	if n := f.auditCount(ActionProductDelete, p.ID.String()); n != 1 {
 		t.Errorf("%d delete audit entries, want 1", n)
+	}
+}
+
+// An admin uploads a method's icon; replacing or removing it deletes the old
+// one, and only an upload for payment method icons is taken.
+func TestAdminPaymentMethodIcon(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	sfx := strings.ReplaceAll(uuid.NewString(), "-", "")[:8]
+	media := &fakeMediaStore{f: f, deleted: map[uuid.UUID]bool{}}
+	svc := NewPaymentService(payments.NewService(f.db, payments.NewRegistry()), media, NewAuditor(impl.NewAuditRepository(f.db)))
+	admin := f.actorFor(f.admin(f.role(false, rbac.PaymentsView, rbac.PaymentsManage)))
+	bca := &entities.PaymentMethod{Code: "va_bca_" + sfx, Name: "BCA", MethodGroup: entities.MethodGroupVA, Platforms: entities.Platforms{entities.PlatformWeb}}
+	if err := f.db.Create(bca).Error; err != nil {
+		t.Fatal(err)
+	}
+	iconOf := func() (*uuid.UUID, string) {
+		t.Helper()
+		views, err := svc.Methods(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, v := range views {
+			if v.ID == bca.ID {
+				return v.IconMediaID, v.IconURL
+			}
+		}
+		t.Fatal("the method is not listed")
+		return nil, ""
+	}
+
+	cover := f.uploaded(entities.MediaPurposeEventCover)
+	if err := svc.SetMethodIcon(ctx, admin, bca.ID, &cover); !errors.Is(err, ErrValidation) {
+		t.Fatalf("an event cover as icon: %v", err)
+	}
+
+	first := f.uploaded(entities.MediaPurposePaymentMethodIcon)
+	if err := svc.SetMethodIcon(ctx, admin, bca.ID, &first); err != nil {
+		t.Fatal(err)
+	}
+	if id, url := iconOf(); id == nil || *id != first || url != "https://cdn.example.test/"+first.String() {
+		t.Fatalf("icon = %v %q", id, url)
+	}
+
+	second := f.uploaded(entities.MediaPurposePaymentMethodIcon)
+	if err := svc.SetMethodIcon(ctx, admin, bca.ID, &second); err != nil {
+		t.Fatal(err)
+	}
+	if id, _ := iconOf(); *id != second || !media.deleted[first] || media.deleted[second] {
+		t.Fatalf("after replacing: icon %v, deleted %v", id, media.deleted)
+	}
+
+	if err := svc.SetMethodIcon(ctx, admin, bca.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	if id, url := iconOf(); id != nil || url != "" || !media.deleted[second] {
+		t.Fatalf("after removing: icon %v %q, deleted %v", id, url, media.deleted)
+	}
+
+	if err := svc.SetMethodIcon(ctx, admin, uuid.New(), nil); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("an unknown method: %v", err)
+	}
+	if n := f.auditCount(ActionPaymentMethodUpdate, bca.ID.String()); n != 3 {
+		t.Fatalf("audited %d icon changes, want 3", n)
 	}
 }

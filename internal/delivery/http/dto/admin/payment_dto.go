@@ -49,8 +49,15 @@ type PaymentMethodResponse struct {
 	SortOrder  int                     `json:"sort_order"`
 	ProviderID *uuid.UUID              `json:"provider_id"`
 	Provider   string                  `json:"provider,omitempty"`
+	IconURL    *string                 `json:"icon_url"`
 	Supports   []MethodSupportResponse `json:"supports"`
 	UpdatedAt  time.Time               `json:"updated_at"`
+}
+
+// SetPaymentMethodIconRequest sets a method's icon: the id of a completed
+// admin upload with purpose payment_method_icon, or null to remove it.
+type SetPaymentMethodIconRequest struct {
+	MediaID *uuid.UUID `json:"media_id"`
 }
 
 // SetPaymentMethodRequest picks the provider handling a method (one that

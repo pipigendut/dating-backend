@@ -12,7 +12,7 @@ func initHandlersV1(infra *Infrastructure, repos *Repositories, svcs *Services) 
 		Auth:         handlerv1.NewAuthHandler(svcs.Auth, svcs.Media),
 		Master:       handlerv1.NewMasterHandler(svcs.Master),
 		Monetization: handlerv1.NewMonetizationHandler(svcs.Subscription),
-		Payment:      handlerv1.NewPaymentHandler(svcs.Payments),
+		Payment:      handlerv1.NewPaymentHandler(svcs.Payments, svcs.Media),
 		Swipe:        handlerv1.NewSwipeHandler(svcs.Swipe, svcs.Media),
 		Chat:         handlerv1.NewChatHandler(svcs.Chat, svcs.Presence, svcs.Swipe, svcs.Media),
 		Gif:          handlerv1.NewGifHandler(svcs.Gif, svcs.Chat),

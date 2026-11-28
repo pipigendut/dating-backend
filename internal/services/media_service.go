@@ -63,6 +63,12 @@ var mediaPolicies = map[entities.MediaPurpose]MediaPolicy{
 		MimeTypes:  imageMimeTypes,
 		AdminOnly:  true,
 	},
+	entities.MediaPurposePaymentMethodIcon: {
+		Visibility: entities.MediaVisibilityPublic,
+		MaxBytes:   megabyte,
+		MimeTypes:  imageMimeTypes,
+		AdminOnly:  true,
+	},
 	entities.MediaPurposeChatAttachment: {
 		Visibility: entities.MediaVisibilityPrivate,
 		MaxBytes:   50 * megabyte,

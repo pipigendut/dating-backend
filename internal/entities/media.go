@@ -28,6 +28,7 @@ const (
 	MediaPurposeVerificationSelfie MediaPurpose = "verification_selfie"
 	MediaPurposeAnnouncementImage  MediaPurpose = "announcement_image"
 	MediaPurposeEventCover         MediaPurpose = "event_cover"
+	MediaPurposePaymentMethodIcon  MediaPurpose = "payment_method_icon"
 )
 
 type MediaVisibility string

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"time"
 
 	"github.com/google/uuid"
@@ -16,11 +17,12 @@ import (
 // method, switch providers and methods on and off, and read the ledger.
 type PaymentService struct {
 	payments *payments.Service
+	media    mediaStore
 	auditor  *Auditor
 }
 
-func NewPaymentService(p *payments.Service, auditor *Auditor) *PaymentService {
-	return &PaymentService{payments: p, auditor: auditor}
+func NewPaymentService(p *payments.Service, media mediaStore, auditor *Auditor) *PaymentService {
+	return &PaymentService{payments: p, media: media, auditor: auditor}
 }
 
 // adminError puts the payments rules' errors in the dashboard's terms.
@@ -52,8 +54,48 @@ func (s *PaymentService) SetProviderActive(ctx context.Context, actor Actor, id 
 	return p, nil
 }
 
-func (s *PaymentService) Methods(ctx context.Context) ([]payments.MethodInfo, error) {
-	return s.payments.AdminMethods(ctx)
+// MethodView is a method as the dashboard shows it.
+type MethodView struct {
+	payments.MethodInfo
+	// IconURL is where the method's icon loads from; empty without one.
+	IconURL string
+}
+
+func (s *PaymentService) Methods(ctx context.Context) ([]MethodView, error) {
+	methods, err := s.payments.AdminMethods(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]MethodView, 0, len(methods))
+	for _, m := range methods {
+		v := MethodView{MethodInfo: m}
+		if m.Icon != nil {
+			v.IconURL = s.media.MediaURL(m.Icon)
+		}
+		out = append(out, v)
+	}
+	return out, nil
+}
+
+// SetMethodIcon sets a method's icon to an upload for payment method icons,
+// or removes it (nil). The icon it replaces is deleted.
+func (s *PaymentService) SetMethodIcon(ctx context.Context, actor Actor, id uuid.UUID, mediaID *uuid.UUID) error {
+	if mediaID != nil {
+		if _, err := s.media.AttachForAdmin(ctx, *mediaID, entities.MediaPurposePaymentMethodIcon); err != nil {
+			return fmt.Errorf("%w: %w", ErrValidation, err)
+		}
+	}
+	m, previous, err := s.payments.SetMethodIcon(ctx, id, mediaID)
+	if err != nil {
+		return adminError(err)
+	}
+	if previous != nil {
+		if err := s.media.Delete(ctx, previous); err != nil {
+			log.Printf("[Payments] could not delete the replaced icon %s: %v", previous.ID, err)
+		}
+	}
+	s.auditor.Record(ctx, actor, ActionPaymentMethodUpdate, "payment_method", id.String(), map[string]any{"code": m.Code, "icon_media_id": mediaID})
+	return nil
 }
 
 // SetMethod picks the provider of a method and switches it on or off.

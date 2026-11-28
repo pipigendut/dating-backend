@@ -96,7 +96,7 @@ type MethodInfo struct {
 // AdminMethods lists every method with its supporting providers and fees.
 func (s *Service) AdminMethods(ctx context.Context) ([]MethodInfo, error) {
 	var methods []entities.PaymentMethod
-	if err := s.db.WithContext(ctx).Preload("Provider").Order("sort_order, code").Find(&methods).Error; err != nil {
+	if err := s.db.WithContext(ctx).Preload("Provider").Preload("Icon").Order("sort_order, code").Find(&methods).Error; err != nil {
 		return nil, err
 	}
 	var supports []entities.ProviderMethod
@@ -159,6 +159,30 @@ func (s *Service) SetMethod(ctx context.Context, id uuid.UUID, providerID *uuid.
 		return nil, err
 	}
 	return &m, s.db.WithContext(ctx).Preload("Provider").First(&m, "id = ?", id).Error
+}
+
+// SetMethodIcon sets a method's icon (nil: none) and returns the icon it
+// replaced, if any.
+func (s *Service) SetMethodIcon(ctx context.Context, id uuid.UUID, mediaID *uuid.UUID) (*entities.PaymentMethod, *entities.Media, error) {
+	var m entities.PaymentMethod
+	var previous *entities.Media
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE", Table: clause.Table{Name: clause.CurrentTable}}).Preload("Icon").First(&m, "id = ?", id).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrNotFound
+			}
+			return err
+		}
+		if m.Icon != nil && (mediaID == nil || *mediaID != m.Icon.ID) {
+			previous = m.Icon
+		}
+		m.IconMediaID, m.Icon = mediaID, nil
+		return tx.Model(&m).UpdateColumns(map[string]any{"icon_media_id": mediaID, "updated_at": s.now()}).Error
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	return &m, previous, nil
 }
 
 // OrderFilter narrows the admin's list of orders. Empty fields match all;

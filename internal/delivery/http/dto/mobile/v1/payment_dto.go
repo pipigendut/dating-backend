@@ -14,6 +14,7 @@ type PaymentMethodItem struct {
 	Code           string  `json:"code" example:"qris"`
 	Name           string  `json:"name" example:"QRIS"`
 	Group          string  `json:"group" enums:"qris,ewallet,va,card,store"`
+	IconURL        *string `json:"icon_url"`
 	StoreProductID *string `json:"store_product_id,omitempty"`
 }
 

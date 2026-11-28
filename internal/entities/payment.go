@@ -98,8 +98,11 @@ type PaymentMethod struct {
 	IsActive    bool        `gorm:"not null"`
 	SortOrder   int         `gorm:"not null"`
 	ProviderID  *uuid.UUID  `gorm:"type:uuid"`
+	// IconMediaID is the method's icon, uploaded by an admin.
+	IconMediaID *uuid.UUID `gorm:"type:uuid"`
 
 	Provider *PaymentProvider `gorm:"foreignKey:ProviderID"`
+	Icon     *Media           `gorm:"foreignKey:IconMediaID"`
 }
 
 // OfferedOn reports whether the method can be offered on a platform.

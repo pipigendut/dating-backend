@@ -2396,6 +2396,67 @@ const docTemplateadmin = `{
                 }
             }
         },
+        "/payments/methods/{id}/icon": {
+            "put": {
+                "security": [
+                    {
+                        "AdminBearer": []
+                    }
+                ],
+                "description": "media_id is a completed admin upload with purpose payment_method_icon (PNG, JPEG or WebP, up to 1 MB); null removes the icon. The replaced icon is deleted.",
+                "tags": [
+                    "admin-payments"
+                ],
+                "summary": "Set or remove a payment method's icon",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Method ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Icon",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/admindto.SetPaymentMethodIconRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/admindto.PaymentMethodResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Not an upload for payment method icons, or not ready",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/payments/orders": {
             "get": {
                 "security": [
@@ -6034,6 +6095,9 @@ const docTemplateadmin = `{
                         "store"
                     ]
                 },
+                "icon_url": {
+                    "type": "string"
+                },
                 "id": {
                     "type": "string"
                 },
@@ -6978,6 +7042,14 @@ const docTemplateadmin = `{
                     "type": "string"
                 },
                 "user_agent": {
+                    "type": "string"
+                }
+            }
+        },
+        "admindto.SetPaymentMethodIconRequest": {
+            "type": "object",
+            "properties": {
+                "media_id": {
                     "type": "string"
                 }
             }

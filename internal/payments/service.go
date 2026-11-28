@@ -68,7 +68,7 @@ func (s *Service) Methods(ctx context.Context, productCode string, platform enti
 // configured.
 func (s *Service) liveMethods(q *gorm.DB) ([]entities.PaymentMethod, error) {
 	var methods []entities.PaymentMethod
-	err := q.Joins("Provider").
+	err := q.Joins("Provider").Preload("Icon").
 		Where("payment_methods.is_active AND \"Provider\".is_active").
 		Order("payment_methods.sort_order, payment_methods.code").
 		Find(&methods).Error

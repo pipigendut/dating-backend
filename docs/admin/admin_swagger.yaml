@@ -932,6 +932,8 @@ definitions:
         - card
         - store
         type: string
+      icon_url:
+        type: string
       id:
         type: string
       is_active:
@@ -1581,6 +1583,11 @@ definitions:
       signed_in_at:
         type: string
       user_agent:
+        type: string
+    type: object
+  admindto.SetPaymentMethodIconRequest:
+    properties:
+      media_id:
         type: string
     type: object
   admindto.SetPaymentMethodRequest:
@@ -3534,6 +3541,44 @@ paths:
       security:
       - AdminBearer: []
       summary: Choose the provider of a payment method and switch it on or off
+      tags:
+      - admin-payments
+  /payments/methods/{id}/icon:
+    put:
+      description: media_id is a completed admin upload with purpose payment_method_icon
+        (PNG, JPEG or WebP, up to 1 MB); null removes the icon. The replaced icon
+        is deleted.
+      parameters:
+      - description: Method ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Icon
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/admindto.SetPaymentMethodIconRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/admindto.PaymentMethodResponse'
+                  type: array
+              type: object
+        "400":
+          description: Not an upload for payment method icons, or not ready
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - AdminBearer: []
+      summary: Set or remove a payment method's icon
       tags:
       - admin-payments
   /payments/orders:

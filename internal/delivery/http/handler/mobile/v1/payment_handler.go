@@ -19,10 +19,11 @@ import (
 
 type PaymentHandler struct {
 	payments *payments.Service
+	media    storageUsecase
 }
 
-func NewPaymentHandler(p *payments.Service) *PaymentHandler {
-	return &PaymentHandler{payments: p}
+func NewPaymentHandler(p *payments.Service, media storageUsecase) *PaymentHandler {
+	return &PaymentHandler{payments: p, media: media}
 }
 
 func paymentErrorStatus(err error) int {
@@ -82,7 +83,13 @@ func (h *PaymentHandler) ListMethods(c *gin.Context) {
 	}
 	out := make([]dtov1.PaymentMethodItem, 0, len(methods))
 	for _, m := range methods {
-		out = append(out, dtov1.PaymentMethodItem{Code: m.Method.Code, Name: m.Method.Name, Group: string(m.Method.MethodGroup), StoreProductID: m.StoreProductID})
+		item := dtov1.PaymentMethodItem{Code: m.Method.Code, Name: m.Method.Name, Group: string(m.Method.MethodGroup), StoreProductID: m.StoreProductID}
+		if m.Method.Icon != nil {
+			if url := h.media.MediaURL(m.Method.Icon); url != "" {
+				item.IconURL = &url
+			}
+		}
+		out = append(out, item)
 	}
 	base.OK(c, out)
 }
