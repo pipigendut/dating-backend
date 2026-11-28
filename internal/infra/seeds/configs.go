@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/pipigendut/dating-backend/internal/appversion"
 	"github.com/pipigendut/dating-backend/internal/entities"
 	"github.com/pipigendut/dating-backend/internal/pages"
 )
@@ -48,6 +49,13 @@ var appConfigs = []entities.AppConfig{
 	{Key: "email_fallback_provider", Value: `"none"`},
 	// The website's pages (HTML), edited in the dashboard. Terms and Privacy
 	// start as drafts with [[placeholders]] to fill in.
+	// The oldest iOS and Android builds the server serves (MAJOR.MINOR.PATCH);
+	// older ones are told to update, from these store pages. The store links
+	// start as placeholders (TODO) to set once the apps are listed.
+	{Key: appversion.ConfigMinIOS, Value: `"1.0.0"`},
+	{Key: appversion.ConfigMinAndroid, Value: `"1.0.0"`},
+	{Key: appversion.ConfigAppStoreURL, Value: `"https://apps.apple.com/app/idTODO"`},
+	{Key: appversion.ConfigPlayStoreURL, Value: `"https://play.google.com/store/apps/details?id=TODO"`},
 	{Key: "help_page", Value: page("help.html")},
 	{Key: "terms_page", Value: page("terms.html")},
 	{Key: "privacy_page", Value: page("privacy.html")},

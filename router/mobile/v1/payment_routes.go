@@ -9,9 +9,11 @@ func registerPaymentRoutes(v1 *gin.RouterGroup, h *Handlers, cfg RouterConfig) {
 		pay.POST("/orders", cfg.AuthMiddleware, cfg.RateLimiter.For("purchase"), h.Payment.CreateOrder)
 		pay.GET("/orders", cfg.AuthMiddleware, h.Payment.ListOrders)
 		pay.GET("/orders/:id", cfg.AuthMiddleware, h.Payment.GetOrder)
-
-		// Called by the providers: no login, the adapter verifies each
-		// notification.
-		pay.POST("/webhooks/:provider", cfg.RateLimiter.For("payment-webhook"), h.Payment.Webhook)
 	}
+}
+
+// registerPaymentWebhookRoutes registers what the providers call: no login,
+// the adapter verifies each notification.
+func registerPaymentWebhookRoutes(v1 *gin.RouterGroup, h *Handlers, cfg RouterConfig) {
+	v1.POST("/payments/webhooks/:provider", cfg.RateLimiter.For("payment-webhook"), h.Payment.Webhook)
 }

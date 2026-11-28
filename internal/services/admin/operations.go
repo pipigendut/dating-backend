@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"regexp"
 	"slices"
 	"sort"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/pipigendut/dating-backend/internal/appversion"
 	"github.com/pipigendut/dating-backend/internal/entities"
 	"github.com/pipigendut/dating-backend/internal/pages"
 	"github.com/pipigendut/dating-backend/internal/providers/email"
@@ -177,9 +179,34 @@ var configSpecs = map[string]configSpec{
 	// WithEmail); these are every provider the server knows.
 	services.ConfigEmailProvider:         {"The provider that sends emails (codes, password resets). Only providers whose API key is set on the server are offered.", email.Codes, "string"},
 	services.ConfigEmailFallbackProvider: {"The provider that sends when the main one fails, or none", append([]string{services.EmailFallbackNone}, email.Codes...), "string"},
+	appversion.ConfigMinIOS:              {"Oldest iPhone app version still served, as MAJOR.MINOR.PATCH (e.g. 1.4.0). Builds below this version must update before using the app: they show an Update Swipee screen that opens app_store_url.", nil, "string"},
+	appversion.ConfigMinAndroid:          {"Oldest Android app version still served, as MAJOR.MINOR.PATCH (e.g. 1.4.0). Builds below this version must update before using the app: they show an Update Swipee screen that opens play_store_url.", nil, "string"},
+	appversion.ConfigAppStoreURL:         {"The App Store page of the iPhone app (https), opened from the Update Swipee screen", nil, "string"},
+	appversion.ConfigPlayStoreURL:        {"The Google Play page of the Android app (https), opened from the Update Swipee screen", nil, "string"},
 	pages.Help:                           {"The Help & Support page of the website (/help), opened from the app's Settings. Scripts and styles are removed. It is built into the web app: a change shows after the next web deploy.", nil, "html"},
 	pages.Terms:                          {"The Terms of Service (/terms), linked from Settings and where a subscription is sold. Built into the web app: a change shows after the next web deploy.", nil, "html"},
 	pages.Privacy:                        {"The Privacy Policy (/privacy), linked from Settings and where a subscription is sold. Built into the web app: a change shows after the next web deploy.", nil, "html"},
+}
+
+// configFormats check the form of string configs beyond being a string.
+var configFormats = map[string]func(string) error{
+	appversion.ConfigMinIOS:       checkVersion,
+	appversion.ConfigMinAndroid:   checkVersion,
+	appversion.ConfigAppStoreURL:  checkHTTPSURL,
+	appversion.ConfigPlayStoreURL: checkHTTPSURL,
+}
+
+func checkVersion(s string) error {
+	_, err := appversion.Parse(s)
+	return err
+}
+
+func checkHTTPSURL(s string) error {
+	u, err := url.Parse(s)
+	if err != nil || u.Scheme != "https" || u.Host == "" {
+		return fmt.Errorf("%q is not an https link", s)
+	}
+	return nil
 }
 
 // maxPageBytes bounds an html or text config.
@@ -404,6 +431,11 @@ func validateConfigValue(key string, value json.RawMessage) error {
 			}
 			if !valid {
 				return fmt.Errorf("%w: %s must be one of %s", ErrValidation, key, strings.Join(spec.options, ", "))
+			}
+		}
+		if check := configFormats[key]; check != nil {
+			if err := check(str); err != nil {
+				return fmt.Errorf("%w: %s: %v", ErrValidation, key, err)
 			}
 		}
 	}

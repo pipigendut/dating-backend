@@ -99,6 +99,7 @@ func NewApp() *App {
 			// Signed-in requests also keep their device's last seen up to date.
 			AuthMiddleware:      middleware.Then(authMiddleware, middleware.DeviceSeen(repos.Device, middleware.RedisSeenGate{Client: infra.Redis})),
 			BasicAuthMiddleware: basicAuthMiddleware,
+			MinAppVersion:       middleware.MinAppVersion(svcs.Config),
 			RateLimiter:         rateLimiter,
 		},
 	})

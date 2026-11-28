@@ -38,6 +38,9 @@ type RouterConfig struct {
 	Presence            services.PresenceService
 	AuthMiddleware      gin.HandlerFunc
 	BasicAuthMiddleware gin.HandlerFunc
+	// MinAppVersion turns away app builds below the minimum version
+	// (middleware.MinAppVersion).
+	MinAppVersion gin.HandlerFunc
 	// RateLimiter may be nil (no Redis); its methods then return pass-through middleware.
 	RateLimiter *middleware.RateLimiter
 }
@@ -45,26 +48,33 @@ type RouterConfig struct {
 func RegisterRoutes(r *gin.Engine, h *Handlers, cfg RouterConfig) {
 	v1 := r.Group("/api/v1")
 
+	// Not called by the app: payment providers and the web app's build.
+	registerPaymentWebhookRoutes(v1, h, cfg)
+	registerPageRoutes(v1, h, cfg)
+
+	// Everything the app calls, the WebSocket too, first turns away builds
+	// that must update.
+	app := v1.Group("", cfg.MinAppVersion)
+
 	// Every signed-in request also counts towards a per-user baseline, well
 	// above what the app does, against scripts scraping or hammering the API.
 	// It is per user, not per address: many phones share a carrier's address.
 	cfg.AuthMiddleware = middleware.Then(cfg.AuthMiddleware, cfg.RateLimiter.For("api"))
 
-	registerAuthRoutes(v1, h, cfg)
-	registerMasterRoutes(v1, h, cfg)
-	registerUserRoutes(v1, h, cfg)
-	registerMonetizationRoutes(v1, h, cfg)
-	registerPaymentRoutes(v1, h, cfg)
-	registerSwipeRoutes(v1, h, cfg)
-	registerChatRoutes(v1, h, cfg)
-	registerEntityRoutes(v1, h, cfg)
-	registerGroupRoutes(v1, h, cfg)
-	registerDeviceRoutes(v1, h, cfg)
-	registerMediaRoutes(v1, h, cfg)
-	registerBlockRoutes(v1, h, cfg)
-	registerReportRoutes(v1, h, cfg)
-	registerEventRoutes(v1, h, cfg)
-	registerPromotionRoutes(v1, h, cfg)
-	registerAnnouncementRoutes(v1, h, cfg)
-	registerPageRoutes(v1, h, cfg)
+	registerAuthRoutes(app, h, cfg)
+	registerMasterRoutes(app, h, cfg)
+	registerUserRoutes(app, h, cfg)
+	registerMonetizationRoutes(app, h, cfg)
+	registerPaymentRoutes(app, h, cfg)
+	registerSwipeRoutes(app, h, cfg)
+	registerChatRoutes(app, h, cfg)
+	registerEntityRoutes(app, h, cfg)
+	registerGroupRoutes(app, h, cfg)
+	registerDeviceRoutes(app, h, cfg)
+	registerMediaRoutes(app, h, cfg)
+	registerBlockRoutes(app, h, cfg)
+	registerReportRoutes(app, h, cfg)
+	registerEventRoutes(app, h, cfg)
+	registerPromotionRoutes(app, h, cfg)
+	registerAnnouncementRoutes(app, h, cfg)
 }

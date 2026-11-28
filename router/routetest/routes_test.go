@@ -2,6 +2,9 @@
 package routetest
 
 import (
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -26,7 +29,7 @@ func TestEveryRouteLimitHasADefault(t *testing.T) {
 	pass := func(c *gin.Context) {}
 
 	r := gin.New()
-	v1.RegisterRoutes(r, &v1.Handlers{}, v1.RouterConfig{AuthMiddleware: pass, BasicAuthMiddleware: pass, RateLimiter: limiter})
+	v1.RegisterRoutes(r, &v1.Handlers{}, v1.RouterConfig{AuthMiddleware: pass, BasicAuthMiddleware: pass, MinAppVersion: pass, RateLimiter: limiter})
 	adminrouter.Register(r, adminrouter.Config{Handler: &adminhandler.Handler{}, RateLimiter: limiter})
 
 	if len(r.Routes()) < 100 {
@@ -42,7 +45,7 @@ func TestTheAppCannotGrantItselfPurchases(t *testing.T) {
 	limiter := middleware.NewRateLimiter(nil)
 	pass := func(c *gin.Context) {}
 	r := gin.New()
-	v1.RegisterRoutes(r, &v1.Handlers{}, v1.RouterConfig{AuthMiddleware: pass, BasicAuthMiddleware: pass, RateLimiter: limiter})
+	v1.RegisterRoutes(r, &v1.Handlers{}, v1.RouterConfig{AuthMiddleware: pass, BasicAuthMiddleware: pass, MinAppVersion: pass, RateLimiter: limiter})
 
 	for _, route := range r.Routes() {
 		if route.Method == "GET" {
@@ -51,5 +54,38 @@ func TestTheAppCannotGrantItselfPurchases(t *testing.T) {
 		if strings.Contains(route.Path, "purchase") || strings.Contains(route.Path, "/subscribe") {
 			t.Errorf("%s %s lets the app grant itself a plan or pack", route.Method, route.Path)
 		}
+	}
+}
+
+// Every route of the app API turns away builds that must update, the
+// WebSocket too; only what others call (payment webhooks, the web build's
+// pages) does not.
+func TestEveryAppRouteChecksTheAppVersion(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	limiter := middleware.NewRateLimiter(nil)
+	pass := func(c *gin.Context) {}
+	refuse := func(c *gin.Context) { c.AbortWithStatus(http.StatusUpgradeRequired) }
+	r := gin.New()
+	// The handlers are empty: a request that gets past the check panics.
+	r.Use(gin.CustomRecoveryWithWriter(io.Discard, func(c *gin.Context, _ any) { c.AbortWithStatus(http.StatusTeapot) }))
+	v1.RegisterRoutes(r, &v1.Handlers{}, v1.RouterConfig{AuthMiddleware: pass, BasicAuthMiddleware: pass, MinAppVersion: refuse, RateLimiter: limiter})
+
+	unchecked := map[string]bool{
+		"POST /api/v1/payments/webhooks/:provider": true,
+		"GET /api/v1/pages/:key":                   true,
+	}
+	sawWs := false
+	for _, route := range r.Routes() {
+		name := route.Method + " " + route.Path
+		sawWs = sawWs || name == "GET /api/v1/ws"
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest(route.Method, strings.ReplaceAll(route.Path, ":", "x"), nil))
+		checked := w.Code == http.StatusUpgradeRequired
+		if checked == unchecked[name] {
+			t.Errorf("%s: checks the app version = %v", name, checked)
+		}
+	}
+	if !sawWs {
+		t.Error("the WebSocket route is not registered")
 	}
 }
