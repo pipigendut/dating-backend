@@ -8,23 +8,15 @@ import (
 	"github.com/google/uuid"
 	base "github.com/pipigendut/dating-backend/internal/delivery/http/dto"
 	dtov1 "github.com/pipigendut/dating-backend/internal/delivery/http/dto/mobile/v1"
-	"github.com/pipigendut/dating-backend/internal/delivery/http/mapper"
-	"github.com/pipigendut/dating-backend/internal/repository"
 	"github.com/pipigendut/dating-backend/internal/services"
 )
 
 type MonetizationHandler struct {
-	subService     services.SubscriptionService
-	userRepo       repository.UserRepository
-	storageService *services.MediaService
+	subService services.SubscriptionService
 }
 
-func NewMonetizationHandler(subService services.SubscriptionService, userRepo repository.UserRepository, storageService *services.MediaService) *MonetizationHandler {
-	return &MonetizationHandler{
-		subService:     subService,
-		userRepo:       userRepo,
-		storageService: storageService,
-	}
+func NewMonetizationHandler(subService services.SubscriptionService) *MonetizationHandler {
+	return &MonetizationHandler{subService: subService}
 }
 
 // GetPlans godoc
@@ -59,66 +51,6 @@ func (h *MonetizationHandler) GetConsumableItems(c *gin.Context) {
 		return
 	}
 	base.OK(c, items)
-}
-
-// PurchaseConsumable godoc
-// @Summary Purchase a consumable item
-// @Tags Monetization
-// @Accept json
-// @Produce json
-// @Security BearerAuth
-// @Param request body dtov1.PurchaseRequest true "Purchase Request"
-// @Success 200 {object} base.BaseResponse
-// @Router /monetization/purchase/consumable [post]
-func (h *MonetizationHandler) PurchaseConsumable(c *gin.Context) {
-	var req dtov1.PurchaseRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		base.Error(c, http.StatusBadRequest, "Invalid request", err.Error())
-		return
-	}
-
-	userID, _ := c.Get("user_id")
-	err := h.subService.PurchaseConsumable(c.Request.Context(), userID.(uuid.UUID), uuid.MustParse(req.ItemID))
-	if err != nil {
-		base.Error(c, http.StatusInternalServerError, "Failed to purchase consumable", err.Error())
-		return
-	}
-	updatedUser, err := h.userRepo.GetWithRelations(userID.(uuid.UUID))
-	if err != nil {
-		base.Error(c, http.StatusInternalServerError, "Failed to get updated user", err.Error())
-		return
-	}
-	base.OK(c, mapper.ToUserResponse(updatedUser, h.storageService))
-}
-
-// PurchasePlan godoc
-// @Summary Purchase a subscription plan
-// @Tags Monetization
-// @Accept json
-// @Produce json
-// @Security BearerAuth
-// @Param request body dtov1.PurchaseRequest true "Purchase Request"
-// @Success 200 {object} base.BaseResponse
-// @Router /monetization/purchase/plan [post]
-func (h *MonetizationHandler) PurchasePlan(c *gin.Context) {
-	var req dtov1.PurchaseRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		base.Error(c, http.StatusBadRequest, "Invalid request", err.Error())
-		return
-	}
-
-	userID, _ := c.Get("user_id")
-	err := h.subService.PurchasePlan(c.Request.Context(), userID.(uuid.UUID), uuid.MustParse(req.PlanID), uuid.MustParse(req.PriceID))
-	if err != nil {
-		base.Error(c, http.StatusInternalServerError, "Failed to purchase plan", err.Error())
-		return
-	}
-	updatedUser, err := h.userRepo.GetWithRelations(userID.(uuid.UUID))
-	if err != nil {
-		base.Error(c, http.StatusInternalServerError, "Failed to get updated user", err.Error())
-		return
-	}
-	base.OK(c, mapper.ToUserResponse(updatedUser, h.storageService))
 }
 
 // GetStatus godoc

@@ -153,26 +153,3 @@ func (r *subscriptionRepository) CreateUserSubscription(ctx context.Context, sub
 		}).Create(sub).Error
 	})
 }
-
-func (r *subscriptionRepository) AddUserConsumablePackage(ctx context.Context, userID, packageID uuid.UUID) error {
-	return r.db.Transaction(func(tx *gorm.DB) error {
-		var pkg entities.ConsumablePackage
-		if err := tx.First(&pkg, "id = ?", packageID).Error; err != nil {
-			return err
-		}
-
-		cons := entities.UserConsumable{
-			UserID:   userID,
-			ItemType: pkg.ItemType,
-			Amount:   pkg.Amount,
-		}
-
-		return tx.Clauses(clause.OnConflict{
-			Columns: []clause.Column{{Name: "user_id"}, {Name: "item_type"}},
-			DoUpdates: clause.Assignments(map[string]interface{}{
-				"amount":     gorm.Expr("user_consumables.amount + ?", pkg.Amount),
-				"updated_at": time.Now(),
-			}),
-		}).Create(&cons).Error
-	})
-}

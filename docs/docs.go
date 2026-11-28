@@ -2860,82 +2860,6 @@ const docTemplate = `{
                 }
             }
         },
-        "/monetization/purchase/consumable": {
-            "post": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Monetization"
-                ],
-                "summary": "Purchase a consumable item",
-                "parameters": [
-                    {
-                        "description": "Purchase Request",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/dtov1.PurchaseRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/base.BaseResponse"
-                        }
-                    }
-                }
-            }
-        },
-        "/monetization/purchase/plan": {
-            "post": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Monetization"
-                ],
-                "summary": "Purchase a subscription plan",
-                "parameters": [
-                    {
-                        "description": "Purchase Request",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/dtov1.PurchaseRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/base.BaseResponse"
-                        }
-                    }
-                }
-            }
-        },
         "/monetization/status": {
             "get": {
                 "security": [
@@ -5126,20 +5050,6 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "user_id": {
-                    "type": "string"
-                }
-            }
-        },
-        "dtov1.PurchaseRequest": {
-            "type": "object",
-            "properties": {
-                "item_id": {
-                    "type": "string"
-                },
-                "plan_id": {
-                    "type": "string"
-                },
-                "price_id": {
                     "type": "string"
                 }
             }

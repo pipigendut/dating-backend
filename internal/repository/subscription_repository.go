@@ -21,5 +21,4 @@ type SubscriptionRepository interface {
 	GetConsumablePackages(ctx context.Context) ([]entities.ConsumablePackage, error)
 	GetConsumablePackageByID(ctx context.Context, id uuid.UUID) (*entities.ConsumablePackage, error)
 	CreateUserSubscription(ctx context.Context, sub *entities.UserSubscription) error
-	AddUserConsumablePackage(ctx context.Context, userID, packageID uuid.UUID) error
 }

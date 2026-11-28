@@ -2,6 +2,7 @@
 package routetest
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -30,5 +31,25 @@ func TestEveryRouteLimitHasADefault(t *testing.T) {
 
 	if len(r.Routes()) < 100 {
 		t.Fatalf("only %d routes registered; the test no longer covers the route tables", len(r.Routes()))
+	}
+}
+
+// Plans and packs are given only by a verified payment or from the
+// dashboard. The app API once had endpoints that granted them to any
+// signed-in user for free; nothing like them may come back.
+func TestTheAppCannotGrantItselfPurchases(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	limiter := middleware.NewRateLimiter(nil)
+	pass := func(c *gin.Context) {}
+	r := gin.New()
+	v1.RegisterRoutes(r, &v1.Handlers{}, v1.RouterConfig{AuthMiddleware: pass, BasicAuthMiddleware: pass, RateLimiter: limiter})
+
+	for _, route := range r.Routes() {
+		if route.Method == "GET" {
+			continue
+		}
+		if strings.Contains(route.Path, "purchase") || strings.Contains(route.Path, "/subscribe") {
+			t.Errorf("%s %s lets the app grant itself a plan or pack", route.Method, route.Path)
+		}
 	}
 }

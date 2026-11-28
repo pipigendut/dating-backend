@@ -9,16 +9,9 @@ func registerMonetizationRoutes(v1 *gin.RouterGroup, h *Handlers, cfg RouterConf
 		mon.GET("/plans", cfg.BasicAuthMiddleware, h.Monetization.GetPlans)
 		mon.GET("/consumables", cfg.BasicAuthMiddleware, h.Monetization.GetConsumableItems)
 
-		// These endpoints require token login (JWT)
-		monAuth := mon.Group("/")
-		monAuth.Use(cfg.AuthMiddleware)
-		{
-			// A purchase is a few taps; repeats this fast are a stuck client or a script.
-			purchase := cfg.RateLimiter.For("purchase")
-			monAuth.GET("/status", h.Monetization.GetStatus)
-			monAuth.POST("/purchase/consumable", purchase, h.Monetization.PurchaseConsumable)
-			monAuth.POST("/purchase/plan", purchase, h.Monetization.PurchasePlan)
-		}
+		// Plans and packs are bought only through a verified payment (none yet);
+		// until then they are given from the dashboard (users.grant).
+		mon.GET("/status", cfg.AuthMiddleware, h.Monetization.GetStatus)
 	}
 
 	boosts := v1.Group("/boosts")

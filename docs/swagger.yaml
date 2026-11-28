@@ -800,15 +800,6 @@ definitions:
       user_id:
         type: string
     type: object
-  dtov1.PurchaseRequest:
-    properties:
-      item_id:
-        type: string
-      plan_id:
-        type: string
-      price_id:
-        type: string
-    type: object
   dtov1.RefreshTokenRequest:
     properties:
       device_id:
@@ -2865,52 +2856,6 @@ paths:
       security:
       - BasicAuth: []
       summary: List all subscription plans
-      tags:
-      - Monetization
-  /monetization/purchase/consumable:
-    post:
-      consumes:
-      - application/json
-      parameters:
-      - description: Purchase Request
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/dtov1.PurchaseRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/base.BaseResponse'
-      security:
-      - BearerAuth: []
-      summary: Purchase a consumable item
-      tags:
-      - Monetization
-  /monetization/purchase/plan:
-    post:
-      consumes:
-      - application/json
-      parameters:
-      - description: Purchase Request
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/dtov1.PurchaseRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/base.BaseResponse'
-      security:
-      - BearerAuth: []
-      summary: Purchase a subscription plan
       tags:
       - Monetization
   /monetization/status:

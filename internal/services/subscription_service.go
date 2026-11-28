@@ -20,8 +20,6 @@ type SubscriptionService interface {
 	BoostStatus(ctx context.Context, userID, entityID uuid.UUID) (bool, *time.Time, error)
 	GetPlans(ctx context.Context) ([]entities.SubscriptionPlan, error)
 	GetConsumableItems(ctx context.Context) ([]entities.ConsumablePackage, error)
-	PurchaseConsumable(ctx context.Context, userID uuid.UUID, itemID uuid.UUID) error
-	PurchasePlan(ctx context.Context, userID uuid.UUID, planID uuid.UUID, priceID uuid.UUID) error
 	GetStatus(ctx context.Context, userID uuid.UUID) (*MonetizationStatus, error)
 	ActivateBoost(ctx context.Context, userID, entityID uuid.UUID) (*entities.EntityBoost, error)
 }
@@ -137,36 +135,6 @@ func (s *subscriptionService) GetPlans(ctx context.Context) ([]entities.Subscrip
 
 func (s *subscriptionService) GetConsumableItems(ctx context.Context) ([]entities.ConsumablePackage, error) {
 	return s.repo.GetConsumablePackages(ctx)
-}
-
-func (s *subscriptionService) PurchaseConsumable(ctx context.Context, userID uuid.UUID, itemID uuid.UUID) error {
-	return s.repo.AddUserConsumablePackage(ctx, userID, itemID)
-}
-
-func (s *subscriptionService) PurchasePlan(ctx context.Context, userID uuid.UUID, planID uuid.UUID, priceID uuid.UUID) error {
-	plan, err := s.repo.GetPlanByID(ctx, planID)
-	if err != nil {
-		return err
-	}
-
-	sub := &entities.UserSubscription{
-		UserID:    userID,
-		PlanID:    plan.ID,
-		StartedAt: time.Now(),
-		ExpiredAt: time.Now().AddDate(0, 1, 0),
-		IsActive:  true,
-	}
-
-	if err := s.repo.CreateUserSubscription(ctx, sub); err != nil {
-		return err
-	}
-
-	user, err := s.userRepo.GetByID(userID)
-	if err != nil {
-		return err
-	}
-	user.IsPremium = true
-	return s.userRepo.Update(user)
 }
 
 func (s *subscriptionService) GetStatus(ctx context.Context, userID uuid.UUID) (*MonetizationStatus, error) {
