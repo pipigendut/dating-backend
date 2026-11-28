@@ -65,6 +65,10 @@ func getChannelID(data map[string]string) string {
 	return channelID
 }
 
+// webpush is how browsers get a push: right away, as the phones do. The web
+// app's service worker shows the notification from the message itself.
+var webpush = &messaging.WebpushConfig{Headers: map[string]string{"Urgency": "high"}}
+
 func (c *Client) SendToToken(ctx context.Context, token string, title, body string, data map[string]string) error {
 	message := &messaging.Message{
 		Token: token,
@@ -89,6 +93,7 @@ func (c *Client) SendToToken(ctx context.Context, token string, title, body stri
 				},
 			},
 		},
+		Webpush: webpush,
 	}
 
 	_, err := c.msg.Send(ctx, message)
@@ -128,6 +133,7 @@ func (c *Client) SendMulticast(ctx context.Context, tokens []string, title, body
 				},
 			},
 		},
+		Webpush: webpush,
 	}
 
 	_, err := c.msg.SendEachForMulticast(ctx, message)
