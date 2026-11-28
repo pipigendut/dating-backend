@@ -127,15 +127,6 @@ func (r *userRepo) GetByEmail(email string) (*entities.User, error) {
 	return &user, nil
 }
 
-func (r *userRepo) GetByEmailUnscoped(email string) (*entities.User, error) {
-	var user entities.User
-	err := r.db.Unscoped().First(&user, "LOWER(email) = LOWER(?)", email).Error
-	if err != nil {
-		return nil, err
-	}
-	return &user, nil
-}
-
 func (r *userRepo) GetByProvider(provider, providerUserID string) (*entities.User, error) {
 	var authProvider entities.AuthProvider
 	err := r.db.Where("provider = ? AND provider_user_id = ?", provider, providerUserID).First(&authProvider).Error
@@ -153,12 +144,7 @@ func (r *userRepo) LinkProvider(userID uuid.UUID, provider, providerUserID, emai
 		ProviderUserID: providerUserID,
 		Email:          email,
 	}
-	// The service only links a provider account that no active user has, so
-	// a row that already exists belongs to a deleted account: move it.
-	return r.db.Clauses(clause.OnConflict{
-		Columns:   []clause.Column{{Name: "provider"}, {Name: "provider_user_id"}},
-		DoUpdates: clause.AssignmentColumns([]string{"user_id", "email", "updated_at"}),
-	}).Create(&authProvider).Error
+	return r.db.Create(&authProvider).Error
 }
 
 func (r *userRepo) ListProviders(userID uuid.UUID) ([]entities.AuthProvider, error) {
@@ -219,10 +205,60 @@ func (r *userRepo) MarkActive(userID uuid.UUID, at time.Time) error {
 	return r.db.Model(&entities.User{}).Where("id = ?", userID).UpdateColumn("last_active_at", at).Error
 }
 
-func (r *userRepo) Delete(id uuid.UUID) error {
-	user := entities.User{}
-	user.ID = id
-	return r.db.Select("Photos", "AuthProviders", "Devices", "RefreshTokens", "InterestedGenders", "Interests", "Languages").Delete(&user).Error
+// DeletedUserName is the name a deleted account keeps, for the messages,
+// reports and orders that still point at it.
+const DeletedUserName = "Deleted user"
+
+func (r *userRepo) Anonymize(id uuid.UUID) ([]uuid.UUID, error) {
+	var photoMedia []uuid.UUID
+	err := r.db.Transaction(func(tx *gorm.DB) error {
+		var user entities.User
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&user, "id = ?", id).Error; err != nil {
+			return err
+		}
+		if err := tx.Model(&entities.Photo{}).Where("user_id = ?", id).Pluck("media_id", &photoMedia).Error; err != nil {
+			return err
+		}
+		if user.Email != nil {
+			if err := tx.Where("LOWER(email) = LOWER(?)", *user.Email).Delete(&entities.EmailCode{}).Error; err != nil {
+				return err
+			}
+		}
+		for _, model := range []any{
+			&entities.Photo{}, &entities.UserNotificationSetting{}, &entities.AuthProvider{},
+			&entities.RefreshToken{}, &entities.Device{},
+		} {
+			if err := tx.Unscoped().Where("user_id = ?", id).Delete(model).Error; err != nil {
+				return err
+			}
+		}
+		for _, pivot := range []string{"user_interests", "user_interested_genders", "user_languages"} {
+			if err := tx.Exec("DELETE FROM "+pivot+" WHERE user_id = ?", id).Error; err != nil {
+				return err
+			}
+		}
+		// UpdateColumns: no hooks (BeforeSave would recompute the age) and
+		// NULLs written as such.
+		return tx.Model(&entities.User{}).Where("id = ?", id).UpdateColumns(map[string]any{
+			"email":                nil,
+			"password_hash":        nil,
+			"full_name":            DeletedUserName,
+			"bio":                  "",
+			"date_of_birth":        nil,
+			"age":                  nil,
+			"height_cm":            0,
+			"gender_id":            nil,
+			"relationship_type_id": nil,
+			"location_city":        "",
+			"location_country":     "",
+			"latitude":             nil,
+			"longitude":            nil,
+			"show_active":          false,
+			"updated_at":           time.Now(),
+			"deleted_at":           time.Now(),
+		}).Error
+	})
+	return photoMedia, err
 }
 
 func (r *userRepo) DeletePhoto(photoID uuid.UUID) error {

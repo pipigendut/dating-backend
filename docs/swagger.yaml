@@ -79,7 +79,7 @@ definitions:
         example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
         type: string
       user:
-        $ref: '#/definitions/dtov1.UserResponse'
+        $ref: '#/definitions/dtov1.OwnProfileResponse'
     type: object
   dtov1.BlockRequest:
     properties:
@@ -282,7 +282,7 @@ definitions:
       type:
         type: string
       user:
-        $ref: '#/definitions/dtov1.UserResponse'
+        $ref: '#/definitions/dtov1.PublicProfileResponse'
     type: object
   dtov1.EventCommentPage:
     properties:
@@ -471,7 +471,7 @@ definitions:
       match:
         $ref: '#/definitions/dtov1.EventMatchResponse'
       profile:
-        $ref: '#/definitions/dtov1.UserResponse'
+        $ref: '#/definitions/dtov1.PublicProfileResponse'
     type: object
   dtov1.EventResponse:
     properties:
@@ -597,7 +597,7 @@ definitions:
         type: array
       members:
         items:
-          $ref: '#/definitions/dtov1.UserResponse'
+          $ref: '#/definitions/dtov1.PublicProfileResponse'
         type: array
       name:
         type: string
@@ -843,6 +843,69 @@ definitions:
         - refunded
         type: string
     type: object
+  dtov1.OwnProfileResponse:
+    properties:
+      age:
+        type: integer
+      bio:
+        type: string
+      consumables:
+        items:
+          $ref: '#/definitions/dtov1.ConsumableItemResponse'
+        type: array
+      created_at:
+        type: string
+      date_of_birth:
+        type: string
+      email:
+        type: string
+      entity_id:
+        type: string
+      full_name:
+        type: string
+      gender:
+        $ref: '#/definitions/dtov1.MasterItemResponse'
+      height_cm:
+        type: integer
+      id:
+        type: string
+      interested_genders:
+        items:
+          $ref: '#/definitions/dtov1.MasterItemResponse'
+        type: array
+      interests:
+        items:
+          $ref: '#/definitions/dtov1.MasterItemResponse'
+        type: array
+      languages:
+        items:
+          $ref: '#/definitions/dtov1.MasterItemResponse'
+        type: array
+      latitude:
+        type: number
+      location_city:
+        type: string
+      location_country:
+        type: string
+      longitude:
+        type: number
+      main_photo:
+        type: string
+      photos:
+        items:
+          $ref: '#/definitions/dtov1.PhotoResponse'
+        type: array
+      relationship_type:
+        $ref: '#/definitions/dtov1.MasterItemResponse'
+      status:
+        $ref: '#/definitions/entities.UserStatus'
+      subscription:
+        $ref: '#/definitions/dtov1.UserSubscriptionResponse'
+      updated_at:
+        type: string
+      verified_at:
+        type: string
+    type: object
   dtov1.PaymentMethodItem:
     properties:
       code:
@@ -978,8 +1041,6 @@ definitions:
         type: string
       height_cm:
         type: integer
-      id:
-        type: string
       interested_in:
         type: string
       interests:
@@ -1037,7 +1098,7 @@ definitions:
       token:
         type: string
       user:
-        $ref: '#/definitions/dtov1.UserResponse'
+        $ref: '#/definitions/dtov1.OwnProfileResponse'
     type: object
   dtov1.ProviderSignupResponse:
     properties:
@@ -1051,6 +1112,50 @@ definitions:
         type: string
       signup_token:
         type: string
+    type: object
+  dtov1.PublicProfileResponse:
+    properties:
+      age:
+        type: integer
+      bio:
+        type: string
+      distance_km:
+        description: |-
+          DistanceKm is how far they are from the viewer's saved location, in
+          whole km; null when either location is unknown.
+        type: integer
+      entity_id:
+        type: string
+      full_name:
+        type: string
+      gender:
+        $ref: '#/definitions/dtov1.MasterItemResponse'
+      height_cm:
+        type: integer
+      id:
+        type: string
+      interests:
+        items:
+          $ref: '#/definitions/dtov1.MasterItemResponse'
+        type: array
+      is_verified:
+        type: boolean
+      languages:
+        items:
+          $ref: '#/definitions/dtov1.MasterItemResponse'
+        type: array
+      location_city:
+        type: string
+      location_country:
+        type: string
+      main_photo:
+        type: string
+      photos:
+        items:
+          $ref: '#/definitions/dtov1.PhotoResponse'
+        type: array
+      relationship_type:
+        $ref: '#/definitions/dtov1.MasterItemResponse'
     type: object
   dtov1.RedeemCodeRequest:
     properties:
@@ -1106,8 +1211,6 @@ definitions:
         type: string
       height_cm:
         type: integer
-      id:
-        type: string
       interested_in:
         type: string
       interests:
@@ -1360,69 +1463,6 @@ definitions:
         type: string
       status:
         description: onboarding, active
-        type: string
-    type: object
-  dtov1.UserResponse:
-    properties:
-      age:
-        type: integer
-      bio:
-        type: string
-      consumables:
-        items:
-          $ref: '#/definitions/dtov1.ConsumableItemResponse'
-        type: array
-      created_at:
-        type: string
-      date_of_birth:
-        type: string
-      email:
-        type: string
-      entity_id:
-        type: string
-      full_name:
-        type: string
-      gender:
-        $ref: '#/definitions/dtov1.MasterItemResponse'
-      height_cm:
-        type: integer
-      id:
-        type: string
-      interested_genders:
-        items:
-          $ref: '#/definitions/dtov1.MasterItemResponse'
-        type: array
-      interests:
-        items:
-          $ref: '#/definitions/dtov1.MasterItemResponse'
-        type: array
-      languages:
-        items:
-          $ref: '#/definitions/dtov1.MasterItemResponse'
-        type: array
-      latitude:
-        type: number
-      location_city:
-        type: string
-      location_country:
-        type: string
-      longitude:
-        type: number
-      main_photo:
-        type: string
-      photos:
-        items:
-          $ref: '#/definitions/dtov1.PhotoResponse'
-        type: array
-      relationship_type:
-        $ref: '#/definitions/dtov1.MasterItemResponse'
-      status:
-        $ref: '#/definitions/entities.UserStatus'
-      subscription:
-        $ref: '#/definitions/dtov1.UserSubscriptionResponse'
-      updated_at:
-        type: string
-      verified_at:
         type: string
     type: object
   dtov1.UserSubscriptionResponse:
@@ -4220,8 +4260,11 @@ paths:
       - notifications
   /users/profile:
     delete:
-      description: Permanently deletes the authenticated user's account and all associated
-        data.
+      description: 'Deletes the signed-in user''s account at once: email, name, date
+        of birth, location, profile, photos, sign-in links, devices and sessions are
+        wiped; matches and chats end shortly after. Messages, reports, orders and
+        verification requests stay, pointing at a "Deleted user". The email can sign
+        up again, as a new account.'
       responses:
         "200":
           description: Successfully deleted
@@ -4234,6 +4277,26 @@ paths:
       security:
       - BearerAuth: []
       summary: Delete user account
+      tags:
+      - users
+    get:
+      description: 'Everything about the signed-in user, including what others never
+        see: email, date of birth, coordinates, plan and balances.'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Own profile
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dtov1.OwnProfileResponse'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: The signed-in user's own profile
       tags:
       - users
     patch:
@@ -4258,8 +4321,13 @@ paths:
             - $ref: '#/definitions/base.BaseResponse'
             - properties:
                 data:
-                  $ref: '#/definitions/dtov1.UserResponse'
+                  $ref: '#/definitions/dtov1.OwnProfileResponse'
               type: object
+        "400":
+          description: Invalid request; errors.code underage when the date of birth
+            is under 18, invalid_date_of_birth when it is not a real one
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
       security:
       - BearerAuth: []
       summary: Update user profile
@@ -4269,7 +4337,9 @@ paths:
     get:
       consumes:
       - application/json
-      description: Fetches the profile details of a specific user by ID.
+      description: 'What the app shows about a user: no email, date of birth or coordinates;
+        the distance from the signed-in user''s saved location in whole km (null when
+        either location is unknown). The signed-in user''s own profile is GET /users/profile.'
       parameters:
       - description: User ID
         in: path
@@ -4280,16 +4350,20 @@ paths:
       - application/json
       responses:
         "200":
-          description: User profile
+          description: Public profile
           schema:
             allOf:
             - $ref: '#/definitions/base.BaseResponse'
             - properties:
                 data:
-                  $ref: '#/definitions/dtov1.UserResponse'
+                  $ref: '#/definitions/dtov1.PublicProfileResponse'
               type: object
         "400":
           description: Invalid request
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+        "404":
+          description: User not found
           schema:
             $ref: '#/definitions/base.BaseResponse'
         "500":
@@ -4298,7 +4372,7 @@ paths:
             $ref: '#/definitions/base.BaseResponse'
       security:
       - BearerAuth: []
-      summary: Get user profile
+      summary: A user's public profile
       tags:
       - users
   /users/sign-in-methods:

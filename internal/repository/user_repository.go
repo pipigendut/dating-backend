@@ -14,10 +14,8 @@ type UserRepository interface {
 	GetWithRelations(id uuid.UUID) (*entities.User, error)
 	Update(user *entities.User) error
 	GetByEmail(email string) (*entities.User, error)
-	GetByEmailUnscoped(email string) (*entities.User, error)
 	GetByProvider(provider, providerUserID string) (*entities.User, error)
-	// LinkProvider adds a sign-in provider account to a user. A link the
-	// provider account still has to a deleted user is moved to this one.
+	// LinkProvider adds a sign-in provider account to a user.
 	LinkProvider(userID uuid.UUID, provider, providerUserID, email string) error
 	ListProviders(userID uuid.UUID) ([]entities.AuthProvider, error)
 	UnlinkProvider(userID uuid.UUID, provider string) error
@@ -26,6 +24,13 @@ type UserRepository interface {
 	CreateWithRelations(user *entities.User) error
 	// MarkActive records that the user used the app at `at`.
 	MarkActive(userID uuid.UUID, at time.Time) error
-	Delete(id uuid.UUID) error
+	// Anonymize deletes an account in one transaction: its email (free to
+	// register again), password, name, bio, date of birth, location and
+	// profile details are wiped; its photos, interests, languages, notification
+	// settings, Google and Apple links, devices, sessions and pending email
+	// codes are deleted; the row stays soft-deleted for the messages, reports,
+	// blocks, orders and verification requests that point at it. It returns
+	// the media of the deleted photos, for the caller to delete.
+	Anonymize(id uuid.UUID) (photoMedia []uuid.UUID, err error)
 	DeletePhoto(photoID uuid.UUID) error
 }

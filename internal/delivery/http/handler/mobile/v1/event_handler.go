@@ -19,10 +19,11 @@ import (
 type EventHandler struct {
 	events  *services.EventService
 	storage storageUsecase
+	users   userGetter
 }
 
-func NewEventHandler(events *services.EventService, storage storageUsecase) *EventHandler {
-	return &EventHandler{events: events, storage: storage}
+func NewEventHandler(events *services.EventService, storage storageUsecase, users userGetter) *EventHandler {
+	return &EventHandler{events: events, storage: storage, users: users}
 }
 
 func eventError(c *gin.Context, err error) {

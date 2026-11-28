@@ -32,7 +32,9 @@ type PhotoResponse struct {
 	IsMain bool      `json:"is_main"`
 }
 
-type UserResponse struct {
+// OwnProfileResponse is the signed-in user's own profile, with what only they
+// may see: email, date of birth, coordinates, plan and balances.
+type OwnProfileResponse struct {
 	ID                uuid.UUID                 `json:"id"`
 	EntityID          uuid.UUID                 `json:"entity_id"`
 	Email             *string                   `json:"email,omitempty"`
@@ -43,10 +45,10 @@ type UserResponse struct {
 	HeightCM          int                       `json:"height_cm"`
 	Gender            *MasterItemResponse       `json:"gender,omitempty"`
 	RelationshipType  *MasterItemResponse       `json:"relationship_type,omitempty"`
-	InterestedGenders []MasterItemResponse      `json:"interested_genders,omitempty"`
-	Interests         []MasterItemResponse      `json:"interests,omitempty"`
-	Languages         []MasterItemResponse      `json:"languages,omitempty"`
-	Photos            []PhotoResponse           `json:"photos,omitempty"`
+	InterestedGenders []MasterItemResponse      `json:"interested_genders"`
+	Interests         []MasterItemResponse      `json:"interests"`
+	Languages         []MasterItemResponse      `json:"languages"`
+	Photos            []PhotoResponse           `json:"photos"`
 	LocationCity      string                    `json:"location_city,omitempty"`
 	LocationCountry   string                    `json:"location_country,omitempty"`
 	Latitude          *float64                  `json:"latitude,omitempty"`
@@ -57,23 +59,47 @@ type UserResponse struct {
 	CreatedAt         time.Time                 `json:"created_at"`
 	UpdatedAt         time.Time                 `json:"updated_at"`
 	Subscription      *UserSubscriptionResponse `json:"subscription,omitempty"`
-	Consumables       []ConsumableItemResponse  `json:"consumables,omitempty"`
+	Consumables       []ConsumableItemResponse  `json:"consumables"`
+}
+
+// PublicProfileResponse is another user as the app shows them. It has no
+// field for anything private (email, date of birth, coordinates, plan): the
+// distance is worked out on the server and rounded to whole km.
+type PublicProfileResponse struct {
+	ID               uuid.UUID            `json:"id"`
+	EntityID         uuid.UUID            `json:"entity_id"`
+	FullName         string               `json:"full_name"`
+	Age              int                  `json:"age"`
+	Bio              string               `json:"bio"`
+	HeightCM         int                  `json:"height_cm"`
+	Gender           *MasterItemResponse  `json:"gender,omitempty"`
+	RelationshipType *MasterItemResponse  `json:"relationship_type,omitempty"`
+	Interests        []MasterItemResponse `json:"interests,omitempty"`
+	Languages        []MasterItemResponse `json:"languages,omitempty"`
+	Photos           []PhotoResponse      `json:"photos,omitempty"`
+	MainPhoto        string               `json:"main_photo,omitempty"`
+	LocationCity     string               `json:"location_city,omitempty"`
+	LocationCountry  string               `json:"location_country,omitempty"`
+	IsVerified       bool                 `json:"is_verified"`
+	// DistanceKm is how far they are from the viewer's saved location, in
+	// whole km; null when either location is unknown.
+	DistanceKm *int `json:"distance_km"`
 }
 
 type EntityResponse struct {
-	ID    uuid.UUID      `json:"id"`
-	Type  string         `json:"type"`
-	User  *UserResponse  `json:"user,omitempty"`
-	Group *GroupResponse `json:"group,omitempty"`
+	ID    uuid.UUID              `json:"id"`
+	Type  string                 `json:"type"`
+	User  *PublicProfileResponse `json:"user,omitempty"`
+	Group *GroupResponse         `json:"group,omitempty"`
 }
 
 type GroupResponse struct {
-	ID         uuid.UUID      `json:"id"`
-	EntityID   uuid.UUID      `json:"entity_id"`
-	Name       string         `json:"name"`
-	CreatedBy  uuid.UUID      `json:"created_by"`
-	Members    []UserResponse `json:"members,omitempty"`
-	MainPhotos []string       `json:"main_photos,omitempty"`
+	ID         uuid.UUID               `json:"id"`
+	EntityID   uuid.UUID               `json:"entity_id"`
+	Name       string                  `json:"name"`
+	CreatedBy  uuid.UUID               `json:"created_by"`
+	Members    []PublicProfileResponse `json:"members,omitempty"`
+	MainPhotos []string                `json:"main_photos,omitempty"`
 }
 
 // SubmitVerificationRequest references a selfie uploaded with purpose "verification_selfie".

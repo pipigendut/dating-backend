@@ -217,13 +217,21 @@ func TestEndedChatsArePurgedAfterTheRetention(t *testing.T) {
 	}
 }
 
+// deleteAccount deletes u's account and runs its cleanup job.
 func (f *swipeFixture) deleteAccount(u *entities.User) {
 	f.t.Helper()
-	if err := f.db.Delete(&entities.User{}, "id = ?", u.ID).Error; err != nil {
+	users := NewUserService(impl.NewUserRepo(f.db), impl.NewJobRepository(f.db), nil, nil, nil, nil)
+	if err := users.DeleteAccount(u.ID); err != nil {
 		f.t.Fatal(err)
 	}
+	f.cleanUpAccount(u)
+}
+
+// cleanUpAccount runs the cleanup job of u's deleted account.
+func (f *swipeFixture) cleanUpAccount(u *entities.User) {
+	f.t.Helper()
 	payload, _ := json.Marshal(jobs.UserCleanupPayload{UserID: u.ID})
-	if err := jobs.NewUserCleanupHandler(f.db, nil).ProcessTask(context.Background(), asynq.NewTask(jobs.TaskUserCleanup, payload)); err != nil {
+	if err := jobs.NewUserCleanupHandler(f.db).ProcessTask(context.Background(), asynq.NewTask(jobs.TaskUserCleanup, payload)); err != nil {
 		f.t.Fatalf("account cleanup: %v", err)
 	}
 }
@@ -356,8 +364,8 @@ func TestRecentEndedChatsListsWhoCanStillBeReported(t *testing.T) {
 			if p.EntityID != bob.EntityID || p.EntityType != "user" || p.AccountDeleted || p.Reported {
 				t.Errorf("bob = %+v", p)
 			}
-		case "carol":
-			if !p.AccountDeleted {
+		case impl.DeletedUserName:
+			if !p.AccountDeleted || p.EntityID != carol.EntityID {
 				t.Errorf("carol should show as a deleted account: %+v", p)
 			}
 		case "erin & zoe":
@@ -366,8 +374,8 @@ func TestRecentEndedChatsListsWhoCanStillBeReported(t *testing.T) {
 			}
 		}
 	}
-	if len(list) != 3 || !byName["bob"] || !byName["carol"] || !byName["erin & zoe"] {
-		t.Fatalf("alice's ended chats = %+v; want bob, carol and the group (not dave: still open; not old: past 30 days)", list)
+	if len(list) != 3 || !byName["bob"] || !byName[impl.DeletedUserName] || !byName["erin & zoe"] {
+		t.Fatalf("alice's ended chats = %+v; want bob, carol (now a deleted user) and the group (not dave: still open; not old: past 30 days)", list)
 	}
 
 	// Each can be reported, with the ended chat attached; then shows as reported.
@@ -379,7 +387,7 @@ func TestRecentEndedChatsListsWhoCanStillBeReported(t *testing.T) {
 	}
 	list, _ = r.RecentEndedChats(ctx, alice.ID)
 	for _, p := range list {
-		if p.Name == "carol" && !p.Reported {
+		if p.EntityID == carol.EntityID && !p.Reported {
 			t.Fatal("carol is not marked as reported")
 		}
 	}

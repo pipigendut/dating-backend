@@ -21,22 +21,15 @@ type UserCleanupPayload struct {
 	UserID uuid.UUID `json:"user_id"`
 }
 
-// mediaObjectDeleter removes a media file from storage. The job deletes the
-// media rows itself, inside its transaction.
-type mediaObjectDeleter interface {
-	DeleteObject(ctx context.Context, media *entities.Media)
-}
-
+// UserCleanupHandler ends what a deleted account still takes part in: its
+// swipes, matches and chats, its groups, its plan and balances. The account
+// itself was anonymized when it was deleted.
 type UserCleanupHandler struct {
-	db    *gorm.DB
-	media mediaObjectDeleter
+	db *gorm.DB
 }
 
-func NewUserCleanupHandler(db *gorm.DB, media mediaObjectDeleter) *UserCleanupHandler {
-	return &UserCleanupHandler{
-		db:    db,
-		media: media,
-	}
+func NewUserCleanupHandler(db *gorm.DB) *UserCleanupHandler {
+	return &UserCleanupHandler{db: db}
 }
 
 func (h *UserCleanupHandler) ProcessTask(ctx context.Context, t *asynq.Task) error {
@@ -48,7 +41,7 @@ func (h *UserCleanupHandler) ProcessTask(ctx context.Context, t *asynq.Task) err
 	userID := p.UserID
 	log.Printf("[UserCleanupJob] Reclaiming data for user: %s", userID)
 
-	// Fetch user unscoped to get EntityID and Email
+	// Unscoped: the account is already soft-deleted.
 	var user entities.User
 	if err := h.db.Unscoped().First(&user, "id = ?", userID).Error; err != nil {
 		return fmt.Errorf("user not found: %w", err)
@@ -233,50 +226,6 @@ func (h *UserCleanupHandler) ProcessTask(ctx context.Context, t *asynq.Task) err
 		if entityID != uuid.Nil {
 			if err := tx.Unscoped().Where("entity_id = ?", entityID).Delete(&entities.EntityBoost{}).Error; err != nil {
 				return fmt.Errorf("failed to delete boosts: %w", err)
-			}
-		}
-
-		// 6. Auth, Devices
-		log.Printf("[UserCleanupJob] Stage 6: Deleting auth/device data")
-		if err := tx.Unscoped().Where("user_id = ?", userID).Delete(&entities.AuthProvider{}).Error; err != nil {
-			return fmt.Errorf("failed to delete auth providers: %w", err)
-		}
-		if err := tx.Unscoped().Where("user_id = ?", userID).Delete(&entities.Device{}).Error; err != nil {
-			return fmt.Errorf("failed to delete devices: %w", err)
-		}
-		if err := tx.Unscoped().Where("user_id = ?", userID).Delete(&entities.RefreshToken{}).Error; err != nil {
-			return fmt.Errorf("failed to delete refresh tokens: %w", err)
-		}
-
-		// 7. Pivot tables
-		log.Printf("[UserCleanupJob] Stage 7: Deleting pivot tables")
-		if err := tx.Exec("DELETE FROM user_interests WHERE user_id = ?", userID).Error; err != nil {
-			return fmt.Errorf("failed to delete interests: %w", err)
-		}
-		if err := tx.Exec("DELETE FROM user_interested_genders WHERE user_id = ?", userID).Error; err != nil {
-			return fmt.Errorf("failed to delete interested genders: %w", err)
-		}
-		if err := tx.Exec("DELETE FROM user_languages WHERE user_id = ?", userID).Error; err != nil {
-			return fmt.Errorf("failed to delete user languages: %w", err)
-		}
-
-		// 8. Photos, and every media file the user owns
-		log.Printf("[UserCleanupJob] Stage 8: Deleting photos and media files")
-		var media []entities.Media
-		if err := tx.Where("owner_id = ?", userID).Find(&media).Error; err != nil {
-			return fmt.Errorf("failed to find media: %w", err)
-		}
-		if err := tx.Unscoped().Where("user_id = ?", userID).Delete(&entities.Photo{}).Error; err != nil {
-			return fmt.Errorf("failed to delete photos from DB: %w", err)
-		}
-		if err := tx.Where("owner_id = ?", userID).Delete(&entities.Media{}).Error; err != nil {
-			return fmt.Errorf("failed to delete media from DB: %w", err)
-		}
-
-		if h.media != nil {
-			ctxEx := context.Background()
-			for i := range media {
-				h.media.DeleteObject(ctxEx, &media[i])
 			}
 		}
 

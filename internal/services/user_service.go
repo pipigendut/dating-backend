@@ -42,7 +42,6 @@ type UpdateProfileRequest struct {
 type UserService struct {
 	repo           repository.UserRepository
 	jobRepo        repository.JobRepository
-	sessionRepo    repository.SessionRepository
 	asynqClient    *asynq.Client
 	mediaService   *MediaService
 	wsDisconnecter WsDisconnecter
@@ -57,7 +56,6 @@ type ongoingOrganizing interface {
 func NewUserService(
 	repo repository.UserRepository,
 	jobRepo repository.JobRepository,
-	sessionRepo repository.SessionRepository,
 	asynqClient *asynq.Client,
 	mediaService *MediaService,
 	wsDisconnecter WsDisconnecter,
@@ -66,7 +64,6 @@ func NewUserService(
 	return &UserService{
 		repo:           repo,
 		jobRepo:        jobRepo,
-		sessionRepo:    sessionRepo,
 		asynqClient:    asynqClient,
 		mediaService:   mediaService,
 		wsDisconnecter: wsDisconnecter,
@@ -87,6 +84,12 @@ func (u *UserService) GetProfile(id string) (*entities.User, error) {
 
 	return user, nil
 }
+
+// GetByID is the user's row, without relations.
+func (u *UserService) GetByID(id uuid.UUID) (*entities.User, error) {
+	return u.repo.GetByID(id)
+}
+
 func (u *UserService) UpdateProfile(userID uuid.UUID, data UpdateProfileRequest) error {
 	user, err := u.repo.GetWithRelations(userID)
 	if err != nil {
@@ -94,6 +97,10 @@ func (u *UserService) UpdateProfile(userID uuid.UUID, data UpdateProfileRequest)
 	}
 
 	if data.Status != nil {
+		if user.Status == entities.UserStatusBanned ||
+			(*data.Status != entities.UserStatusOnboarding && *data.Status != entities.UserStatusActive) {
+			return errors.NewBadRequest("invalid status")
+		}
 		user.Status = *data.Status
 	}
 
@@ -145,7 +152,10 @@ func (u *UserService) UpdateProfile(userID uuid.UUID, data UpdateProfileRequest)
 	if data.DateOfBirth != nil {
 		dob, err := time.Parse("2006-01-02", *data.DateOfBirth)
 		if err != nil {
-			return errors.NewBadRequest("invalid date format, use YYYY-MM-DD")
+			return ErrInvalidDateOfBirth
+		}
+		if err := checkDateOfBirth(dob, time.Now()); err != nil {
+			return err
 		}
 		user.DateOfBirth = dob
 	}
@@ -270,8 +280,11 @@ func (u *UserService) UpdateProfile(userID uuid.UUID, data UpdateProfileRequest)
 	return nil
 }
 
+// DeleteAccount anonymizes the account at once (repository Anonymize) and
+// deletes its profile photos' files; a background job then ends its matches,
+// chats, groups and plan. The same email can register again, as a new
+// account.
 func (u *UserService) DeleteAccount(userID uuid.UUID) error {
-	// 1. Authenticate user - Handled via API AuthMiddleware routing to userID
 	ctx := context.Background()
 
 	// An event that is running needs its organizers: they end it.
@@ -285,17 +298,20 @@ func (u *UserService) DeleteAccount(userID uuid.UUID) error {
 		}
 	}
 
-	// 2. Perform Soft Delete on the user record directly
-	// GORM's .Delete() applied to a SoftDeleteModel automatically updates deleted_at = NOW()
-	if err := u.repo.Delete(userID); err != nil {
+	photoMedia, err := u.repo.Anonymize(userID)
+	if err != nil {
 		return err
 	}
-	// Signed out everywhere now; the cleanup job removes the rest later.
-	if err := u.sessionRepo.RevokeAllUserTokens(userID); err != nil {
-		log.Printf("[UserService] revoking the sessions of deleted user %s: %v", userID, err)
+	if u.wsDisconnecter != nil {
+		u.wsDisconnecter.DisconnectUser(userID)
+	}
+	for _, mediaID := range photoMedia {
+		if err := u.mediaService.DeleteByID(ctx, mediaID); err != nil {
+			log.Printf("[UserService] Failed to delete media %s of deleted user %s: %v", mediaID, userID, err)
+		}
 	}
 
-	// 3. Insert background job into DB tracking table
+	// The background job that ends the rest.
 	jobID := uuid.New()
 	basePayload := map[string]interface{}{"job_id": jobID.String(), "user_id": userID.String()}
 	payloadBytes, _ := json.Marshal(basePayload)
@@ -314,7 +330,7 @@ func (u *UserService) DeleteAccount(userID uuid.UUID) error {
 		return fmt.Errorf("failed to create job: %v", err)
 	}
 
-	// 4. Enqueue job to Asynq with the same payload structure
+	// Enqueue it with the same payload.
 	if u.asynqClient != nil {
 		taskJSON, _ := json.Marshal(jobs.UserCleanupPayload{
 			BaseJobPayload: background.BaseJobPayload{JobID: jobID.String()},
@@ -325,14 +341,6 @@ func (u *UserService) DeleteAccount(userID uuid.UUID) error {
 		if _, err := u.asynqClient.Enqueue(task); err != nil {
 			return fmt.Errorf("failed to enqueue background job: %v", err)
 		}
-	}
-
-	// 5. Invalidate Sessions and tokens
-	_ = u.sessionRepo.RevokeAllUserTokens(userID)
-
-	// 6. Disconnect WebSocket gracefully
-	if u.wsDisconnecter != nil {
-		u.wsDisconnecter.DisconnectUser(userID)
 	}
 
 	return nil

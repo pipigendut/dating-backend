@@ -1044,6 +1044,10 @@ func (s *swipeService) GetIncomingLikes(ctx context.Context, userID uuid.UUID, l
 					item.Group = &g
 				}
 			}
+			// A deleted account (its swipes not cleaned up yet) or group.
+			if item.User == nil && item.Group == nil {
+				continue
+			}
 			results = append(results, item)
 		}
 	}
@@ -1107,6 +1111,10 @@ func (s *swipeService) GetLikesSent(ctx context.Context, userID uuid.UUID, limit
 					First(&g, "entity_id = ?", ent.ID).Error; err == nil {
 					item.Group = &g
 				}
+			}
+			// A deleted account (its swipes not cleaned up yet) or group.
+			if item.User == nil && item.Group == nil {
+				continue
 			}
 			results = append(results, item)
 		}

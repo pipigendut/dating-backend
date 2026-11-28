@@ -39,7 +39,7 @@ func TestWebRefreshTokenIsAnHttpOnlyCookie(t *testing.T) {
 	}
 
 	svc := services.NewAuthService(impl.NewUserRepo(db), impl.NewSessionRepo(db), impl.NewDeviceRepository(db),
-		impl.NewEntityRepository(db), nil, nil, identity.Verifiers{})
+		nil, nil, identity.Verifiers{})
 	h := NewAuthHandler(svc, nil)
 	r := gin.New()
 	r.POST("/api/v1/auth/login", h.Login)

@@ -23,10 +23,11 @@ type blockChecker interface {
 type BlockHandler struct {
 	blocks         *services.BlockService
 	storageService storageUsecase
+	users          userGetter
 }
 
-func NewBlockHandler(blocks *services.BlockService, storage storageUsecase) *BlockHandler {
-	return &BlockHandler{blocks: blocks, storageService: storage}
+func NewBlockHandler(blocks *services.BlockService, storage storageUsecase, users userGetter) *BlockHandler {
+	return &BlockHandler{blocks: blocks, storageService: storage, users: users}
 }
 
 func blockErrorStatus(err error) int {
@@ -53,6 +54,10 @@ func (h *BlockHandler) ListBlocked(c *gin.Context) {
 		base.Error(c, http.StatusInternalServerError, "Internal server error", nil)
 		return
 	}
+	viewer, ok := viewerOf(c, h.users)
+	if !ok {
+		return
+	}
 	out := make([]dtov1.BlockedResponse, 0, len(blocks))
 	for i := range blocks {
 		b := &blocks[i]
@@ -60,10 +65,10 @@ func (h *BlockHandler) ListBlocked(c *gin.Context) {
 		if e := b.BlockedEntity; e != nil {
 			ent.Type = string(e.Type)
 			if e.Type == entities.EntityTypeUser && e.User != nil {
-				ur := mapper.ToUserResponse(e.User, h.storageService)
+				ur := mapper.ToPublicProfileLiteResponse(e.User, viewer, h.storageService)
 				ent.User = &ur
 			} else if e.Type == entities.EntityTypeGroup && e.Group != nil {
-				gr := mapper.ToGroupResponse(e.Group, h.storageService)
+				gr := mapper.ToGroupResponse(e.Group, viewer, h.storageService)
 				ent.Group = &gr
 			}
 		}

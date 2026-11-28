@@ -19,12 +19,14 @@ import (
 type GroupHandler struct {
 	groupService   services.GroupService
 	storageService *services.MediaService
+	users          userGetter
 }
 
-func NewGroupHandler(groupSvc services.GroupService, storageService *services.MediaService) *GroupHandler {
+func NewGroupHandler(groupSvc services.GroupService, storageService *services.MediaService, users userGetter) *GroupHandler {
 	return &GroupHandler{
 		groupService:   groupSvc,
 		storageService: storageService,
+		users:          users,
 	}
 }
 
@@ -52,7 +54,7 @@ func (h *GroupHandler) CreateGroup(c *gin.Context) {
 		return
 	}
 
-	base.OK(c, group)
+	base.OK(c, mapper.ToGroupResponse(group, mapper.Viewer{}, h.storageService))
 }
 
 // GetMyGroup godoc
@@ -78,22 +80,11 @@ func (h *GroupHandler) GetMyGroup(c *gin.Context) {
 		return
 	}
 
-	// Map members
-	members := make([]dtov1.UserResponse, len(group.Members))
-	for i, m := range group.Members {
-		if m.User != nil {
-			members[i] = mapper.ToUserResponse(m.User, h.storageService)
-		}
+	viewer, ok := viewerOf(c, h.users)
+	if !ok {
+		return
 	}
-
-	resp := dtov1.GroupResponse{
-		ID:        group.ID,
-		EntityID:  group.EntityID,
-		Name:      group.Name,
-		CreatedBy: group.CreatedBy,
-		Members:   members,
-	}
-
+	resp := mapper.ToGroupResponse(group, viewer, h.storageService)
 	base.OK(c, resp)
 }
 

@@ -90,7 +90,7 @@ func (h *AuthHandler) Register(c *gin.Context) {
 		return
 	}
 
-	base.OK(c, dtov1.AuthResponse{Token: token, RefreshToken: sessionRefresh(c, refresh), User: mapper.ToUserResponse(user, h.storageService)})
+	base.OK(c, dtov1.AuthResponse{Token: token, RefreshToken: sessionRefresh(c, refresh), User: mapper.ToOwnProfileResponse(user, h.storageService)})
 }
 
 // Login godoc
@@ -125,7 +125,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		return
 	}
 
-	base.OK(c, dtov1.AuthResponse{Token: token, RefreshToken: sessionRefresh(c, refresh), User: mapper.ToUserResponse(user, h.storageService)})
+	base.OK(c, dtov1.AuthResponse{Token: token, RefreshToken: sessionRefresh(c, refresh), User: mapper.ToOwnProfileResponse(user, h.storageService)})
 }
 
 // RequestEmailCode godoc
@@ -234,7 +234,7 @@ func (h *AuthHandler) ProviderSignIn(provider identity.Provider) gin.HandlerFunc
 			}})
 			return
 		}
-		user := mapper.ToUserResponse(res.User, h.storageService)
+		user := mapper.ToOwnProfileResponse(res.User, h.storageService)
 		base.OK(c, dtov1.ProviderSignInResponse{Status: "signed_in", Token: res.Token, RefreshToken: sessionRefresh(c, res.RefreshToken), User: &user})
 	}
 }
@@ -270,7 +270,7 @@ func (h *AuthHandler) ProviderRegister(provider identity.Provider) gin.HandlerFu
 			authError(c, err, http.StatusBadRequest)
 			return
 		}
-		base.OK(c, dtov1.AuthResponse{Token: token, RefreshToken: sessionRefresh(c, refresh), User: mapper.ToUserResponse(user, h.storageService)})
+		base.OK(c, dtov1.AuthResponse{Token: token, RefreshToken: sessionRefresh(c, refresh), User: mapper.ToOwnProfileResponse(user, h.storageService)})
 	}
 }
 
@@ -403,6 +403,8 @@ func authError(c *gin.Context, err error, fallback int) {
 		{services.ErrEmailCodeAttempts, http.StatusBadRequest, "too_many_attempts"},
 		{services.ErrEmailNotVerified, http.StatusBadRequest, "email_not_verified"},
 		{services.ErrUnknownCodePurpose, http.StatusBadRequest, "unknown_purpose"},
+		{services.ErrUnderage, http.StatusBadRequest, "underage"},
+		{services.ErrInvalidDateOfBirth, http.StatusBadRequest, "invalid_date_of_birth"},
 	}
 	for _, e := range coded {
 		if errors.Is(err, e.err) {
@@ -428,7 +430,6 @@ func registrationProfile(r dtov1.RegistrationProfileRequest) services.Registrati
 		photos = &mapped
 	}
 	return services.RegistrationProfile{
-		ID:              r.ID,
 		FullName:        r.FullName,
 		DateOfBirth:     r.DateOfBirth,
 		Gender:          r.Gender,

@@ -458,7 +458,7 @@ func TestEventParticipantsHideBlockedPeople(t *testing.T) {
 
 func TestOrganizerCannotDeleteAccountWhileEventRuns(t *testing.T) {
 	f := newEventFixture(t)
-	users := NewUserService(impl.NewUserRepo(f.db), impl.NewJobRepository(f.db), impl.NewSessionRepo(f.db), nil, nil, nil, f.repo)
+	users := NewUserService(impl.NewUserRepo(f.db), impl.NewJobRepository(f.db), nil, nil, nil, f.repo)
 	org := f.user("busy-organizer")
 	e := f.event(entities.EventStatusOngoing, 10, 10, org)
 

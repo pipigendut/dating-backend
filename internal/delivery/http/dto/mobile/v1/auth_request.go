@@ -25,7 +25,6 @@ type DeviceRequest struct {
 // RegistrationProfileRequest is what onboarding collects, whichever way the
 // user signs up.
 type RegistrationProfileRequest struct {
-	ID              *string         `json:"id"`
 	FullName        string          `json:"full_name" binding:"required" example:"John Doe"`
 	DateOfBirth     string          `json:"date_of_birth" binding:"required" example:"1995-01-01"`
 	Gender          *string         `json:"gender"`

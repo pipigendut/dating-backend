@@ -17,11 +17,12 @@ type storageUsecase interface {
 	MediaURL(media *entities.Media) string
 }
 
-func NewEntityHandler(entitySvc services.EntityService, storageSvc storageUsecase, blocks blockChecker) *EntityHandler {
+func NewEntityHandler(entitySvc services.EntityService, storageSvc storageUsecase, blocks blockChecker, users userGetter) *EntityHandler {
 	return &EntityHandler{
 		entityService:  entitySvc,
 		storageService: storageSvc,
 		blocks:         blocks,
+		users:          users,
 	}
 }
 
@@ -29,6 +30,7 @@ type EntityHandler struct {
 	entityService  services.EntityService
 	storageService storageUsecase
 	blocks         blockChecker
+	users          userGetter
 }
 
 // GetEntity godoc
@@ -73,17 +75,20 @@ func (h *EntityHandler) GetEntity(c *gin.Context) {
 		return
 	}
 
-	// Map to EntityResponse
+	viewer, ok := viewerOf(c, h.users)
+	if !ok {
+		return
+	}
 	resp := dtov1.EntityResponse{
 		ID:   ent.ID,
 		Type: string(ent.Type),
 	}
 
 	if ent.Type == entities.EntityTypeUser && ent.User != nil {
-		ur := mapper.ToUserResponse(ent.User, h.storageService)
+		ur := mapper.ToPublicProfileResponse(ent.User, viewer, h.storageService)
 		resp.User = &ur
 	} else if ent.Type == entities.EntityTypeGroup && ent.Group != nil {
-		gr := mapper.ToGroupResponse(ent.Group, h.storageService)
+		gr := mapper.ToGroupResponse(ent.Group, viewer, h.storageService)
 		resp.Group = &gr
 	}
 

@@ -138,10 +138,10 @@ type EventMatchResponse struct {
 
 // EventProfileResponse is a participant's profile inside an event.
 type EventProfileResponse struct {
-	EntityID  uuid.UUID           `json:"entity_id"`
-	Profile   UserResponse        `json:"profile"`
-	LikedByMe bool                `json:"liked_by_me"`
-	Match     *EventMatchResponse `json:"match,omitempty"`
+	EntityID  uuid.UUID             `json:"entity_id"`
+	Profile   PublicProfileResponse `json:"profile"`
+	LikedByMe bool                  `json:"liked_by_me"`
+	Match     *EventMatchResponse   `json:"match,omitempty"`
 }
 
 type EventLikeResponse struct {

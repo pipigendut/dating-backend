@@ -47,7 +47,7 @@ func NewApp() *App {
 
 	// Background worker setup
 	mediaSvc := initMediaService(infra, repos)
-	asynqClient, asynqServer, jobRouter := initWorkers(infra, repos, mediaSvc)
+	asynqClient, asynqServer, jobRouter := initWorkers(infra, repos)
 	go purgeAbandonedMedia(mediaSvc)
 	go purgeEndedChats(repos.Chat)
 

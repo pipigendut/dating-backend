@@ -71,12 +71,7 @@ func (u *User) GetMainPhotoProfile() *Photo {
 
 func (u *User) BeforeSave(tx *gorm.DB) (err error) {
 	if !u.DateOfBirth.IsZero() {
-		now := time.Now()
-		age := now.Year() - u.DateOfBirth.Year()
-		if now.Month() < u.DateOfBirth.Month() || (now.Month() == u.DateOfBirth.Month() && now.Day() < u.DateOfBirth.Day()) {
-			age--
-		}
-		u.Age = age
+		u.Age = AgeOn(u.DateOfBirth, time.Now())
 	}
 	return
 }

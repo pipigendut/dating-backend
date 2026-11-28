@@ -14,7 +14,7 @@ type ProviderSignInResponse struct {
 	Status       string                  `json:"status" enums:"signed_in,sign_up"`
 	Token        string                  `json:"token,omitempty"`
 	RefreshToken string                  `json:"refresh_token,omitempty"`
-	User         *UserResponse           `json:"user,omitempty"`
+	User         *OwnProfileResponse     `json:"user,omitempty"`
 	Signup       *ProviderSignupResponse `json:"signup,omitempty"`
 }
 
@@ -52,9 +52,9 @@ type SignInMethodsErrorResponse struct {
 // AuthResponse is a signed-in user. RefreshToken is left out for the web app,
 // which gets it as the httpOnly cookie swipee_refresh.
 type AuthResponse struct {
-	Token        string       `json:"token" example:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."`
-	RefreshToken string       `json:"refresh_token,omitempty" example:"abcdef123456..."`
-	User         UserResponse `json:"user"`
+	Token        string             `json:"token" example:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."`
+	RefreshToken string             `json:"refresh_token,omitempty" example:"abcdef123456..."`
+	User         OwnProfileResponse `json:"user"`
 }
 
 // TokenResponse is a refreshed session; the web app's refresh token is the cookie.

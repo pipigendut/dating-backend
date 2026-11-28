@@ -15,16 +15,18 @@ import (
 	"github.com/pipigendut/dating-backend/internal/services"
 )
 
-func NewSwipeHandler(swipeSvc services.SwipeService, storageService storageUsecase) *SwipeHandler {
+func NewSwipeHandler(swipeSvc services.SwipeService, storageService storageUsecase, users userGetter) *SwipeHandler {
 	return &SwipeHandler{
 		swipeService:   swipeSvc,
 		storageService: storageService,
+		users:          users,
 	}
 }
 
 type SwipeHandler struct {
 	swipeService   services.SwipeService
 	storageService storageUsecase
+	users          userGetter
 }
 
 // GetCandidates godoc
@@ -86,28 +88,13 @@ func (h *SwipeHandler) GetCandidates(c *gin.Context) {
 		return
 	}
 
+	viewer, ok := viewerOf(c, h.users)
+	if !ok {
+		return
+	}
 	respEntities := make([]dtov1.EntityResponse, 0, len(candidates))
 	for _, candidate := range candidates {
-		resp := dtov1.EntityResponse{
-			ID:   candidate.Entity.ID,
-			Type: string(candidate.Entity.Type),
-		}
-
-		switch candidate.Entity.Type {
-		case entities.EntityTypeUser:
-			if candidate.User != nil {
-				userResp := mapper.ToUserResponse(candidate.User, h.storageService)
-				resp.User = &userResp
-			}
-
-		case entities.EntityTypeGroup:
-			if candidate.Group != nil {
-				groupResp := h.buildGroupResponse(candidate.Group, h.storageService)
-				resp.Group = &groupResp
-			}
-		}
-
-		respEntities = append(respEntities, resp)
+		respEntities = append(respEntities, h.entityResponse(&candidate.Entity, candidate.User, candidate.Group, viewer))
 	}
 
 	base.OK(c, respEntities)
@@ -139,16 +126,19 @@ func (h *SwipeHandler) Swipe(c *gin.Context) {
 	}
 
 	if match != nil {
+		viewer, ok := viewerOf(c, h.users)
+		if !ok {
+			return
+		}
 		matchedEntResp := &dtov1.EntityResponse{
 			ID:   matchedEntity.ID,
 			Type: string(matchedEntity.Type),
 		}
-
 		if matchedEntity.Type == entities.EntityTypeUser && matchedEntity.User != nil {
-			ur := mapper.ToUserLiteResponse(matchedEntity.User, h.storageService)
+			ur := mapper.ToPublicProfileLiteResponse(matchedEntity.User, viewer, h.storageService)
 			matchedEntResp.User = &ur
 		} else if matchedEntity.Type == entities.EntityTypeGroup && matchedEntity.Group != nil {
-			gr := h.buildGroupResponse(matchedEntity.Group, h.storageService)
+			gr := mapper.ToGroupResponse(matchedEntity.Group, viewer, h.storageService)
 			matchedEntResp.Group = &gr
 		}
 
@@ -182,20 +172,13 @@ func (h *SwipeHandler) GetIncomingLikes(c *gin.Context) {
 		return
 	}
 
+	viewer, ok := viewerOf(c, h.users)
+	if !ok {
+		return
+	}
 	var respLikes []dtov1.IncomingLikeResponse
 	for _, like := range likes {
-		entResp := dtov1.EntityResponse{
-			ID:   like.Entity.ID,
-			Type: string(like.Entity.Type),
-		}
-		if like.User != nil {
-			ur := mapper.ToUserResponse(like.User, h.storageService)
-			entResp.User = &ur
-		}
-		if like.Group != nil {
-			gr := h.buildGroupResponse(like.Group, h.storageService)
-			entResp.Group = &gr
-		}
+		entResp := h.entityResponse(&like.Entity, like.User, like.Group, viewer)
 
 		respLikes = append(respLikes, dtov1.IncomingLikeResponse{
 			Entity:         entResp,
@@ -228,20 +211,13 @@ func (h *SwipeHandler) GetLikesSent(c *gin.Context) {
 		return
 	}
 
+	viewer, ok := viewerOf(c, h.users)
+	if !ok {
+		return
+	}
 	var respLikes []dtov1.SentLikeResponse
 	for _, like := range likes {
-		entResp := dtov1.EntityResponse{
-			ID:   like.Entity.ID,
-			Type: string(like.Entity.Type),
-		}
-		if like.User != nil {
-			ur := mapper.ToUserResponse(like.User, h.storageService)
-			entResp.User = &ur
-		}
-		if like.Group != nil {
-			gr := h.buildGroupResponse(like.Group, h.storageService)
-			entResp.Group = &gr
-		}
+		entResp := h.entityResponse(&like.Entity, like.User, like.Group, viewer)
 
 		respLikes = append(respLikes, dtov1.SentLikeResponse{
 			Entity:         entResp,
@@ -387,24 +363,17 @@ func (h *SwipeHandler) GetLikesCount(c *gin.Context) {
 	})
 }
 
-func (h *SwipeHandler) buildGroupResponse(g *entities.Group, storage storageUsecase) dtov1.GroupResponse {
-	resp := dtov1.GroupResponse{
-		ID:        g.ID,
-		Name:      g.Name,
-		CreatedBy: g.CreatedBy,
-		Members:   make([]dtov1.UserResponse, 0, len(g.Members)),
+// entityResponse is a user or a group as viewer sees them.
+func (h *SwipeHandler) entityResponse(ent *entities.Entity, user *entities.User, group *entities.Group, viewer mapper.Viewer) dtov1.EntityResponse {
+	resp := dtov1.EntityResponse{ID: ent.ID, Type: string(ent.Type)}
+	if user != nil {
+		ur := mapper.ToPublicProfileResponse(user, viewer, h.storageService)
+		resp.User = &ur
 	}
-
-	for _, m := range g.Members {
-		if m.User != nil {
-			userResp := mapper.ToUserResponse(m.User, storage)
-			resp.Members = append(resp.Members, userResp)
-			if userResp.MainPhoto != "" {
-				resp.MainPhotos = append(resp.MainPhotos, userResp.MainPhoto)
-			}
-		}
+	if group != nil {
+		gr := mapper.ToGroupResponse(group, viewer, h.storageService)
+		resp.Group = &gr
 	}
-
 	return resp
 }
 

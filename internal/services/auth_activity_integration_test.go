@@ -28,7 +28,7 @@ func newSessionFixture(t *testing.T) *sessionFixture {
 	ids := identity.Verifiers{identity.Google: tokens, identity.Apple: tokens}
 	return &sessionFixture{
 		swipeFixture: f,
-		auth:         NewAuthService(impl.NewUserRepo(f.db), impl.NewSessionRepo(f.db), devices, impl.NewEntityRepository(f.db), nil, nil, ids),
+		auth:         NewAuthService(impl.NewUserRepo(f.db), impl.NewSessionRepo(f.db), devices, nil, nil, ids),
 		devices:      devices,
 		tokens:       tokens,
 	}
@@ -238,7 +238,7 @@ func TestGoneAccountsAreSignedOutAndGetNoPush(t *testing.T) {
 	leavingToken := f.signIn(leaving, phone("phone-1"))
 	f.signIn(banned, phone("phone-2"))
 
-	users := NewUserService(impl.NewUserRepo(f.db), impl.NewJobRepository(f.db), impl.NewSessionRepo(f.db), nil, nil, nil, nil)
+	users := NewUserService(impl.NewUserRepo(f.db), impl.NewJobRepository(f.db), nil, nil, nil, nil)
 	if err := users.DeleteAccount(leaving.ID); err != nil {
 		t.Fatal(err)
 	}

@@ -32,7 +32,6 @@ type AuthService struct {
 	repo             repository.UserRepository
 	sessionRepo      repository.SessionRepository
 	devices          repository.DeviceRepository
-	entityRepo       repository.EntityRepository
 	mediaService     *MediaService
 	promotionService PromotionService
 	// identities verifies Google and Apple ID tokens.
@@ -42,12 +41,11 @@ type AuthService struct {
 	mailer codeMailer
 }
 
-func NewAuthService(repo repository.UserRepository, sessionRepo repository.SessionRepository, devices repository.DeviceRepository, entityRepo repository.EntityRepository, mediaService *MediaService, promotionService PromotionService, identities identity.Verifiers) *AuthService {
+func NewAuthService(repo repository.UserRepository, sessionRepo repository.SessionRepository, devices repository.DeviceRepository, mediaService *MediaService, promotionService PromotionService, identities identity.Verifiers) *AuthService {
 	return &AuthService{
 		repo:             repo,
 		sessionRepo:      sessionRepo,
 		devices:          devices,
-		entityRepo:       entityRepo,
 		mediaService:     mediaService,
 		promotionService: promotionService,
 		identities:       identities,
@@ -146,7 +144,6 @@ func (d DeviceDTO) validate() error {
 // RegistrationProfile is what onboarding collects, whichever way the user
 // signs up.
 type RegistrationProfile struct {
-	ID              *string
 	FullName        string
 	DateOfBirth     string
 	Gender          *string
@@ -376,37 +373,28 @@ func (u *AuthService) RegisterEmail(dto RegisterEmailDTO) (string, string, *enti
 	return u.newAccount(context.Background(), email, &hashedPassword, nil, "", dto.Profile, dto.Device)
 }
 
-// newAccount creates the account for email, or brings back the deleted
-// account that had it. An active account with the email is refused with its
-// sign-in methods. link is the Google or Apple account it signs up with;
-// picture is that account's photo, used when the profile has none.
+// newAccount creates the account for email. An account with the email is
+// refused with its sign-in methods. link is the Google or Apple account it
+// signs up with; picture is that account's photo, used when the profile has
+// none.
 func (u *AuthService) newAccount(ctx context.Context, email string, passwordHash *string, link *entities.AuthProvider, picture string, p RegistrationProfile, device DeviceDTO) (string, string, *entities.User, error) {
-	existing, err := u.repo.GetByEmailUnscoped(email)
+	dob, err := parseDateOfBirthStr(p.DateOfBirth)
+	if err != nil {
+		return "", "", nil, ErrInvalidDateOfBirth
+	}
+	if err := checkDateOfBirth(dob, time.Now()); err != nil {
+		return "", "", nil, err
+	}
+
+	existing, err := u.repo.GetByEmail(email)
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return "", "", nil, err
 	}
-	if err != nil {
-		existing = nil
-	}
-	if existing != nil && (existing.DeletedAt == nil || !existing.DeletedAt.Valid) {
+	if err == nil {
 		return "", "", nil, u.methodsError(ErrEmailRegistered, existing)
 	}
-	restoring := existing != nil
 
 	userID := uuid.New()
-	if restoring {
-		userID = existing.ID
-	} else if p.ID != nil && *p.ID != "" {
-		if parsed, errParse := uuid.Parse(*p.ID); errParse == nil {
-			userID = parsed
-		}
-	}
-
-	dob, err := parseDateOfBirthStr(p.DateOfBirth)
-	if err != nil {
-		return "", "", nil, errors.New("invalid date_of_birth format")
-	}
-
 	user := &entities.User{
 		Email:           &email,
 		PasswordHash:    passwordHash,
@@ -423,17 +411,6 @@ func (u *AuthService) newAccount(ctx context.Context, email string, passwordHash
 	}
 	user.ID = userID
 
-	if restoring {
-		user.DeletedAt = nil
-		// A new entity: the account cleanup deleted the old one.
-		ent := &entities.Entity{Type: entities.EntityTypeUser}
-		if err := u.entityRepo.Create(ctx, ent); err != nil {
-			log.Printf("[AuthService] re-creating the entity of restored user %s: %v", userID, err)
-		} else {
-			user.EntityID = ent.ID
-		}
-	}
-
 	if relIDs := parseCommaSeparatedUUIDs(p.LookingFor); len(relIDs) > 0 {
 		user.RelationshipTypeID = &relIDs[0]
 	}
@@ -446,24 +423,13 @@ func (u *AuthService) newAccount(ctx context.Context, email string, passwordHash
 		return "", "", nil, err
 	}
 
-	if restoring {
-		if err := u.repo.Update(user); err != nil {
-			return "", "", nil, err
-		}
-		if link != nil {
-			if err := u.repo.LinkProvider(userID, link.Provider, link.ProviderUserID, link.Email); err != nil {
-				return "", "", nil, err
-			}
-		}
-	} else {
-		if link != nil {
-			l := *link
-			l.UserID = userID
-			user.AuthProviders = []entities.AuthProvider{l}
-		}
-		if err := u.repo.CreateWithRelations(user); err != nil {
-			return "", "", nil, err
-		}
+	if link != nil {
+		l := *link
+		l.UserID = userID
+		user.AuthProviders = []entities.AuthProvider{l}
+	}
+	if err := u.repo.CreateWithRelations(user); err != nil {
+		return "", "", nil, err
 	}
 	u.claimPhotos(ctx, userID, user.Photos)
 
@@ -473,8 +439,7 @@ func (u *AuthService) newAccount(ctx context.Context, email string, passwordHash
 	}
 
 	token, refresh, err := u.signIn(userID, device)
-	if err == nil && !restoring && u.promotionService != nil {
-		// The registration offer is for new accounts only.
+	if err == nil && u.promotionService != nil {
 		go u.promotionService.GrantRegistration(context.Background(), userID)
 	}
 	return token, refresh, user, err

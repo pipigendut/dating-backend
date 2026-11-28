@@ -33,16 +33,39 @@ type UserHandler struct {
 	blocks         blockChecker
 }
 
+// GetMyProfile godoc
+// @Summary      The signed-in user's own profile
+// @Description  Everything about the signed-in user, including what others never see: email, date of birth, coordinates, plan and balances.
+// @Tags         users
+// @Produce      json
+// @Security     BearerAuth
+// @Success      200  {object}  base.BaseResponse{data=dtov1.OwnProfileResponse} "Own profile"
+// @Router       /users/profile [get]
+func (h *UserHandler) GetMyProfile(c *gin.Context) {
+	userID := c.MustGet("userID").(uuid.UUID)
+	user, err := h.userService.GetProfile(userID.String())
+	if err != nil {
+		if appErr, ok := err.(*appErrors.AppError); ok {
+			base.Error(c, appErr.Code, appErr.Message, nil)
+			return
+		}
+		base.Error(c, http.StatusInternalServerError, "Internal server error", err.Error())
+		return
+	}
+	base.OK(c, mapper.ToOwnProfileResponse(user, h.storageService))
+}
+
 // GetProfile godoc
-// @Summary      Get user profile
-// @Description  Fetches the profile details of a specific user by ID.
+// @Summary      A user's public profile
+// @Description  What the app shows about a user: no email, date of birth or coordinates; the distance from the signed-in user's saved location in whole km (null when either location is unknown). The signed-in user's own profile is GET /users/profile.
 // @Tags         users
 // @Accept       json
 // @Produce      json
 // @Security     BearerAuth
 // @Param        id   path      string  true  "User ID"
-// @Success      200  {object}  base.BaseResponse{data=dtov1.UserResponse} "User profile"
+// @Success      200  {object}  base.BaseResponse{data=dtov1.PublicProfileResponse} "Public profile"
 // @Failure      400  {object}  base.BaseResponse "Invalid request"
+// @Failure      404  {object}  base.BaseResponse "User not found"
 // @Failure      500  {object}  base.BaseResponse "Internal server error"
 // @Router       /users/profile/{id} [get]
 func (h *UserHandler) GetProfile(c *gin.Context) {
@@ -69,10 +92,12 @@ func (h *UserHandler) GetProfile(c *gin.Context) {
 		}
 	}
 
-	base.OK(c, mapper.ToUserResponse(user, h.storageService))
+	viewer, ok := viewerOf(c, h.userService)
+	if !ok {
+		return
+	}
+	base.OK(c, mapper.ToPublicProfileResponse(user, viewer, h.storageService))
 }
-
-// ... (Update other methods similarly in my head or just use sed later, but I'll do a few major ones here)
 
 // UpdateProfile godoc
 // @Summary      Update user profile
@@ -82,7 +107,8 @@ func (h *UserHandler) GetProfile(c *gin.Context) {
 // @Produce      json
 // @Security     BearerAuth
 // @Param        request body dtov1.UpdateProfileRequest true "Profile update details"
-// @Success      200  {object}  base.BaseResponse{data=dtov1.UserResponse} "Updated profile"
+// @Success      200  {object}  base.BaseResponse{data=dtov1.OwnProfileResponse} "Updated profile"
+// @Failure      400  {object}  base.BaseResponse "Invalid request; errors.code underage when the date of birth is under 18, invalid_date_of_birth when it is not a real one"
 // @Router       /users/profile [patch]
 func (h *UserHandler) UpdateProfile(c *gin.Context) {
 	userID := c.MustGet("userID").(uuid.UUID)
@@ -125,6 +151,10 @@ func (h *UserHandler) UpdateProfile(c *gin.Context) {
 	}
 
 	if err := h.userService.UpdateProfile(userID, serviceReq); err != nil {
+		if code, ok := dateOfBirthErrorCode(err); ok {
+			base.Error(c, http.StatusBadRequest, err.Error(), gin.H{"code": code})
+			return
+		}
 		if appErr, ok := err.(*appErrors.AppError); ok {
 			base.Error(c, appErr.Code, appErr.Message, nil)
 			return
@@ -139,12 +169,23 @@ func (h *UserHandler) UpdateProfile(c *gin.Context) {
 		return
 	}
 
-	base.OK(c, mapper.ToUserResponse(updatedUser, h.storageService))
+	base.OK(c, mapper.ToOwnProfileResponse(updatedUser, h.storageService))
+}
+
+// dateOfBirthErrorCode is the errors.code of a refused date of birth.
+func dateOfBirthErrorCode(err error) (string, bool) {
+	switch {
+	case errors.Is(err, services.ErrUnderage):
+		return "underage", true
+	case errors.Is(err, services.ErrInvalidDateOfBirth):
+		return "invalid_date_of_birth", true
+	}
+	return "", false
 }
 
 // DeleteAccount godoc
 // @Summary      Delete user account
-// @Description  Permanently deletes the authenticated user's account and all associated data.
+// @Description  Deletes the signed-in user's account at once: email, name, date of birth, location, profile, photos, sign-in links, devices and sessions are wiped; matches and chats end shortly after. Messages, reports, orders and verification requests stay, pointing at a "Deleted user". The email can sign up again, as a new account.
 // @Tags         users
 // @Security     BearerAuth
 // @Success      200  {object}  base.BaseResponse "Successfully deleted"

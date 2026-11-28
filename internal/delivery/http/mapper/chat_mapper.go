@@ -44,7 +44,7 @@ func ToMessageResponse(m *entities.Message, currentUserID uuid.UUID, storage Sto
 	return resp
 }
 
-func ToConversationResponse(c *entities.Conversation, currentUserID uuid.UUID, unreadCount int, isTyping bool, storage StorageURLProvider) dtov1.ConversationResponse {
+func ToConversationResponse(c *entities.Conversation, currentUserID uuid.UUID, viewer Viewer, unreadCount int, isTyping bool, storage StorageURLProvider) dtov1.ConversationResponse {
 	resp := dtov1.ConversationResponse{
 		ID:          c.ID,
 		Type:        string(c.Type),
@@ -155,10 +155,10 @@ func ToConversationResponse(c *entities.Conversation, currentUserID uuid.UUID, u
 		if otherEntity != nil {
 			resp.Entity.Type = string(otherEntity.Type)
 			if otherEntity.Type == entities.EntityTypeUser && otherEntity.User != nil {
-				ur := ToUserLiteResponse(otherEntity.User, storage)
+				ur := ToPublicProfileLiteResponse(otherEntity.User, viewer, storage)
 				resp.Entity.User = &ur
 			} else if otherEntity.Type == entities.EntityTypeGroup && otherEntity.Group != nil {
-				gr := ToGroupResponse(otherEntity.Group, storage)
+				gr := ToGroupResponse(otherEntity.Group, viewer, storage)
 				resp.Entity.Group = &gr
 			}
 		} else {

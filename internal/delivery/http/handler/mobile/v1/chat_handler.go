@@ -38,14 +38,16 @@ type ChatHandler struct {
 	presence       services.PresenceService
 	swipeService   services.SwipeService // Now needed if we want to get conversation for a match
 	storageService storageUsecase
+	users          userGetter
 }
 
-func NewChatHandler(chatSvc services.ChatService, presence services.PresenceService, swipeSvc services.SwipeService, storageService storageUsecase) *ChatHandler {
+func NewChatHandler(chatSvc services.ChatService, presence services.PresenceService, swipeSvc services.SwipeService, storageService storageUsecase, users userGetter) *ChatHandler {
 	return &ChatHandler{
 		chatService:    chatSvc,
 		presence:       presence,
 		swipeService:   swipeSvc,
 		storageService: storageService,
+		users:          users,
 	}
 }
 
@@ -77,13 +79,17 @@ func (h *ChatHandler) GetConversations(c *gin.Context) {
 		return
 	}
 
+	viewer, ok := viewerOf(c, h.users)
+	if !ok {
+		return
+	}
 	resp := make([]dtov1.ConversationResponse, len(convs))
 	for i, conv := range convs {
 		unreadCount, _ := h.chatService.GetUnreadCount(c.Request.Context(), userID, conv.ID)
 
 		isTyping, _ := h.chatService.IsTyping(c.Request.Context(), conv.ID, userID) // Simplified
 
-		resp[i] = mapper.ToConversationResponse(&conv, userID, unreadCount, isTyping, h.storageService)
+		resp[i] = mapper.ToConversationResponse(&conv, userID, viewer, unreadCount, isTyping, h.storageService)
 	}
 	if err := h.attachPresence(c, userID, resp); err != nil {
 		base.Error(c, http.StatusInternalServerError, "Failed to get conversations", err.Error())
@@ -168,9 +174,13 @@ func (h *ChatHandler) GetNewMatches(c *gin.Context) {
 		return
 	}
 
+	viewer, ok := viewerOf(c, h.users)
+	if !ok {
+		return
+	}
 	resp := make([]dtov1.ConversationResponse, len(matches))
 	for i, match := range matches {
-		resp[i] = mapper.ToConversationResponse(&match, userID, 0, false, h.storageService)
+		resp[i] = mapper.ToConversationResponse(&match, userID, viewer, 0, false, h.storageService)
 	}
 	if err := h.attachPresence(c, userID, resp); err != nil {
 		base.Error(c, http.StatusInternalServerError, "Failed to get new matches", err.Error())
@@ -210,7 +220,11 @@ func (h *ChatHandler) GetConversationByMatch(c *gin.Context) {
 		return
 	}
 
-	resp := []dtov1.ConversationResponse{mapper.ToConversationResponse(conv, userID, 0, false, h.storageService)}
+	viewer, ok := viewerOf(c, h.users)
+	if !ok {
+		return
+	}
+	resp := []dtov1.ConversationResponse{mapper.ToConversationResponse(conv, userID, viewer, 0, false, h.storageService)}
 	if err := h.attachPresence(c, userID, resp); err != nil {
 		base.Error(c, http.StatusInternalServerError, "Failed to get the conversation", err.Error())
 		return

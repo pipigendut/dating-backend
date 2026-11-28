@@ -9,6 +9,7 @@ func registerUserRoutes(v1 *gin.RouterGroup, h *Handlers, cfg RouterConfig) {
 	users := v1.Group("/users")
 	users.Use(cfg.AuthMiddleware)
 	{
+		users.GET("/profile", h.User.GetMyProfile)
 		users.GET("/profile/:id", h.User.GetProfile)
 		users.PATCH("/profile", limit.For("profile-update"), h.User.UpdateProfile)
 		users.DELETE("/profile", limit.For("account-delete"), h.User.DeleteAccount)

@@ -4354,13 +4354,48 @@ const docTemplate = `{
             }
         },
         "/users/profile": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Everything about the signed-in user, including what others never see: email, date of birth, coordinates, plan and balances.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "users"
+                ],
+                "summary": "The signed-in user's own profile",
+                "responses": {
+                    "200": {
+                        "description": "Own profile",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dtov1.OwnProfileResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
             "delete": {
                 "security": [
                     {
                         "BearerAuth": []
                     }
                 ],
-                "description": "Permanently deletes the authenticated user's account and all associated data.",
+                "description": "Deletes the signed-in user's account at once: email, name, date of birth, location, profile, photos, sign-in links, devices and sessions are wiped; matches and chats end shortly after. Messages, reports, orders and verification requests stay, pointing at a \"Deleted user\". The email can sign up again, as a new account.",
                 "tags": [
                     "users"
                 ],
@@ -4420,11 +4455,17 @@ const docTemplate = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/dtov1.UserResponse"
+                                            "$ref": "#/definitions/dtov1.OwnProfileResponse"
                                         }
                                     }
                                 }
                             ]
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request; errors.code underage when the date of birth is under 18, invalid_date_of_birth when it is not a real one",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
                         }
                     }
                 }
@@ -4437,7 +4478,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Fetches the profile details of a specific user by ID.",
+                "description": "What the app shows about a user: no email, date of birth or coordinates; the distance from the signed-in user's saved location in whole km (null when either location is unknown). The signed-in user's own profile is GET /users/profile.",
                 "consumes": [
                     "application/json"
                 ],
@@ -4447,7 +4488,7 @@ const docTemplate = `{
                 "tags": [
                     "users"
                 ],
-                "summary": "Get user profile",
+                "summary": "A user's public profile",
                 "parameters": [
                     {
                         "type": "string",
@@ -4459,7 +4500,7 @@ const docTemplate = `{
                 ],
                 "responses": {
                     "200": {
-                        "description": "User profile",
+                        "description": "Public profile",
                         "schema": {
                             "allOf": [
                                 {
@@ -4469,7 +4510,7 @@ const docTemplate = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/dtov1.UserResponse"
+                                            "$ref": "#/definitions/dtov1.PublicProfileResponse"
                                         }
                                     }
                                 }
@@ -4478,6 +4519,12 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "User not found",
                         "schema": {
                             "$ref": "#/definitions/base.BaseResponse"
                         }
@@ -4840,7 +4887,7 @@ const docTemplate = `{
                     "example": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
                 },
                 "user": {
-                    "$ref": "#/definitions/dtov1.UserResponse"
+                    "$ref": "#/definitions/dtov1.OwnProfileResponse"
                 }
             }
         },
@@ -5138,7 +5185,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "user": {
-                    "$ref": "#/definitions/dtov1.UserResponse"
+                    "$ref": "#/definitions/dtov1.PublicProfileResponse"
                 }
             }
         },
@@ -5427,7 +5474,7 @@ const docTemplate = `{
                     "$ref": "#/definitions/dtov1.EventMatchResponse"
                 },
                 "profile": {
-                    "$ref": "#/definitions/dtov1.UserResponse"
+                    "$ref": "#/definitions/dtov1.PublicProfileResponse"
                 }
             }
         },
@@ -5613,7 +5660,7 @@ const docTemplate = `{
                 "members": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/dtov1.UserResponse"
+                        "$ref": "#/definitions/dtov1.PublicProfileResponse"
                     }
                 },
                 "name": {
@@ -5984,6 +6031,101 @@ const docTemplate = `{
                 }
             }
         },
+        "dtov1.OwnProfileResponse": {
+            "type": "object",
+            "properties": {
+                "age": {
+                    "type": "integer"
+                },
+                "bio": {
+                    "type": "string"
+                },
+                "consumables": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dtov1.ConsumableItemResponse"
+                    }
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "date_of_birth": {
+                    "type": "string"
+                },
+                "email": {
+                    "type": "string"
+                },
+                "entity_id": {
+                    "type": "string"
+                },
+                "full_name": {
+                    "type": "string"
+                },
+                "gender": {
+                    "$ref": "#/definitions/dtov1.MasterItemResponse"
+                },
+                "height_cm": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "interested_genders": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dtov1.MasterItemResponse"
+                    }
+                },
+                "interests": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dtov1.MasterItemResponse"
+                    }
+                },
+                "languages": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dtov1.MasterItemResponse"
+                    }
+                },
+                "latitude": {
+                    "type": "number"
+                },
+                "location_city": {
+                    "type": "string"
+                },
+                "location_country": {
+                    "type": "string"
+                },
+                "longitude": {
+                    "type": "number"
+                },
+                "main_photo": {
+                    "type": "string"
+                },
+                "photos": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dtov1.PhotoResponse"
+                    }
+                },
+                "relationship_type": {
+                    "$ref": "#/definitions/dtov1.MasterItemResponse"
+                },
+                "status": {
+                    "$ref": "#/definitions/entities.UserStatus"
+                },
+                "subscription": {
+                    "$ref": "#/definitions/dtov1.UserSubscriptionResponse"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "verified_at": {
+                    "type": "string"
+                }
+            }
+        },
         "dtov1.PaymentMethodItem": {
             "type": "object",
             "properties": {
@@ -6186,9 +6328,6 @@ const docTemplate = `{
                 "height_cm": {
                     "type": "integer"
                 },
-                "id": {
-                    "type": "string"
-                },
                 "interested_in": {
                     "type": "string"
                 },
@@ -6267,7 +6406,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "user": {
-                    "$ref": "#/definitions/dtov1.UserResponse"
+                    "$ref": "#/definitions/dtov1.OwnProfileResponse"
                 }
             }
         },
@@ -6288,6 +6427,69 @@ const docTemplate = `{
                 },
                 "signup_token": {
                     "type": "string"
+                }
+            }
+        },
+        "dtov1.PublicProfileResponse": {
+            "type": "object",
+            "properties": {
+                "age": {
+                    "type": "integer"
+                },
+                "bio": {
+                    "type": "string"
+                },
+                "distance_km": {
+                    "description": "DistanceKm is how far they are from the viewer's saved location, in\nwhole km; null when either location is unknown.",
+                    "type": "integer"
+                },
+                "entity_id": {
+                    "type": "string"
+                },
+                "full_name": {
+                    "type": "string"
+                },
+                "gender": {
+                    "$ref": "#/definitions/dtov1.MasterItemResponse"
+                },
+                "height_cm": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "interests": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dtov1.MasterItemResponse"
+                    }
+                },
+                "is_verified": {
+                    "type": "boolean"
+                },
+                "languages": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dtov1.MasterItemResponse"
+                    }
+                },
+                "location_city": {
+                    "type": "string"
+                },
+                "location_country": {
+                    "type": "string"
+                },
+                "main_photo": {
+                    "type": "string"
+                },
+                "photos": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dtov1.PhotoResponse"
+                    }
+                },
+                "relationship_type": {
+                    "$ref": "#/definitions/dtov1.MasterItemResponse"
                 }
             }
         },
@@ -6373,9 +6575,6 @@ const docTemplate = `{
                 },
                 "height_cm": {
                     "type": "integer"
-                },
-                "id": {
-                    "type": "string"
                 },
                 "interested_in": {
                     "type": "string"
@@ -6728,101 +6927,6 @@ const docTemplate = `{
                 },
                 "status": {
                     "description": "onboarding, active",
-                    "type": "string"
-                }
-            }
-        },
-        "dtov1.UserResponse": {
-            "type": "object",
-            "properties": {
-                "age": {
-                    "type": "integer"
-                },
-                "bio": {
-                    "type": "string"
-                },
-                "consumables": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/dtov1.ConsumableItemResponse"
-                    }
-                },
-                "created_at": {
-                    "type": "string"
-                },
-                "date_of_birth": {
-                    "type": "string"
-                },
-                "email": {
-                    "type": "string"
-                },
-                "entity_id": {
-                    "type": "string"
-                },
-                "full_name": {
-                    "type": "string"
-                },
-                "gender": {
-                    "$ref": "#/definitions/dtov1.MasterItemResponse"
-                },
-                "height_cm": {
-                    "type": "integer"
-                },
-                "id": {
-                    "type": "string"
-                },
-                "interested_genders": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/dtov1.MasterItemResponse"
-                    }
-                },
-                "interests": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/dtov1.MasterItemResponse"
-                    }
-                },
-                "languages": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/dtov1.MasterItemResponse"
-                    }
-                },
-                "latitude": {
-                    "type": "number"
-                },
-                "location_city": {
-                    "type": "string"
-                },
-                "location_country": {
-                    "type": "string"
-                },
-                "longitude": {
-                    "type": "number"
-                },
-                "main_photo": {
-                    "type": "string"
-                },
-                "photos": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/dtov1.PhotoResponse"
-                    }
-                },
-                "relationship_type": {
-                    "$ref": "#/definitions/dtov1.MasterItemResponse"
-                },
-                "status": {
-                    "$ref": "#/definitions/entities.UserStatus"
-                },
-                "subscription": {
-                    "$ref": "#/definitions/dtov1.UserSubscriptionResponse"
-                },
-                "updated_at": {
-                    "type": "string"
-                },
-                "verified_at": {
                     "type": "string"
                 }
             }

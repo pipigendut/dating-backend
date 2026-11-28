@@ -40,6 +40,10 @@ var (
 	ErrFaceVerificationFailed = errors.New("face verification failed, please try again later")
 	ErrUserBanned             = errors.New("this account has been banned")
 
+	// Date of birth: an account is for adults (entities.MinimumAge).
+	ErrUnderage           = errors.New("You must be at least 18 years old to use Swipee") //nolint:staticcheck // ST1005: user-facing text
+	ErrInvalidDateOfBirth = errors.New("Enter your real date of birth, as YYYY-MM-DD")    //nolint:staticcheck // ST1005: user-facing text
+
 	// Blocking
 	ErrEntityNotFound = errors.New("user or group not found")
 	// ErrCannotBlockSelf: blocking yourself or a group you are a member of.

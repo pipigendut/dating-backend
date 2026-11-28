@@ -60,8 +60,12 @@ func (h *EventHandler) GetParticipant(c *gin.Context) {
 		eventError(c, err)
 		return
 	}
+	viewer, ok := viewerOf(c, h.users)
+	if !ok {
+		return
+	}
 	base.OK(c, dtov1.EventProfileResponse{
-		EntityID: p.EntityID, Profile: mapper.ToUserResponse(p.User, h.storage), LikedByMe: p.LikedByMe, Match: h.match(p.Match),
+		EntityID: p.EntityID, Profile: mapper.ToPublicProfileResponse(p.User, viewer, h.storage), LikedByMe: p.LikedByMe, Match: h.match(p.Match),
 	})
 }
 
