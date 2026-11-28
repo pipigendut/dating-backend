@@ -5,7 +5,6 @@ import (
 
 	"errors"
 	"net/http"
-	"os"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -13,6 +12,7 @@ import (
 	mapper "github.com/pipigendut/dating-backend/internal/delivery/http/mapper"
 	_ "github.com/pipigendut/dating-backend/internal/entities"
 	"github.com/pipigendut/dating-backend/internal/services"
+	"github.com/pipigendut/dating-backend/internal/weblinks"
 	"gorm.io/gorm"
 )
 
@@ -162,14 +162,7 @@ func (h *GroupHandler) GenerateInviteLink(c *gin.Context) {
 		return
 	}
 
-	// Always generate HTTPS Universal Links for sharing
-	baseURL := os.Getenv("BASE_URL")
-	if baseURL == "" {
-		baseURL = "http://localhost:8080"
-	}
-
-	inviteLink := baseURL + "/invite/" + invite.Token
-	base.OK(c, inviteLink)
+	base.OK(c, weblinks.GroupInvite(invite.Token))
 }
 
 // ValidateInvite godoc
@@ -227,103 +220,6 @@ func (h *GroupHandler) AcceptInvite(c *gin.Context) {
 	}
 
 	base.OK(c, "Successfully joined the group")
-}
-
-// HandleInviteRedirect handles the root /invite (and /invite/:token) GET requests.
-// It serves a beautiful landing page that tries to open the app via custom scheme.
-func (h *GroupHandler) HandleInviteRedirect(c *gin.Context) {
-	token := c.Param("token")
-	if token == "" {
-		token = c.Query("token")
-	}
-
-	// Fetch invite details to show on the landing page if possible
-	invite, _ := h.groupService.ValidateInvite(c.Request.Context(), token)
-	groupName := "a Group"
-	inviterName := "a Friend"
-	if invite != nil {
-		groupName = invite.Group.Name
-		inviterName = invite.Inviter.FullName
-	}
-
-	customScheme := "swipee://invite/" + token
-	playStoreURL := "https://play.google.com/store/apps/details?id=com.swipee"
-	appStoreURL := "https://apps.apple.com/app/idYOUR_APP_ID"
-
-	html := `
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Join ` + groupName + ` on Swipee</title>
-    <style>
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-            background: linear-gradient(135deg, #df2c2c 0%, #ff5e62 100%);
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            height: 100vh;
-            margin: 0;
-            color: white;
-            text-align: center;
-            padding: 20px;
-        }
-        .container {
-            background: rgba(255, 255, 255, 0.1);
-            backdrop-filter: blur(10px);
-            padding: 40px;
-            border-radius: 24px;
-            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
-            max-width: 400px;
-            width: 100%;
-        }
-        .logo {
-            font-size: 48px;
-            font-weight: 800;
-            margin-bottom: 24px;
-            letter-spacing: -2px;
-        }
-        h1 { font-size: 24px; margin-bottom: 8px; }
-        p { font-size: 16px; opacity: 0.9; margin-bottom: 32px; }
-        .btn {
-            background: white;
-            color: #df2c2c;
-            padding: 16px 32px;
-            border-radius: 100px;
-            text-decoration: none;
-            font-weight: bold;
-            font-size: 18px;
-            display: block;
-            transition: transform 0.2s;
-            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
-        }
-        .btn:active { transform: scale(0.95); }
-        .footer { margin-top: 32px; font-size: 14px; opacity: 0.7; }
-    </style>
-</head>
-<body>
-    <div class="container">
-        <div class="logo">Swipee</div>
-        <h1>You're Invited!</h1>
-        <p><strong>` + inviterName + `</strong> wants you to join the group <strong>` + groupName + `</strong>.</p>
-        <a href="` + customScheme + `" class="btn" id="openBtn">Join Group in App</a>
-    </div>
-    <div class="footer">
-        Don't have the app? <br>
-        <a href="` + playStoreURL + `" style="color: white;">Download for Android</a> or 
-        <a href="` + appStoreURL + `" style="color: white;">iOS</a>
-    </div>
-    <script>
-        // Optional: Auto-trigger after a delay
-        // window.location.href = "` + customScheme + `";
-    </script>
-</body>
-</html>
-`
-	c.Data(http.StatusOK, "text/html; charset=utf-8", []byte(html))
 }
 
 // KickMember godoc

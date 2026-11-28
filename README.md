@@ -139,8 +139,8 @@ This project supports separate **development** and **production** environments.
 ### 🏁 Running the App
 
 Using the **Makefile**:
-- **Development**: `make dev` (Uses `.env` and `swipee://` deep links)
-- **Production**: `make prod` (Uses `.env.production` and `https://swipee.app` universal links)
+- **Development**: `make dev` (uses `.env`)
+- **Production**: `make prod` (uses `.env.production`)
 
 Both files are created from the single `.env.example`. When `.env.<APP_ENV>` exists it takes precedence, and `.env` fills in anything it leaves unset.
 

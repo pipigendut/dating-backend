@@ -13,6 +13,7 @@ import (
 	"github.com/pipigendut/dating-backend/internal/entities"
 	"github.com/pipigendut/dating-backend/internal/repository"
 	"github.com/pipigendut/dating-backend/internal/repository/impl"
+	"github.com/pipigendut/dating-backend/internal/weblinks"
 )
 
 // invitesSent records event notifications.
@@ -219,6 +220,7 @@ func TestDirectInvites(t *testing.T) {
 }
 
 func TestInviteLinksAreSingleUse(t *testing.T) {
+	t.Setenv(weblinks.Env, "https://app.example.com")
 	ctx := context.Background()
 	f := newEventFixture(t)
 	org, alice, bob := f.user("org"), f.user("alice"), f.user("bob")
@@ -228,7 +230,7 @@ func TestInviteLinksAreSingleUse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(link.URL, EventInviteLinkPrefix) || len(link.Token) < 40 {
+	if link.URL != "https://app.example.com/event-invite/"+link.Token || len(link.Token) < 40 {
 		t.Fatalf("link = %+v", link)
 	}
 	// Only the hash is stored.

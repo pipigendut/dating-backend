@@ -1,7 +1,6 @@
 package router
 
 import (
-	"fmt"
 	"net/http"
 	"net/url"
 	"os"
@@ -19,7 +18,6 @@ type GlobalHandlers struct {
 }
 
 type GlobalConfig struct {
-	AppEnv         string
 	V1Config       v1.RouterConfig
 	AuthMiddleware gin.HandlerFunc
 }
@@ -84,13 +82,6 @@ func SetupRouter(r *gin.Engine, h *GlobalHandlers, cfg GlobalConfig) {
 	}
 
 	// 1. Global / Root Routes
-
-	// Deep Linking
-	r.GET("/invite", h.V1.Group.HandleInviteRedirect)
-	r.GET("/invite/:token", h.V1.Group.HandleInviteRedirect)
-
-	// Universal Links
-	r.Static("/.well-known", fmt.Sprintf("./well-known/%s", cfg.AppEnv))
 
 	// 2. Swagger Routes
 	// Single entry point with version selector at /swagger/index.html

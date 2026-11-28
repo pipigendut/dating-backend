@@ -17,6 +17,7 @@ import (
 	"github.com/pipigendut/dating-backend/internal/payments"
 	"github.com/pipigendut/dating-backend/internal/repository"
 	"github.com/pipigendut/dating-backend/internal/services"
+	"github.com/pipigendut/dating-backend/internal/weblinks"
 	wshub "github.com/pipigendut/dating-backend/internal/websocket/hub"
 	"github.com/pipigendut/dating-backend/pkg/auth"
 	"github.com/pipigendut/dating-backend/router"
@@ -61,6 +62,9 @@ func NewApp() *App {
 	if err := auth.ValidateAdminConfig(infra.AppEnv); err != nil {
 		log.Fatalf("Refusing to start: %v", err)
 	}
+	if err := weblinks.Validate(); err != nil {
+		log.Fatalf("Refusing to start: %v", err)
+	}
 	adminHandler, adminAuth := initAdmin(infra, repos, svcs, chatHub)
 
 	r := gin.Default()
@@ -81,7 +85,6 @@ func NewApp() *App {
 	router.SetupRouter(r, &router.GlobalHandlers{
 		V1: handlersV1,
 	}, router.GlobalConfig{
-		AppEnv:         infra.AppEnv,
 		AuthMiddleware: authMiddleware,
 		V1Config: v1.RouterConfig{
 			AppEnv:      infra.AppEnv,

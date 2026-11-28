@@ -15,11 +15,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/pipigendut/dating-backend/internal/entities"
 	"github.com/pipigendut/dating-backend/internal/repository"
+	"github.com/pipigendut/dating-backend/internal/weblinks"
 	"gorm.io/gorm"
 )
-
-// EventInviteLinkPrefix opens an invite link in the app.
-const EventInviteLinkPrefix = "swipee://event-invite/"
 
 // EventRole is what a user is to an event.
 type EventRole string
@@ -316,7 +314,7 @@ func (s *EventService) CreateInviteLink(ctx context.Context, organizerID, eventI
 	if _, err := s.events.CreateInvite(ctx, invite); err != nil {
 		return nil, err
 	}
-	return &InviteLink{Invite: invite, Token: token, URL: EventInviteLinkPrefix + token}, nil
+	return &InviteLink{Invite: invite, Token: token, URL: weblinks.EventInvite(token)}, nil
 }
 
 func hashInviteToken(token string) string {
