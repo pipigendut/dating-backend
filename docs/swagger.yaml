@@ -3456,12 +3456,14 @@ paths:
       - Monetization
   /pages/{key}:
     get:
-      description: The HTML of a page config (help_page). The web app's build turns
-        it into a static page.
+      description: The HTML of a page config (help_page, terms_page, privacy_page).
+        The web app's build turns it into a static page.
       parameters:
       - description: Page
         enum:
         - help_page
+        - terms_page
+        - privacy_page
         in: path
         name: key
         required: true

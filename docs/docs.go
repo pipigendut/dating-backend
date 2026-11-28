@@ -3142,7 +3142,7 @@ const docTemplate = `{
                         "BasicAuth": []
                     }
                 ],
-                "description": "The HTML of a page config (help_page). The web app's build turns it into a static page.",
+                "description": "The HTML of a page config (help_page, terms_page, privacy_page). The web app's build turns it into a static page.",
                 "produces": [
                     "application/json"
                 ],
@@ -3153,7 +3153,9 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "enum": [
-                            "help_page"
+                            "help_page",
+                            "terms_page",
+                            "privacy_page"
                         ],
                         "type": "string",
                         "description": "Page",

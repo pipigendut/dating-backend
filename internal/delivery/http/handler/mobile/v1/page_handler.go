@@ -6,7 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	base "github.com/pipigendut/dating-backend/internal/delivery/http/dto"
-	"github.com/pipigendut/dating-backend/internal/services"
+	"github.com/pipigendut/dating-backend/internal/pages"
 )
 
 // pageConfigs is what PageHandler reads: the current value of a config.
@@ -31,17 +31,17 @@ type PageResponse struct {
 
 // GetPage godoc
 // @Summary      A website page written in the dashboard
-// @Description  The HTML of a page config (help_page). The web app's build turns it into a static page.
+// @Description  The HTML of a page config (help_page, terms_page, privacy_page). The web app's build turns it into a static page.
 // @Tags         pages
 // @Security     BasicAuth
 // @Produce      json
-// @Param        key  path  string  true  "Page" Enums(help_page)
+// @Param        key  path  string  true  "Page" Enums(help_page, terms_page, privacy_page)
 // @Success      200  {object}  base.BaseResponse{data=PageResponse}
 // @Failure      404  {object}  base.BaseResponse
 // @Router       /pages/{key} [get]
 func (h *PageHandler) GetPage(c *gin.Context) {
 	key := c.Param("key")
-	if !services.IsPageConfig(key) {
+	if !pages.IsPage(key) {
 		base.Error(c, http.StatusNotFound, "Page not found", nil)
 		return
 	}

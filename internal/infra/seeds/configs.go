@@ -1,10 +1,13 @@
 package seeds
 
 import (
+	"embed"
+	"encoding/json"
 	"os"
 	"strings"
 
 	"github.com/pipigendut/dating-backend/internal/entities"
+	"github.com/pipigendut/dating-backend/internal/pages"
 )
 
 // appConfigs are the app configs the server needs and their starting values,
@@ -43,8 +46,25 @@ var appConfigs = []entities.AppConfig{
 	// server (RESEND_API_KEY, ZEPTOMAIL_API_KEY, BREVO_API_KEY).
 	{Key: "email_provider", Value: `"resend"`},
 	{Key: "email_fallback_provider", Value: `"none"`},
-	// The website's Help & Support page (HTML), edited in the dashboard.
-	{Key: "help_page", Value: `"<h1>Help &amp; Support</h1>\n<p>Questions about your account, a payment or someone you met on Swipee? Write to us and we'll get back to you.</p>"`},
+	// The website's pages (HTML), edited in the dashboard. Terms and Privacy
+	// start as drafts with [[placeholders]] to fill in.
+	{Key: "help_page", Value: page("help.html")},
+	{Key: "terms_page", Value: page("terms.html")},
+	{Key: "privacy_page", Value: page("privacy.html")},
+}
+
+//go:embed pages/*.html
+var pageFiles embed.FS
+
+// page is the starting HTML of a page config, as a JSON string, in the form
+// an admin's save keeps (so saving it unchanged changes nothing).
+func page(name string) string {
+	html, err := pageFiles.ReadFile("pages/" + name)
+	if err != nil {
+		panic(err)
+	}
+	value, _ := json.Marshal(pages.Sanitize(string(html)))
+	return string(value)
 }
 
 // devConfigs are the values development uses instead, to try things out

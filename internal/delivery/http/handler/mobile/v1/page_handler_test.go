@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/pipigendut/dating-backend/internal/services"
+	"github.com/pipigendut/dating-backend/internal/pages"
 )
 
 type rawConfigs map[string]string
@@ -16,7 +16,7 @@ func (r rawConfigs) Raw(key string) string { return r[key] }
 
 func TestGetPage(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := NewPageHandler(rawConfigs{services.ConfigHelpPage: `"<h1>Help</h1>"`, "email_provider": `"resend"`})
+	h := NewPageHandler(rawConfigs{pages.Help: `"<h1>Help</h1>"`, "email_provider": `"resend"`})
 	r := gin.New()
 	r.GET("/pages/:key", h.GetPage)
 
@@ -26,7 +26,7 @@ func TestGetPage(t *testing.T) {
 		return w
 	}
 
-	w := get(services.ConfigHelpPage)
+	w := get(pages.Help)
 	var body struct {
 		Data PageResponse `json:"data"`
 	}

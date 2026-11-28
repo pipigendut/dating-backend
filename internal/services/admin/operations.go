@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/pipigendut/dating-backend/internal/entities"
+	"github.com/pipigendut/dating-backend/internal/pages"
 	"github.com/pipigendut/dating-backend/internal/providers/email"
 	"github.com/pipigendut/dating-backend/internal/ratelimit"
 	"github.com/pipigendut/dating-backend/internal/repository"
@@ -176,7 +177,9 @@ var configSpecs = map[string]configSpec{
 	// WithEmail); these are every provider the server knows.
 	services.ConfigEmailProvider:         {"The provider that sends emails (codes, password resets). Only providers whose API key is set on the server are offered.", email.Codes, "string"},
 	services.ConfigEmailFallbackProvider: {"The provider that sends when the main one fails, or none", append([]string{services.EmailFallbackNone}, email.Codes...), "string"},
-	services.ConfigHelpPage:              {"The Help & Support page of the website (/help), opened from the app's Settings. Scripts and styles are removed. It is built into the web app: a change shows after the next web deploy.", nil, "html"},
+	pages.Help:                           {"The Help & Support page of the website (/help), opened from the app's Settings. Scripts and styles are removed. It is built into the web app: a change shows after the next web deploy.", nil, "html"},
+	pages.Terms:                          {"The Terms of Service (/terms), linked from Settings and where a subscription is sold. Built into the web app: a change shows after the next web deploy.", nil, "html"},
+	pages.Privacy:                        {"The Privacy Policy (/privacy), linked from Settings and where a subscription is sold. Built into the web app: a change shows after the next web deploy.", nil, "html"},
 }
 
 // maxPageBytes bounds an html or text config.
@@ -305,7 +308,7 @@ func (s *ConfigService) Update(ctx context.Context, actor Actor, key string, val
 	if configSpecs[key].kind == "html" {
 		var html string
 		_ = json.Unmarshal(value, &html)
-		value, _ = json.Marshal(services.SanitizePageHTML(html))
+		value, _ = json.Marshal(pages.Sanitize(html))
 	}
 	if opts := s.options(key); len(opts) < len(configSpecs[key].options) {
 		// A known provider without credentials on this server cannot send.
