@@ -201,9 +201,15 @@ func (h *Handler) DeleteRole(c *gin.Context) {
 // @Router   /meta [get]
 func (h *Handler) Meta(c *gin.Context) {
 	base.OK(c, admindto.MetaResponse{
-		Permissions:             rbac.Catalog,
-		ConsumableTypes:         adminsvc.ConsumableTypes,
-		DurationTypes:           adminsvc.DurationTypes,
+		Permissions:     rbac.Catalog,
+		ConsumableTypes: adminsvc.ConsumableTypes,
+		ProductKinds:    []string{string(entities.ProductSubscription), string(entities.ProductConsumable)},
+		OrderStatuses:   orderStatuses(),
+		Platforms:       []string{string(entities.PlatformWeb), string(entities.PlatformIOS), string(entities.PlatformAndroid)},
+		MethodGroups: []string{
+			string(entities.MethodGroupQRIS), string(entities.MethodGroupEwallet), string(entities.MethodGroupVA),
+			string(entities.MethodGroupCard), string(entities.MethodGroupStore),
+		},
 		AnnouncementFrequencies: adminsvc.AnnouncementFrequencies,
 		AnnouncementAudiences:   adminsvc.AnnouncementAudiences,
 		AnnouncementAppTargets:  adminsvc.AnnouncementAppTargets,

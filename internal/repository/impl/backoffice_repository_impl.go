@@ -99,7 +99,7 @@ func (r *backofficeRepository) GrantSubscription(ctx context.Context, userID, pl
 		// One subscription row per user: replace plan and period.
 		return tx.Clauses(clause.OnConflict{
 			Columns:   []clause.Column{{Name: "user_id"}},
-			DoUpdates: clause.AssignmentColumns([]string{"plan_id", "started_at", "expired_at", "is_active", "source", "promotion_id", "deleted_at", "updated_at"}),
+			DoUpdates: clause.AssignmentColumns([]string{"plan_id", "started_at", "expired_at", "is_active", "source", "promotion_id", "order_id", "deleted_at", "updated_at"}),
 		}).Create(&sub).Error
 	})
 }
@@ -211,13 +211,13 @@ func NewCatalogRepository(db *gorm.DB) repository.CatalogRepository {
 
 func (r *catalogRepository) ListPlans(ctx context.Context) ([]entities.SubscriptionPlan, error) {
 	var plans []entities.SubscriptionPlan
-	err := r.db.WithContext(ctx).Preload("Prices").Preload("Features").Order("rank DESC, name ASC").Find(&plans).Error
+	err := r.db.WithContext(ctx).Preload("Features").Order("rank DESC, name ASC").Find(&plans).Error
 	return plans, err
 }
 
 func (r *catalogRepository) GetPlan(ctx context.Context, id uuid.UUID) (*entities.SubscriptionPlan, error) {
 	var plan entities.SubscriptionPlan
-	if err := r.db.WithContext(ctx).Preload("Prices").Preload("Features").First(&plan, "id = ?", id).Error; err != nil {
+	if err := r.db.WithContext(ctx).Preload("Features").First(&plan, "id = ?", id).Error; err != nil {
 		return nil, err
 	}
 	return &plan, nil
@@ -225,27 +225,15 @@ func (r *catalogRepository) GetPlan(ctx context.Context, id uuid.UUID) (*entitie
 
 func (r *catalogRepository) SavePlan(ctx context.Context, plan *entities.SubscriptionPlan) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Omit("Prices", "Features", "CreatedAt").Save(plan).Error; err != nil {
-			return err
-		}
-		if err := tx.Where("plan_id = ?", plan.ID).Delete(&entities.SubscriptionPrice{}).Error; err != nil {
+		if err := tx.Omit("Features", "CreatedAt").Save(plan).Error; err != nil {
 			return err
 		}
 		if err := tx.Where("plan_id = ?", plan.ID).Delete(&entities.SubscriptionPlanFeature{}).Error; err != nil {
 			return err
 		}
-		for i := range plan.Prices {
-			plan.Prices[i].ID = uuid.Nil
-			plan.Prices[i].PlanID = plan.ID
-		}
 		for i := range plan.Features {
 			plan.Features[i].ID = uuid.Nil
 			plan.Features[i].PlanID = plan.ID
-		}
-		if len(plan.Prices) > 0 {
-			if err := tx.Create(&plan.Prices).Error; err != nil {
-				return err
-			}
 		}
 		if len(plan.Features) > 0 {
 			if err := tx.Create(&plan.Features).Error; err != nil {
@@ -256,26 +244,35 @@ func (r *catalogRepository) SavePlan(ctx context.Context, plan *entities.Subscri
 	})
 }
 
-func (r *catalogRepository) ListPackages(ctx context.Context) ([]entities.ConsumablePackage, error) {
-	var pkgs []entities.ConsumablePackage
-	err := r.db.WithContext(ctx).Order("item_type ASC, amount ASC").Find(&pkgs).Error
-	return pkgs, err
+func (r *catalogRepository) ListProducts(ctx context.Context) ([]entities.Product, error) {
+	var products []entities.Product
+	err := r.db.WithContext(ctx).Preload("Plan").Order("kind DESC, sort_order, price, code").Find(&products).Error
+	return products, err
 }
 
-func (r *catalogRepository) GetPackage(ctx context.Context, id uuid.UUID) (*entities.ConsumablePackage, error) {
-	var pkg entities.ConsumablePackage
-	if err := r.db.WithContext(ctx).First(&pkg, "id = ?", id).Error; err != nil {
+func (r *catalogRepository) GetProduct(ctx context.Context, id uuid.UUID) (*entities.Product, error) {
+	var product entities.Product
+	if err := r.db.WithContext(ctx).Preload("Plan").First(&product, "id = ?", id).Error; err != nil {
 		return nil, err
 	}
-	return &pkg, nil
+	return &product, nil
 }
 
-func (r *catalogRepository) SavePackage(ctx context.Context, pkg *entities.ConsumablePackage) error {
-	return r.db.WithContext(ctx).Omit("CreatedAt").Save(pkg).Error
+func (r *catalogRepository) SaveProduct(ctx context.Context, product *entities.Product) error {
+	if product.CreatedAt.IsZero() {
+		return r.db.WithContext(ctx).Omit("Plan").Create(product).Error
+	}
+	return r.db.WithContext(ctx).Omit("Plan", "CreatedAt").Save(product).Error
 }
 
-func (r *catalogRepository) DeletePackage(ctx context.Context, id uuid.UUID) error {
-	return r.db.WithContext(ctx).Delete(&entities.ConsumablePackage{}, "id = ?", id).Error
+func (r *catalogRepository) DeleteProduct(ctx context.Context, id uuid.UUID) error {
+	return r.db.WithContext(ctx).Delete(&entities.Product{}, "id = ?", id).Error
+}
+
+func (r *catalogRepository) ProductHasOrders(ctx context.Context, id uuid.UUID) (bool, error) {
+	var exists bool
+	err := r.db.WithContext(ctx).Raw("SELECT EXISTS (SELECT 1 FROM orders WHERE product_id = ?)", id).Scan(&exists).Error
+	return exists, err
 }
 
 func (r *backofficeRepository) UserBlocks(ctx context.Context, userID uuid.UUID) (repository.UserBlocks, error) {

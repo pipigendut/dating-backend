@@ -79,40 +79,13 @@ func (r *subscriptionRepository) GetActiveBoost(ctx context.Context, entityID uu
 	return &boost, nil
 }
 
-// Store / Monetization
-
-func (r *subscriptionRepository) GetAllPlans(ctx context.Context) ([]entities.SubscriptionPlan, error) {
-	var plans []entities.SubscriptionPlan
+func (r *subscriptionRepository) ActiveProducts(ctx context.Context) ([]entities.Product, error) {
+	var products []entities.Product
 	err := r.db.WithContext(ctx).
-		Preload("Features").
-		Preload("Prices").
-		Where("is_active = ?", true).
-		Find(&plans).Error
-	return plans, err
-}
-
-func (r *subscriptionRepository) GetPlanByID(ctx context.Context, id uuid.UUID) (*entities.SubscriptionPlan, error) {
-	var plan entities.SubscriptionPlan
-	err := r.db.WithContext(ctx).
-		Preload("Features").
-		Preload("Prices").
-		Where("id = ? AND is_active = ?", id, true).
-		First(&plan).Error
-	return &plan, err
-}
-
-func (r *subscriptionRepository) GetConsumablePackages(ctx context.Context) ([]entities.ConsumablePackage, error) {
-	var packages []entities.ConsumablePackage
-	err := r.db.WithContext(ctx).
-		Where("is_active = ?", true).
-		Find(&packages).Error
-	return packages, err
-}
-
-func (r *subscriptionRepository) GetConsumablePackageByID(ctx context.Context, id uuid.UUID) (*entities.ConsumablePackage, error) {
-	var pkg entities.ConsumablePackage
-	err := r.db.WithContext(ctx).
-		Where("id = ? AND is_active = ?", id, true).
-		First(&pkg).Error
-	return &pkg, err
+		Preload("Plan.Features", "is_active").
+		Joins("LEFT JOIN subscription_plans sp ON sp.id = products.plan_id").
+		Where("products.is_active AND (products.plan_id IS NULL OR sp.is_active)").
+		Order("products.sort_order, products.price, products.code").
+		Find(&products).Error
+	return products, err
 }

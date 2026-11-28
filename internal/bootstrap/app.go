@@ -14,6 +14,7 @@ import (
 	"github.com/hibiken/asynq"
 	"github.com/pipigendut/dating-backend/internal/delivery/http/middleware"
 	"github.com/pipigendut/dating-backend/internal/entities"
+	"github.com/pipigendut/dating-backend/internal/payments"
 	"github.com/pipigendut/dating-backend/internal/repository"
 	"github.com/pipigendut/dating-backend/internal/services"
 	wshub "github.com/pipigendut/dating-backend/internal/websocket/hub"
@@ -52,6 +53,7 @@ func NewApp() *App {
 	// Services and Handlers
 	svcs := initServices(infra, repos, asynqClient, chatHub, mediaSvc)
 	handlersV1 := initHandlersV1(infra, repos, svcs)
+	go expirePendingOrders(svcs.Payments)
 
 	if err := auth.ValidateConfig(infra.AppEnv); err != nil {
 		log.Fatalf("Refusing to start: %v", err)
@@ -205,6 +207,24 @@ func purgeEndedChats(chats repository.ChatRepository) {
 			if total > 0 {
 				log.Printf("[Chat] purged %d %s", total, p.what)
 			}
+		}
+	}
+}
+
+// expirePendingOrders periodically settles payment orders left pending past
+// their deadline: each is checked with its gateway, then expired if still
+// unpaid. Every instance runs it; settling an order twice changes nothing.
+func expirePendingOrders(p *payments.Service) {
+	ticker := time.NewTicker(5 * time.Minute)
+	defer ticker.Stop()
+	for range ticker.C {
+		n, err := p.ExpireOrders(context.Background())
+		if err != nil {
+			log.Printf("[Payments] expiring pending orders failed: %v", err)
+			continue
+		}
+		if n > 0 {
+			log.Printf("[Payments] settled %d pending order(s) past their deadline", n)
 		}
 	}
 }

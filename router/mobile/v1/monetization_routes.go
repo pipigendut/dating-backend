@@ -3,14 +3,13 @@ package v1
 import "github.com/gin-gonic/gin"
 
 func registerMonetizationRoutes(v1 *gin.RouterGroup, h *Handlers, cfg RouterConfig) {
+	// The catalog is shown before signing in too.
+	v1.GET("/products", cfg.BasicAuthMiddleware, h.Monetization.GetProducts)
+
+	// Plans and packs are given only by a verified payment (registerPaymentRoutes)
+	// or from the dashboard (users.grant).
 	mon := v1.Group("/monetization")
 	{
-		// These endpoints use Basic Auth (Basic Token)
-		mon.GET("/plans", cfg.BasicAuthMiddleware, h.Monetization.GetPlans)
-		mon.GET("/consumables", cfg.BasicAuthMiddleware, h.Monetization.GetConsumableItems)
-
-		// Plans and packs are bought only through a verified payment (none yet);
-		// until then they are given from the dashboard (users.grant).
 		mon.GET("/status", cfg.AuthMiddleware, h.Monetization.GetStatus)
 	}
 

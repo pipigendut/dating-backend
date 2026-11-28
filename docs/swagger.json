@@ -2833,56 +2833,6 @@
                 }
             }
         },
-        "/monetization/consumables": {
-            "get": {
-                "security": [
-                    {
-                        "BasicAuth": []
-                    }
-                ],
-                "description": "Get a list of all buyable consumable packets (boosts, crushes)",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Monetization"
-                ],
-                "summary": "List all consumable items",
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/base.BaseResponse"
-                        }
-                    }
-                }
-            }
-        },
-        "/monetization/plans": {
-            "get": {
-                "security": [
-                    {
-                        "BasicAuth": []
-                    }
-                ],
-                "description": "Get a list of all available subscription plans with prices and features",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Monetization"
-                ],
-                "summary": "List all subscription plans",
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/base.BaseResponse"
-                        }
-                    }
-                }
-            }
-        },
         "/monetization/status": {
             "get": {
                 "security": [
@@ -2902,6 +2852,344 @@
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/payments/methods": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The platform is the X-Client-Platform header. A method of group \"store\" is bought with the store SDK (store_product_id); every other one with POST /payments/orders.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "payments"
+                ],
+                "summary": "Ways to pay for a product on this platform",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "example": "premium_1m",
+                        "description": "Product code",
+                        "name": "product",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "enum": [
+                            "web",
+                            "ios",
+                            "android"
+                        ],
+                        "type": "string",
+                        "description": "Platform",
+                        "name": "X-Client-Platform",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/dtov1.PaymentMethodItem"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "No such product for sale",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/payments/orders": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "payments"
+                ],
+                "summary": "Your orders, newest first (web orders and store purchases)",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "default": 1,
+                        "description": "Page",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Page size",
+                        "name": "page_size",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dtov1.OrderListResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Creates a pending order and starts the payment with the method's provider. The response carries what the user needs to pay (redirect URL, QR string, virtual account number...) and the deadline. What was bought is given once the provider confirms the payment; poll GET /payments/orders/{id}.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "payments"
+                ],
+                "summary": "Order a product, to pay with a web payment method",
+                "parameters": [
+                    {
+                        "enum": [
+                            "web",
+                            "ios",
+                            "android"
+                        ],
+                        "type": "string",
+                        "description": "Platform",
+                        "name": "X-Client-Platform",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Product and method codes",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dtov1.CreateOrderRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dtov1.OrderResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "No platform, or a store method (buy it in the store)",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "No such product for sale",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "The method isn't available on this platform",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "The provider did not start the payment",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/payments/orders/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "payments"
+                ],
+                "summary": "One of your orders",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Order ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dtov1.OrderResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/payments/webhooks/{provider}": {
+            "post": {
+                "description": "Called by the providers, not the app. The notification is verified by the provider's adapter, recorded, and applied; a repeated one is acknowledged and ignored.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "payments"
+                ],
+                "summary": "Notifications from a payment provider",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "example": "midtrans",
+                        "description": "Provider code",
+                        "name": "provider",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Not a valid notification",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Unknown provider",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/products": {
+            "get": {
+                "security": [
+                    {
+                        "BasicAuth": []
+                    }
+                ],
+                "description": "Active plans with their features and the products selling them for a number of days, and boost and crush products. On the web a product is paid as an order (POST /payments/orders); in the app stores it is bought with the store SDK by its store product ID.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Monetization"
+                ],
+                "summary": "What is for sale",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dtov1.CatalogResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 }
@@ -4096,6 +4384,23 @@
                 }
             }
         },
+        "dtov1.CatalogResponse": {
+            "type": "object",
+            "properties": {
+                "consumables": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dtov1.ProductItem"
+                    }
+                },
+                "plans": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dtov1.PlanOffer"
+                    }
+                }
+            }
+        },
         "dtov1.CheckEmailRequest": {
             "type": "object",
             "required": [
@@ -4230,6 +4535,23 @@
                 "size_bytes": {
                     "type": "integer",
                     "example": 482113
+                }
+            }
+        },
+        "dtov1.CreateOrderRequest": {
+            "type": "object",
+            "required": [
+                "method",
+                "product"
+            ],
+            "properties": {
+                "method": {
+                    "type": "string",
+                    "example": "qris"
+                },
+                "product": {
+                    "type": "string",
+                    "example": "premium_1m"
                 }
             }
         },
@@ -5129,6 +5451,105 @@
                 }
             }
         },
+        "dtov1.OrderListResponse": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dtov1.OrderResponse"
+                    }
+                },
+                "page": {
+                    "type": "integer"
+                },
+                "page_size": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "dtov1.OrderResponse": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "type": "number",
+                    "example": 20000
+                },
+                "checkout": {
+                    "$ref": "#/definitions/entities.Checkout"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "currency": {
+                    "type": "string",
+                    "example": "IDR"
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "failure_reason": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "method": {
+                    "type": "string",
+                    "example": "qris"
+                },
+                "number": {
+                    "type": "string",
+                    "example": "SWP-20261128-K7Q2MX"
+                },
+                "paid_at": {
+                    "type": "string"
+                },
+                "product": {
+                    "$ref": "#/definitions/entities.ProductSnapshot"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "pending",
+                        "paid",
+                        "failed",
+                        "expired",
+                        "canceled",
+                        "refunded"
+                    ]
+                }
+            }
+        },
+        "dtov1.PaymentMethodItem": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "example": "qris"
+                },
+                "group": {
+                    "type": "string",
+                    "enum": [
+                        "qris",
+                        "ewallet",
+                        "va",
+                        "card",
+                        "store"
+                    ]
+                },
+                "name": {
+                    "type": "string",
+                    "example": "QRIS"
+                },
+                "store_product_id": {
+                    "type": "string"
+                }
+            }
+        },
         "dtov1.PhotoRequest": {
             "type": "object",
             "properties": {
@@ -5160,6 +5581,57 @@
                 }
             }
         },
+        "dtov1.PlanFeature": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "type": "integer"
+                },
+                "category": {
+                    "type": "string"
+                },
+                "display_title": {
+                    "type": "string"
+                },
+                "feature_key": {
+                    "type": "string",
+                    "example": "see_likes"
+                },
+                "icon": {
+                    "type": "string"
+                },
+                "is_consumable": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "dtov1.PlanOffer": {
+            "type": "object",
+            "properties": {
+                "features": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dtov1.PlanFeature"
+                    }
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Premium"
+                },
+                "products": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dtov1.ProductItem"
+                    }
+                },
+                "rank": {
+                    "type": "integer"
+                }
+            }
+        },
         "dtov1.PresenceResponse": {
             "type": "object",
             "properties": {
@@ -5171,6 +5643,54 @@
                 },
                 "user_id": {
                     "type": "string"
+                }
+            }
+        },
+        "dtov1.ProductItem": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "type": "integer"
+                },
+                "apple_product_id": {
+                    "type": "string"
+                },
+                "code": {
+                    "type": "string",
+                    "example": "premium_1m"
+                },
+                "currency": {
+                    "type": "string",
+                    "example": "IDR"
+                },
+                "days": {
+                    "type": "integer",
+                    "example": 30
+                },
+                "google_product_id": {
+                    "type": "string"
+                },
+                "item_type": {
+                    "type": "string",
+                    "enum": [
+                        "boost",
+                        "crush"
+                    ]
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "subscription",
+                        "consumable"
+                    ]
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Premium, 1 month"
+                },
+                "price": {
+                    "type": "number",
+                    "example": 20000
                 }
             }
         },
@@ -5672,6 +6192,36 @@
                 }
             }
         },
+        "entities.Checkout": {
+            "type": "object",
+            "properties": {
+                "bank": {
+                    "type": "string"
+                },
+                "bill_key": {
+                    "type": "string"
+                },
+                "biller_code": {
+                    "description": "BillerCode and BillKey pay a Mandiri bill.",
+                    "type": "string"
+                },
+                "deeplink": {
+                    "type": "string"
+                },
+                "qr_image_url": {
+                    "type": "string"
+                },
+                "qr_string": {
+                    "type": "string"
+                },
+                "redirect_url": {
+                    "type": "string"
+                },
+                "va_number": {
+                    "type": "string"
+                }
+            }
+        },
         "entities.MessageMetadata": {
             "type": "object",
             "properties": {
@@ -5700,6 +6250,43 @@
                 "MessageTypeGif",
                 "MessageTypeVideo"
             ]
+        },
+        "entities.ProductKind": {
+            "type": "string",
+            "enum": [
+                "subscription",
+                "consumable"
+            ],
+            "x-enum-varnames": [
+                "ProductSubscription",
+                "ProductConsumable"
+            ]
+        },
+        "entities.ProductSnapshot": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "type": "integer"
+                },
+                "code": {
+                    "type": "string"
+                },
+                "days": {
+                    "type": "integer"
+                },
+                "item_type": {
+                    "type": "string"
+                },
+                "kind": {
+                    "$ref": "#/definitions/entities.ProductKind"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "plan_name": {
+                    "type": "string"
+                }
+            }
         },
         "entities.UserStatus": {
             "type": "string",

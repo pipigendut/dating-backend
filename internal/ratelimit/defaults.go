@@ -38,6 +38,8 @@ var Defaults = map[string]Default{
 	"auth-refresh":          ip(60, time.Minute),
 	"media-public-upload":   ip(30, time.Minute), // uploads during registration
 	"group-invite-validate": ip(30, time.Minute), // against guessing invite codes
+	// Payment providers' notifications: few senders, bursts after an outage.
+	"payment-webhook": ip(600, time.Minute),
 
 	// ---- app, signed in (per user) ----
 	// Baseline: every signed-in request counts here as well as in its route's limit.
@@ -71,7 +73,7 @@ var Defaults = map[string]Default{
 	"group-invite":        user(30, time.Hour),
 	"group-invite-accept": user(20, time.Minute),
 
-	"purchase": user(10, time.Minute), // purchases and boosts
+	"purchase": user(10, time.Minute), // payment orders and boosts
 
 	"event-like":            user(120, time.Minute), // like and unlike
 	"event-comment":         user(30, time.Minute),

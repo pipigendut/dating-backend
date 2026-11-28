@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -323,14 +324,7 @@ func validateConfigValue(key string, value json.RawMessage) error {
 	return nil
 }
 
-// ---- catalog: plans and packages -------------------------------------------
-
-type PriceInput struct {
-	DurationType string
-	Price        float64
-	Currency     string
-	ExternalSlug string
-}
+// ---- catalog: plans and products ----------------------------------------------
 
 type FeatureInput struct {
 	FeatureKey   string
@@ -346,22 +340,29 @@ type SavePlanInput struct {
 	Name     string
 	IsActive bool
 	Rank     int
-	Prices   []PriceInput
 	Features []FeatureInput
 }
 
-type SavePackageInput struct {
-	Name     string
-	ItemType string
-	Amount   int
-	Price    float64
-	IsActive bool
+// SaveProductInput is a product: Days of PlanID for a subscription, Amount
+// of ItemType for a consumable.
+type SaveProductInput struct {
+	Code            string
+	Name            string
+	Kind            entities.ProductKind
+	PlanID          *uuid.UUID
+	Days            int
+	ItemType        string
+	Amount          int
+	Price           float64
+	Currency        string
+	AppleProductID  string
+	GoogleProductID string
+	IsActive        bool
+	SortOrder       int
 }
 
-// DurationTypes are the billing periods a plan price can have.
-var DurationTypes = []string{"weekly", "monthly", "quarterly", "yearly"}
-
-// CatalogService manages subscription plans and consumable packages.
+// CatalogService manages subscription plans and the products that sell them,
+// boosts and crushes.
 type CatalogService struct {
 	catalog    repository.CatalogRepository
 	backoffice repository.BackofficeRepository
@@ -407,31 +408,6 @@ func (s *CatalogService) savePlan(ctx context.Context, actor Actor, plan *entiti
 	plan.IsActive = in.IsActive
 	plan.Rank = in.Rank
 
-	plan.Prices = plan.Prices[:0]
-	seenDuration := map[string]bool{}
-	for _, p := range in.Prices {
-		duration := strings.ToLower(strings.TrimSpace(p.DurationType))
-		if !contains(DurationTypes, duration) {
-			return nil, fmt.Errorf("%w: duration_type must be one of %v", ErrValidation, DurationTypes)
-		}
-		if seenDuration[duration] {
-			return nil, fmt.Errorf("%w: only one %s price per plan", ErrValidation, duration)
-		}
-		seenDuration[duration] = true
-		if p.Price < 0 {
-			return nil, fmt.Errorf("%w: price cannot be negative", ErrValidation)
-		}
-		currency := strings.ToUpper(strings.TrimSpace(p.Currency))
-		if currency == "" {
-			currency = "USD"
-		}
-		slug := strings.TrimSpace(p.ExternalSlug)
-		if slug == "" {
-			return nil, fmt.Errorf("%w: external_slug (the store product ID) is required", ErrValidation)
-		}
-		plan.Prices = append(plan.Prices, entities.SubscriptionPrice{DurationType: duration, Price: p.Price, Currency: currency, ExternalSlug: slug})
-	}
-
 	plan.Features = plan.Features[:0]
 	seenFeature := map[string]bool{}
 	for _, f := range in.Features {
@@ -455,7 +431,7 @@ func (s *CatalogService) savePlan(ctx context.Context, actor Actor, plan *entiti
 
 	if err := s.catalog.SavePlan(ctx, plan); err != nil {
 		if isUniqueViolation(err) {
-			return nil, fmt.Errorf("%w: a plan name or store product ID is already used", ErrConflict)
+			return nil, fmt.Errorf("%w: a plan with this name exists", ErrConflict)
 		}
 		return nil, err
 	}
@@ -463,57 +439,122 @@ func (s *CatalogService) savePlan(ctx context.Context, actor Actor, plan *entiti
 	return s.GetPlan(ctx, plan.ID)
 }
 
-func (s *CatalogService) ListPackages(ctx context.Context) ([]entities.ConsumablePackage, error) {
-	return s.catalog.ListPackages(ctx)
+func (s *CatalogService) ListProducts(ctx context.Context) ([]entities.Product, error) {
+	return s.catalog.ListProducts(ctx)
 }
 
-func (s *CatalogService) CreatePackage(ctx context.Context, actor Actor, in SavePackageInput) (*entities.ConsumablePackage, error) {
-	pkg := &entities.ConsumablePackage{}
-	pkg.ID = uuid.New()
-	return s.savePackage(ctx, actor, pkg, in)
-}
-
-func (s *CatalogService) UpdatePackage(ctx context.Context, actor Actor, id uuid.UUID, in SavePackageInput) (*entities.ConsumablePackage, error) {
-	pkg, err := s.catalog.GetPackage(ctx, id)
+func (s *CatalogService) GetProduct(ctx context.Context, id uuid.UUID) (*entities.Product, error) {
+	p, err := s.catalog.GetProduct(ctx, id)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, fmt.Errorf("%w: package", ErrNotFound)
+		return nil, fmt.Errorf("%w: product", ErrNotFound)
 	}
+	return p, err
+}
+
+func (s *CatalogService) CreateProduct(ctx context.Context, actor Actor, in SaveProductInput) (*entities.Product, error) {
+	p := &entities.Product{}
+	p.ID = uuid.New()
+	return s.saveProduct(ctx, actor, p, in)
+}
+
+func (s *CatalogService) UpdateProduct(ctx context.Context, actor Actor, id uuid.UUID, in SaveProductInput) (*entities.Product, error) {
+	p, err := s.GetProduct(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	return s.savePackage(ctx, actor, pkg, in)
+	return s.saveProduct(ctx, actor, p, in)
 }
 
-func (s *CatalogService) DeletePackage(ctx context.Context, actor Actor, id uuid.UUID) error {
-	if _, err := s.catalog.GetPackage(ctx, id); errors.Is(err, gorm.ErrRecordNotFound) {
-		return fmt.Errorf("%w: package", ErrNotFound)
-	}
-	if err := s.catalog.DeletePackage(ctx, id); err != nil {
+// DeleteProduct deletes a product nobody has bought. One that was bought is
+// in the ledger, so it is switched off instead.
+func (s *CatalogService) DeleteProduct(ctx context.Context, actor Actor, id uuid.UUID) error {
+	p, err := s.GetProduct(ctx, id)
+	if err != nil {
 		return err
 	}
-	s.auditor.Record(ctx, actor, ActionPackageDelete, "package", id.String(), nil)
+	bought, err := s.catalog.ProductHasOrders(ctx, id)
+	if err != nil {
+		return err
+	}
+	if bought {
+		return fmt.Errorf("%w: this product has orders; switch it off instead", ErrConflict)
+	}
+	if err := s.catalog.DeleteProduct(ctx, id); err != nil {
+		return err
+	}
+	s.auditor.Record(ctx, actor, ActionProductDelete, "product", id.String(), map[string]any{"code": p.Code})
 	return nil
 }
 
-func (s *CatalogService) savePackage(ctx context.Context, actor Actor, pkg *entities.ConsumablePackage, in SavePackageInput) (*entities.ConsumablePackage, error) {
-	name := strings.TrimSpace(in.Name)
-	itemType := strings.ToLower(strings.TrimSpace(in.ItemType))
-	switch {
-	case name == "":
-		return nil, fmt.Errorf("%w: name is required", ErrValidation)
-	case !contains(ConsumableTypes, itemType):
-		return nil, fmt.Errorf("%w: item_type must be one of %v", ErrValidation, ConsumableTypes)
-	case in.Amount < 1:
-		return nil, fmt.Errorf("%w: amount must be at least 1", ErrValidation)
-	case in.Price < 0:
-		return nil, fmt.Errorf("%w: price cannot be negative", ErrValidation)
+var productCode = regexp.MustCompile(`^[a-z0-9_]{1,64}$`)
+var currencyCode = regexp.MustCompile(`^[A-Z]{3}$`)
+
+func optionalString(s string) *string {
+	if s = strings.TrimSpace(s); s == "" {
+		return nil
 	}
-	pkg.Name, pkg.ItemType, pkg.Amount, pkg.Price, pkg.IsActive = name, itemType, in.Amount, in.Price, in.IsActive
-	if err := s.catalog.SavePackage(ctx, pkg); err != nil {
+	return &s
+}
+
+func (s *CatalogService) saveProduct(ctx context.Context, actor Actor, p *entities.Product, in SaveProductInput) (*entities.Product, error) {
+	code := strings.ToLower(strings.TrimSpace(in.Code))
+	name := strings.TrimSpace(in.Name)
+	currency := strings.ToUpper(strings.TrimSpace(in.Currency))
+	if currency == "" {
+		currency = "IDR"
+	}
+	switch {
+	case !productCode.MatchString(code):
+		return nil, fmt.Errorf("%w: code must be lower case letters, digits and _ (e.g. premium_1m)", ErrValidation)
+	case name == "" || len(name) > 120:
+		return nil, fmt.Errorf("%w: name is required (at most 120 characters)", ErrValidation)
+	case in.Price < 0 || in.Price >= 1e12:
+		return nil, fmt.Errorf("%w: price must be zero or more", ErrValidation)
+	case !currencyCode.MatchString(currency):
+		return nil, fmt.Errorf("%w: currency must be a three-letter code such as IDR", ErrValidation)
+	}
+	p.Code, p.Name, p.Kind = code, name, in.Kind
+	p.Price, p.Currency = entities.RoundMoney(in.Price), currency
+	p.AppleProductID, p.GoogleProductID = optionalString(in.AppleProductID), optionalString(in.GoogleProductID)
+	p.IsActive, p.SortOrder = in.IsActive, in.SortOrder
+	switch in.Kind {
+	case entities.ProductSubscription:
+		if in.PlanID == nil {
+			return nil, fmt.Errorf("%w: a subscription product needs a plan_id", ErrValidation)
+		}
+		if in.Days < 1 || in.Days > 3650 {
+			return nil, fmt.Errorf("%w: a subscription product gives between 1 and 3650 days", ErrValidation)
+		}
+		if _, err := s.catalog.GetPlan(ctx, *in.PlanID); errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, fmt.Errorf("%w: the plan does not exist", ErrValidation)
+		} else if err != nil {
+			return nil, err
+		}
+		planID, days := *in.PlanID, in.Days
+		p.PlanID, p.Days, p.ItemType, p.Amount = &planID, &days, nil, nil
+	case entities.ProductConsumable:
+		itemType := strings.ToLower(strings.TrimSpace(in.ItemType))
+		if !contains(ConsumableTypes, itemType) {
+			return nil, fmt.Errorf("%w: item_type must be one of %v", ErrValidation, ConsumableTypes)
+		}
+		if in.Amount < 1 || in.Amount > 1000 {
+			return nil, fmt.Errorf("%w: a consumable product gives between 1 and 1000", ErrValidation)
+		}
+		amount := in.Amount
+		p.PlanID, p.Days, p.ItemType, p.Amount = nil, nil, &itemType, &amount
+	default:
+		return nil, fmt.Errorf("%w: kind must be subscription or consumable", ErrValidation)
+	}
+	if err := s.catalog.SaveProduct(ctx, p); err != nil {
+		if isUniqueViolation(err) {
+			return nil, fmt.Errorf("%w: the code or a store product ID is already used by another product", ErrConflict)
+		}
 		return nil, err
 	}
-	s.auditor.Record(ctx, actor, ActionPackageSave, "package", pkg.ID.String(), map[string]any{"name": name, "item_type": itemType, "amount": in.Amount, "price": in.Price})
-	return pkg, nil
+	s.auditor.Record(ctx, actor, ActionProductSave, "product", p.ID.String(), map[string]any{
+		"code": p.Code, "kind": p.Kind, "price": p.Price, "currency": p.Currency, "is_active": p.IsActive,
+	})
+	return s.GetProduct(ctx, p.ID)
 }
 
 func (s *CatalogService) ListUserSubscriptions(ctx context.Context, activeOnly bool, page repository.Page) ([]entities.UserSubscription, int64, error) {

@@ -11,6 +11,7 @@ import (
 	adminhandler "github.com/pipigendut/dating-backend/internal/delivery/http/handler/admin"
 	"github.com/pipigendut/dating-backend/internal/delivery/http/middleware"
 	"github.com/pipigendut/dating-backend/internal/infra/seeds"
+	"github.com/pipigendut/dating-backend/internal/payments"
 	"github.com/pipigendut/dating-backend/internal/providers/gif"
 	"github.com/pipigendut/dating-backend/internal/providers/gif/klipy"
 	"github.com/pipigendut/dating-backend/internal/ratelimit"
@@ -43,6 +44,7 @@ type Services struct {
 	Block              *services.BlockService
 	Report             *services.ReportService
 	Event              *services.EventService
+	Payments           *payments.Service
 }
 
 // initServices initializes all service layer implementations
@@ -152,7 +154,15 @@ func initServices(infra *Infrastructure, repos *Repositories, asynqClient *asynq
 		Block:              blockSvc,
 		Report:             reportSvc,
 		Event:              services.NewEventService(repos.Event, repos.User, repos.Block, reportSvc, notifySvc),
+		Payments:           payments.NewService(infra.DB, initPaymentProviders()),
 	}
+}
+
+// initPaymentProviders registers the payment provider adapters whose
+// credentials are set in the environment. Providers without one stay listed
+// in the dashboard as not configured and cannot be switched on.
+func initPaymentProviders() *payments.Registry {
+	return payments.NewRegistry()
 }
 
 // initAdmin builds the admin dashboard API: its services and handler.
@@ -171,6 +181,7 @@ func initAdmin(infra *Infrastructure, repos *Repositories, svcs *Services, chatH
 		Media:         adminsvc.NewMediaService(repos.Backoffice, svcs.Media, auditor),
 		Configs:       adminsvc.NewConfigService(svcs.Config, func() error { return seeds.SeedMasterData(infra.DB) }, auditor).WithRateLimits(svcs.RateLimiter.Catalog()),
 		Catalog:       adminsvc.NewCatalogService(repos.Catalog, repos.Backoffice, auditor),
+		Payments:      adminsvc.NewPaymentService(svcs.Payments, auditor),
 		Promotions:    adminsvc.NewPromotionService(repos.Promotion, repos.Catalog, auditor),
 		Announcements: adminsvc.NewAnnouncementService(repos.Announcement, svcs.Media, auditor),
 		Stats:         adminsvc.NewStatsService(repos.Backoffice, svcs.Verify),

@@ -69,17 +69,6 @@ CREATE TABLE auth_providers (
     provider_user_id character varying(255)
 );
 
-CREATE TABLE consumable_packages (
-    id uuid NOT NULL,
-    created_at timestamp with time zone,
-    updated_at timestamp with time zone,
-    name text,
-    item_type character varying(255) NOT NULL,
-    amount integer NOT NULL,
-    price numeric NOT NULL,
-    is_active boolean DEFAULT true
-);
-
 CREATE TABLE conversation_participants (
     id uuid NOT NULL,
     created_at timestamp with time zone,
@@ -470,17 +459,6 @@ CREATE TABLE subscription_plans (
     rank integer DEFAULT 0 NOT NULL
 );
 
-CREATE TABLE subscription_prices (
-    id uuid NOT NULL,
-    created_at timestamp with time zone,
-    updated_at timestamp with time zone,
-    plan_id uuid NOT NULL,
-    duration_type text NOT NULL,
-    price numeric NOT NULL,
-    currency character varying(10) DEFAULT 'USD'::character varying,
-    external_slug character varying(255)
-);
-
 CREATE TABLE swipes (
     id uuid NOT NULL,
     created_at timestamp with time zone,
@@ -573,6 +551,7 @@ CREATE TABLE user_subscriptions (
     is_active boolean DEFAULT true,
     source character varying(10) NOT NULL,
     promotion_id uuid,
+    order_id uuid,
     CONSTRAINT user_subscriptions_source_check CHECK (((source)::text = ANY ((ARRAY['paid'::character varying, 'admin'::character varying, 'promo'::character varying])::text[])))
 );
 
@@ -645,9 +624,6 @@ ALTER TABLE ONLY app_configs
 
 ALTER TABLE ONLY auth_providers
     ADD CONSTRAINT auth_providers_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY consumable_packages
-    ADD CONSTRAINT consumable_packages_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY conversation_participants
     ADD CONSTRAINT conversation_participants_pkey PRIMARY KEY (id);
@@ -778,12 +754,6 @@ ALTER TABLE ONLY subscription_plans
 ALTER TABLE ONLY subscription_plans
     ADD CONSTRAINT subscription_plans_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY subscription_prices
-    ADD CONSTRAINT subscription_prices_external_slug_key UNIQUE (external_slug);
-
-ALTER TABLE ONLY subscription_prices
-    ADD CONSTRAINT subscription_prices_pkey PRIMARY KEY (id);
-
 ALTER TABLE ONLY swipes
     ADD CONSTRAINT swipes_pkey PRIMARY KEY (id);
 
@@ -856,12 +826,6 @@ CREATE INDEX idx_auth_providers_created_at ON auth_providers USING btree (create
 CREATE INDEX idx_auth_providers_updated_at ON auth_providers USING btree (updated_at);
 
 CREATE INDEX idx_auth_providers_user_id ON auth_providers USING btree (user_id);
-
-CREATE INDEX idx_consumable_packages_created_at ON consumable_packages USING btree (created_at);
-
-CREATE INDEX idx_consumable_packages_item_type ON consumable_packages USING btree (item_type);
-
-CREATE INDEX idx_consumable_packages_updated_at ON consumable_packages USING btree (updated_at);
 
 CREATE INDEX idx_conv_created ON messages USING btree (conversation_id, created_at);
 
@@ -1103,14 +1067,6 @@ CREATE INDEX idx_subscription_plan_features_updated_at ON subscription_plan_feat
 CREATE INDEX idx_subscription_plans_created_at ON subscription_plans USING btree (created_at);
 
 CREATE INDEX idx_subscription_plans_updated_at ON subscription_plans USING btree (updated_at);
-
-CREATE INDEX idx_subscription_prices_created_at ON subscription_prices USING btree (created_at);
-
-CREATE INDEX idx_subscription_prices_duration_type ON subscription_prices USING btree (duration_type);
-
-CREATE INDEX idx_subscription_prices_plan_id ON subscription_prices USING btree (plan_id);
-
-CREATE INDEX idx_subscription_prices_updated_at ON subscription_prices USING btree (updated_at);
 
 CREATE INDEX idx_swipes_created_at ON swipes USING btree (created_at);
 
@@ -1426,9 +1382,6 @@ ALTER TABLE ONLY role_permissions
 ALTER TABLE ONLY subscription_plan_features
     ADD CONSTRAINT subscription_plan_features_plan_id_fkey FOREIGN KEY (plan_id) REFERENCES subscription_plans(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY subscription_prices
-    ADD CONSTRAINT subscription_prices_plan_id_fkey FOREIGN KEY (plan_id) REFERENCES subscription_plans(id) ON DELETE CASCADE;
-
 ALTER TABLE ONLY swipes
     ADD CONSTRAINT swipes_swiped_entity_id_fkey FOREIGN KEY (swiped_entity_id) REFERENCES entities(id);
 
@@ -1667,6 +1620,238 @@ ALTER TABLE ONLY announcement_views
     ADD CONSTRAINT announcement_views_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
 
 CREATE INDEX idx_announcement_views_user_id ON announcement_views USING btree (user_id);
+
+-- Payments: what is sold (products), who takes the money (providers) and by
+-- which means (methods), every purchase from every channel, web gateway or app
+-- store (orders), and every notification the providers sent (payment_events).
+
+-- A product is how something is sold: days of a plan, or a number of boosts
+-- or crushes, at a price. What a plan gives is its features.
+CREATE TABLE products (
+    id uuid NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL,
+    code character varying(64) NOT NULL,
+    name text NOT NULL,
+    kind character varying(20) NOT NULL,
+    plan_id uuid,
+    days integer,
+    item_type character varying(20),
+    amount integer,
+    price numeric(14,2) NOT NULL,
+    currency character(3) DEFAULT 'IDR'::bpchar NOT NULL,
+    apple_product_id character varying(255),
+    google_product_id character varying(255),
+    is_active boolean DEFAULT true NOT NULL,
+    sort_order integer DEFAULT 0 NOT NULL,
+    CONSTRAINT products_code_check CHECK (((code)::text ~ '^[a-z0-9_]+$'::text)),
+    CONSTRAINT products_kind_check CHECK ((((kind)::text = 'subscription'::text AND plan_id IS NOT NULL AND days > 0 AND item_type IS NULL AND amount IS NULL) OR ((kind)::text = 'consumable'::text AND plan_id IS NULL AND days IS NULL AND (item_type)::text = ANY ((ARRAY['boost'::character varying, 'crush'::character varying])::text[]) AND amount > 0))),
+    CONSTRAINT products_price_check CHECK ((price >= (0)::numeric)),
+    CONSTRAINT products_currency_check CHECK ((currency ~ '^[A-Z]{3}$'::text))
+);
+
+ALTER TABLE ONLY products
+    ADD CONSTRAINT products_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY products
+    ADD CONSTRAINT products_code_key UNIQUE (code);
+
+ALTER TABLE ONLY products
+    ADD CONSTRAINT products_apple_product_id_key UNIQUE (apple_product_id);
+
+ALTER TABLE ONLY products
+    ADD CONSTRAINT products_google_product_id_key UNIQUE (google_product_id);
+
+ALTER TABLE ONLY products
+    ADD CONSTRAINT products_plan_id_fkey FOREIGN KEY (plan_id) REFERENCES subscription_plans(id);
+
+CREATE INDEX idx_products_plan_id ON products USING btree (plan_id);
+
+-- A provider is a company that takes payments: a web gateway the app sends
+-- the user to, or an app store (directly or through an aggregator).
+CREATE TABLE payment_providers (
+    id uuid NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL,
+    code character varying(32) NOT NULL,
+    name text NOT NULL,
+    kind character varying(10) NOT NULL,
+    is_active boolean DEFAULT false NOT NULL,
+    CONSTRAINT payment_providers_code_check CHECK (((code)::text ~ '^[a-z0-9_]+$'::text)),
+    CONSTRAINT payment_providers_kind_check CHECK (((kind)::text = ANY ((ARRAY['gateway'::character varying, 'store'::character varying])::text[])))
+);
+
+ALTER TABLE ONLY payment_providers
+    ADD CONSTRAINT payment_providers_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY payment_providers
+    ADD CONSTRAINT payment_providers_code_key UNIQUE (code);
+
+-- A method is how the user pays (QRIS, a bank's virtual account, the App
+-- Store...). Several providers may support one; exactly one of them handles
+-- it (provider_id), and only one it supports (the foreign key into
+-- provider_methods).
+CREATE TABLE payment_methods (
+    id uuid NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL,
+    code character varying(32) NOT NULL,
+    name text NOT NULL,
+    method_group character varying(10) NOT NULL,
+    platforms text[] DEFAULT '{}'::text[] NOT NULL,
+    is_active boolean DEFAULT false NOT NULL,
+    sort_order integer DEFAULT 0 NOT NULL,
+    provider_id uuid,
+    CONSTRAINT payment_methods_code_check CHECK (((code)::text ~ '^[a-z0-9_]+$'::text)),
+    CONSTRAINT payment_methods_group_check CHECK (((method_group)::text = ANY ((ARRAY['qris'::character varying, 'ewallet'::character varying, 'va'::character varying, 'card'::character varying, 'store'::character varying])::text[]))),
+    CONSTRAINT payment_methods_platforms_check CHECK ((platforms <@ ARRAY['web'::text, 'ios'::text, 'android'::text])),
+    CONSTRAINT payment_methods_active_check CHECK (((NOT is_active) OR (provider_id IS NOT NULL)))
+);
+
+ALTER TABLE ONLY payment_methods
+    ADD CONSTRAINT payment_methods_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY payment_methods
+    ADD CONSTRAINT payment_methods_code_key UNIQUE (code);
+
+-- Which provider supports which method, under what name of its own
+-- (provider_channel, e.g. Midtrans' "echannel" for Mandiri), and at what fee.
+CREATE TABLE provider_methods (
+    provider_id uuid NOT NULL,
+    method_id uuid NOT NULL,
+    provider_channel text NOT NULL,
+    fee_flat numeric(14,2) DEFAULT 0 NOT NULL,
+    fee_percent numeric(5,2) DEFAULT 0 NOT NULL,
+    CONSTRAINT provider_methods_fee_check CHECK (((fee_flat >= (0)::numeric) AND (fee_percent >= (0)::numeric) AND (fee_percent <= (100)::numeric)))
+);
+
+ALTER TABLE ONLY provider_methods
+    ADD CONSTRAINT provider_methods_pkey PRIMARY KEY (provider_id, method_id);
+
+ALTER TABLE ONLY provider_methods
+    ADD CONSTRAINT provider_methods_provider_id_fkey FOREIGN KEY (provider_id) REFERENCES payment_providers(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY provider_methods
+    ADD CONSTRAINT provider_methods_method_id_fkey FOREIGN KEY (method_id) REFERENCES payment_methods(id) ON DELETE CASCADE;
+
+CREATE INDEX idx_provider_methods_method_id ON provider_methods USING btree (method_id);
+
+ALTER TABLE ONLY payment_methods
+    ADD CONSTRAINT payment_methods_provider_fkey FOREIGN KEY (provider_id, id) REFERENCES provider_methods(provider_id, method_id);
+
+-- The one ledger of purchases, from every channel, store renewals included.
+-- product is what was bought as it was then; the catalog may change.
+CREATE TABLE orders (
+    id uuid NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL,
+    number character varying(32) NOT NULL,
+    user_id uuid NOT NULL,
+    product_id uuid NOT NULL,
+    product jsonb NOT NULL,
+    amount numeric(14,2) NOT NULL,
+    currency character(3) NOT NULL,
+    fee numeric(14,2),
+    net numeric(14,2),
+    method_id uuid NOT NULL,
+    provider_id uuid NOT NULL,
+    platform character varying(10) NOT NULL,
+    status character varying(10) DEFAULT 'pending'::character varying NOT NULL,
+    provider_ref character varying(255),
+    checkout jsonb,
+    store_original_ref character varying(255),
+    is_renewal boolean DEFAULT false NOT NULL,
+    environment character varying(10) NOT NULL,
+    expires_at timestamp with time zone,
+    paid_at timestamp with time zone,
+    refunded_at timestamp with time zone,
+    failure_reason text,
+    CONSTRAINT orders_amount_check CHECK ((amount >= (0)::numeric)),
+    CONSTRAINT orders_platform_check CHECK (((platform)::text = ANY ((ARRAY['web'::character varying, 'ios'::character varying, 'android'::character varying])::text[]))),
+    CONSTRAINT orders_status_check CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'paid'::character varying, 'failed'::character varying, 'expired'::character varying, 'canceled'::character varying, 'refunded'::character varying])::text[]))),
+    CONSTRAINT orders_environment_check CHECK (((environment)::text = ANY ((ARRAY['sandbox'::character varying, 'production'::character varying])::text[]))),
+    CONSTRAINT orders_paid_check CHECK ((((status)::text <> ALL ((ARRAY['paid'::character varying, 'refunded'::character varying])::text[])) OR (paid_at IS NOT NULL))),
+    CONSTRAINT orders_refunded_check CHECK ((((status)::text <> 'refunded'::text) OR (refunded_at IS NOT NULL)))
+);
+
+ALTER TABLE ONLY orders
+    ADD CONSTRAINT orders_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY orders
+    ADD CONSTRAINT orders_number_key UNIQUE (number);
+
+ALTER TABLE ONLY orders
+    ADD CONSTRAINT orders_provider_ref_key UNIQUE (provider_id, provider_ref);
+
+ALTER TABLE ONLY orders
+    ADD CONSTRAINT orders_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id);
+
+ALTER TABLE ONLY orders
+    ADD CONSTRAINT orders_product_id_fkey FOREIGN KEY (product_id) REFERENCES products(id);
+
+ALTER TABLE ONLY orders
+    ADD CONSTRAINT orders_method_id_fkey FOREIGN KEY (method_id) REFERENCES payment_methods(id);
+
+ALTER TABLE ONLY orders
+    ADD CONSTRAINT orders_provider_id_fkey FOREIGN KEY (provider_id) REFERENCES payment_providers(id);
+
+-- An order is paid with a method its provider supports.
+ALTER TABLE ONLY orders
+    ADD CONSTRAINT orders_provider_method_fkey FOREIGN KEY (provider_id, method_id) REFERENCES provider_methods(provider_id, method_id);
+
+CREATE INDEX idx_orders_created_at ON orders USING btree (created_at);
+
+CREATE INDEX idx_orders_paid_at ON orders USING btree (paid_at);
+
+CREATE INDEX idx_orders_status ON orders USING btree (status);
+
+CREATE INDEX idx_orders_provider_id ON orders USING btree (provider_id);
+
+CREATE INDEX idx_orders_method_id ON orders USING btree (method_id);
+
+CREATE INDEX idx_orders_product_id ON orders USING btree (product_id);
+
+CREATE INDEX idx_orders_user_id ON orders USING btree (user_id, created_at DESC);
+
+CREATE INDEX idx_orders_store_original_ref ON orders USING btree (provider_id, store_original_ref) WHERE (store_original_ref IS NOT NULL);
+
+-- The expiry routine's query.
+CREATE INDEX idx_orders_pending_expires_at ON orders USING btree (expires_at) WHERE ((status)::text = 'pending'::text);
+
+-- Every notification a provider sent, as received: a resent one is
+-- recognised by its external_id and not applied twice.
+CREATE TABLE payment_events (
+    id uuid NOT NULL,
+    received_at timestamp with time zone NOT NULL,
+    provider_id uuid NOT NULL,
+    external_id character varying(255) NOT NULL,
+    order_id uuid,
+    event_type character varying(64) NOT NULL,
+    payload jsonb NOT NULL,
+    processed_at timestamp with time zone,
+    error text
+);
+
+ALTER TABLE ONLY payment_events
+    ADD CONSTRAINT payment_events_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY payment_events
+    ADD CONSTRAINT payment_events_external_id_key UNIQUE (provider_id, external_id);
+
+ALTER TABLE ONLY payment_events
+    ADD CONSTRAINT payment_events_provider_id_fkey FOREIGN KEY (provider_id) REFERENCES payment_providers(id);
+
+ALTER TABLE ONLY payment_events
+    ADD CONSTRAINT payment_events_order_id_fkey FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE SET NULL;
+
+CREATE INDEX idx_payment_events_order_id ON payment_events USING btree (order_id);
+
+CREATE INDEX idx_payment_events_received_at ON payment_events USING btree (received_at);
+
+ALTER TABLE ONLY user_subscriptions
+    ADD CONSTRAINT user_subscriptions_order_id_fkey FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE SET NULL;
+
+CREATE INDEX idx_user_subscriptions_order_id ON user_subscriptions USING btree (order_id);
 
 -- Blocking, used by discovery, likes and chats (they read the tables above).
 

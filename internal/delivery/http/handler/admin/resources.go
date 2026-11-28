@@ -563,9 +563,6 @@ func (h *Handler) ResetConfigs(c *gin.Context) {
 
 func planInput(req admindto.SavePlanRequest) adminsvc.SavePlanInput {
 	in := adminsvc.SavePlanInput{Name: req.Name, IsActive: req.IsActive, Rank: req.Rank}
-	for _, p := range req.Prices {
-		in.Prices = append(in.Prices, adminsvc.PriceInput{DurationType: p.DurationType, Price: p.Price, Currency: p.Currency, ExternalSlug: p.ExternalSlug})
-	}
 	for _, f := range req.Features {
 		in.Features = append(in.Features, adminsvc.FeatureInput{
 			FeatureKey: f.FeatureKey, DisplayTitle: f.DisplayTitle, Category: f.Category, Icon: f.Icon,
@@ -576,7 +573,7 @@ func planInput(req admindto.SavePlanRequest) adminsvc.SavePlanInput {
 }
 
 // ListPlans godoc
-// @Summary  Subscription plans with prices and features (active and inactive)
+// @Summary  Subscription plans with their features (active and inactive)
 // @Tags     admin-subscriptions
 // @Security AdminBearer
 // @Success  200 {object} base.BaseResponse{data=[]entities.SubscriptionPlan}
@@ -631,7 +628,7 @@ func (h *Handler) CreatePlan(c *gin.Context) {
 }
 
 // UpdatePlan godoc
-// @Summary  Update a plan, replacing its prices and features
+// @Summary  Update a plan, replacing its features
 // @Tags     admin-subscriptions
 // @Security AdminBearer
 // @Param    id path string true "Plan ID"
@@ -653,89 +650,6 @@ func (h *Handler) UpdatePlan(c *gin.Context) {
 		return
 	}
 	base.OK(c, plan)
-}
-
-// ListPackages godoc
-// @Summary  Boost and crush packages
-// @Tags     admin-subscriptions
-// @Security AdminBearer
-// @Success  200 {object} base.BaseResponse{data=[]entities.ConsumablePackage}
-// @Router   /packages [get]
-func (h *Handler) ListPackages(c *gin.Context) {
-	pkgs, err := h.svc.Catalog.ListPackages(c.Request.Context())
-	if err != nil {
-		fail(c, err)
-		return
-	}
-	base.OK(c, pkgs)
-}
-
-func packageInput(req admindto.SavePackageRequest) adminsvc.SavePackageInput {
-	return adminsvc.SavePackageInput{Name: req.Name, ItemType: req.ItemType, Amount: req.Amount, Price: req.Price, IsActive: req.IsActive}
-}
-
-// CreatePackage godoc
-// @Summary  Create a boost or crush package
-// @Tags     admin-subscriptions
-// @Security AdminBearer
-// @Param    request body admindto.SavePackageRequest true "Package"
-// @Success  201 {object} base.BaseResponse{data=entities.ConsumablePackage}
-// @Router   /packages [post]
-func (h *Handler) CreatePackage(c *gin.Context) {
-	var req admindto.SavePackageRequest
-	if !bind(c, &req) {
-		return
-	}
-	pkg, err := h.svc.Catalog.CreatePackage(c.Request.Context(), actor(c), packageInput(req))
-	if err != nil {
-		fail(c, err)
-		return
-	}
-	base.Created(c, pkg)
-}
-
-// UpdatePackage godoc
-// @Summary  Update a package
-// @Tags     admin-subscriptions
-// @Security AdminBearer
-// @Param    id path string true "Package ID"
-// @Param    request body admindto.SavePackageRequest true "Package"
-// @Success  200 {object} base.BaseResponse{data=entities.ConsumablePackage}
-// @Router   /packages/{id} [put]
-func (h *Handler) UpdatePackage(c *gin.Context) {
-	id, ok := pathID(c, "id")
-	if !ok {
-		return
-	}
-	var req admindto.SavePackageRequest
-	if !bind(c, &req) {
-		return
-	}
-	pkg, err := h.svc.Catalog.UpdatePackage(c.Request.Context(), actor(c), id, packageInput(req))
-	if err != nil {
-		fail(c, err)
-		return
-	}
-	base.OK(c, pkg)
-}
-
-// DeletePackage godoc
-// @Summary  Delete a package
-// @Tags     admin-subscriptions
-// @Security AdminBearer
-// @Param    id path string true "Package ID"
-// @Success  200 {object} base.BaseResponse
-// @Router   /packages/{id} [delete]
-func (h *Handler) DeletePackage(c *gin.Context) {
-	id, ok := pathID(c, "id")
-	if !ok {
-		return
-	}
-	if err := h.svc.Catalog.DeletePackage(c.Request.Context(), actor(c), id); err != nil {
-		fail(c, err)
-		return
-	}
-	base.OK(c, nil)
 }
 
 // ListUserSubscriptions godoc

@@ -16,9 +16,7 @@ type SubscriptionRepository interface {
 	CreateEntityBoost(ctx context.Context, boost *entities.EntityBoost) error
 	GetActiveBoost(ctx context.Context, entityID uuid.UUID) (*entities.EntityBoost, error)
 
-	// Store / Monetization
-	GetAllPlans(ctx context.Context) ([]entities.SubscriptionPlan, error)
-	GetPlanByID(ctx context.Context, id uuid.UUID) (*entities.SubscriptionPlan, error)
-	GetConsumablePackages(ctx context.Context) ([]entities.ConsumablePackage, error)
-	GetConsumablePackageByID(ctx context.Context, id uuid.UUID) (*entities.ConsumablePackage, error)
+	// ActiveProducts is the catalog the app shows: active products of active
+	// plans, with each plan's features, in display order.
+	ActiveProducts(ctx context.Context) ([]entities.Product, error)
 }

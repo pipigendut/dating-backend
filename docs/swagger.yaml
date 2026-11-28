@@ -95,6 +95,17 @@ definitions:
       entity:
         $ref: '#/definitions/dtov1.EntityResponse'
     type: object
+  dtov1.CatalogResponse:
+    properties:
+      consumables:
+        items:
+          $ref: '#/definitions/dtov1.ProductItem'
+        type: array
+      plans:
+        items:
+          $ref: '#/definitions/dtov1.PlanOffer'
+        type: array
+    type: object
   dtov1.CheckEmailRequest:
     properties:
       email:
@@ -190,6 +201,18 @@ definitions:
     - mime_type
     - purpose
     - size_bytes
+    type: object
+  dtov1.CreateOrderRequest:
+    properties:
+      method:
+        example: qris
+        type: string
+      product:
+        example: premium_1m
+        type: string
+    required:
+    - method
+    - product
     type: object
   dtov1.DeviceRequest:
     properties:
@@ -784,6 +807,76 @@ definitions:
       type:
         type: string
     type: object
+  dtov1.OrderListResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/dtov1.OrderResponse'
+        type: array
+      page:
+        type: integer
+      page_size:
+        type: integer
+      total:
+        type: integer
+    type: object
+  dtov1.OrderResponse:
+    properties:
+      amount:
+        example: 20000
+        type: number
+      checkout:
+        $ref: '#/definitions/entities.Checkout'
+      created_at:
+        type: string
+      currency:
+        example: IDR
+        type: string
+      expires_at:
+        type: string
+      failure_reason:
+        type: string
+      id:
+        type: string
+      method:
+        example: qris
+        type: string
+      number:
+        example: SWP-20261128-K7Q2MX
+        type: string
+      paid_at:
+        type: string
+      product:
+        $ref: '#/definitions/entities.ProductSnapshot'
+      status:
+        enum:
+        - pending
+        - paid
+        - failed
+        - expired
+        - canceled
+        - refunded
+        type: string
+    type: object
+  dtov1.PaymentMethodItem:
+    properties:
+      code:
+        example: qris
+        type: string
+      group:
+        enum:
+        - qris
+        - ewallet
+        - va
+        - card
+        - store
+        type: string
+      name:
+        example: QRIS
+        type: string
+      store_product_id:
+        type: string
+    type: object
   dtov1.PhotoRequest:
     properties:
       _destroy:
@@ -804,6 +897,40 @@ definitions:
       url:
         type: string
     type: object
+  dtov1.PlanFeature:
+    properties:
+      amount:
+        type: integer
+      category:
+        type: string
+      display_title:
+        type: string
+      feature_key:
+        example: see_likes
+        type: string
+      icon:
+        type: string
+      is_consumable:
+        type: boolean
+    type: object
+  dtov1.PlanOffer:
+    properties:
+      features:
+        items:
+          $ref: '#/definitions/dtov1.PlanFeature'
+        type: array
+      id:
+        type: string
+      name:
+        example: Premium
+        type: string
+      products:
+        items:
+          $ref: '#/definitions/dtov1.ProductItem'
+        type: array
+      rank:
+        type: integer
+    type: object
   dtov1.PresenceResponse:
     properties:
       last_active_at:
@@ -812,6 +939,40 @@ definitions:
         type: boolean
       user_id:
         type: string
+    type: object
+  dtov1.ProductItem:
+    properties:
+      amount:
+        type: integer
+      apple_product_id:
+        type: string
+      code:
+        example: premium_1m
+        type: string
+      currency:
+        example: IDR
+        type: string
+      days:
+        example: 30
+        type: integer
+      google_product_id:
+        type: string
+      item_type:
+        enum:
+        - boost
+        - crush
+        type: string
+      kind:
+        enum:
+        - subscription
+        - consumable
+        type: string
+      name:
+        example: Premium, 1 month
+        type: string
+      price:
+        example: 20000
+        type: number
     type: object
   dtov1.RedeemCodeRequest:
     properties:
@@ -1155,6 +1316,26 @@ definitions:
       request:
         $ref: '#/definitions/dtov1.VerificationResponse'
     type: object
+  entities.Checkout:
+    properties:
+      bank:
+        type: string
+      bill_key:
+        type: string
+      biller_code:
+        description: BillerCode and BillKey pay a Mandiri bill.
+        type: string
+      deeplink:
+        type: string
+      qr_image_url:
+        type: string
+      qr_string:
+        type: string
+      redirect_url:
+        type: string
+      va_number:
+        type: string
+    type: object
   entities.MessageMetadata:
     properties:
       gif_provider:
@@ -1176,6 +1357,31 @@ definitions:
     - MessageTypeImage
     - MessageTypeGif
     - MessageTypeVideo
+  entities.ProductKind:
+    enum:
+    - subscription
+    - consumable
+    type: string
+    x-enum-varnames:
+    - ProductSubscription
+    - ProductConsumable
+  entities.ProductSnapshot:
+    properties:
+      amount:
+        type: integer
+      code:
+        type: string
+      days:
+        type: integer
+      item_type:
+        type: string
+      kind:
+        $ref: '#/definitions/entities.ProductKind'
+      name:
+        type: string
+      plan_name:
+        type: string
+    type: object
   entities.UserStatus:
     enum:
     - onboarding
@@ -2881,37 +3087,6 @@ paths:
       summary: Confirm a media upload
       tags:
       - media
-  /monetization/consumables:
-    get:
-      description: Get a list of all buyable consumable packets (boosts, crushes)
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/base.BaseResponse'
-      security:
-      - BasicAuth: []
-      summary: List all consumable items
-      tags:
-      - Monetization
-  /monetization/plans:
-    get:
-      description: Get a list of all available subscription plans with prices and
-        features
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/base.BaseResponse'
-      security:
-      - BasicAuth: []
-      summary: List all subscription plans
-      tags:
-      - Monetization
   /monetization/status:
     get:
       produces:
@@ -2924,6 +3099,220 @@ paths:
       security:
       - BearerAuth: []
       summary: Get current user's subscription status and features
+      tags:
+      - Monetization
+  /payments/methods:
+    get:
+      description: The platform is the X-Client-Platform header. A method of group
+        "store" is bought with the store SDK (store_product_id); every other one with
+        POST /payments/orders.
+      parameters:
+      - description: Product code
+        example: premium_1m
+        in: query
+        name: product
+        required: true
+        type: string
+      - description: Platform
+        enum:
+        - web
+        - ios
+        - android
+        in: header
+        name: X-Client-Platform
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/dtov1.PaymentMethodItem'
+                  type: array
+              type: object
+        "404":
+          description: No such product for sale
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - BearerAuth: []
+      summary: Ways to pay for a product on this platform
+      tags:
+      - payments
+  /payments/orders:
+    get:
+      parameters:
+      - default: 1
+        description: Page
+        in: query
+        name: page
+        type: integer
+      - default: 20
+        description: Page size
+        in: query
+        name: page_size
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dtov1.OrderListResponse'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Your orders, newest first (web orders and store purchases)
+      tags:
+      - payments
+    post:
+      consumes:
+      - application/json
+      description: Creates a pending order and starts the payment with the method's
+        provider. The response carries what the user needs to pay (redirect URL, QR
+        string, virtual account number...) and the deadline. What was bought is given
+        once the provider confirms the payment; poll GET /payments/orders/{id}.
+      parameters:
+      - description: Platform
+        enum:
+        - web
+        - ios
+        - android
+        in: header
+        name: X-Client-Platform
+        required: true
+        type: string
+      - description: Product and method codes
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dtov1.CreateOrderRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dtov1.OrderResponse'
+              type: object
+        "400":
+          description: No platform, or a store method (buy it in the store)
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+        "404":
+          description: No such product for sale
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+        "422":
+          description: The method isn't available on this platform
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+        "502":
+          description: The provider did not start the payment
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - BearerAuth: []
+      summary: Order a product, to pay with a web payment method
+      tags:
+      - payments
+  /payments/orders/{id}:
+    get:
+      parameters:
+      - description: Order ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dtov1.OrderResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - BearerAuth: []
+      summary: One of your orders
+      tags:
+      - payments
+  /payments/webhooks/{provider}:
+    post:
+      consumes:
+      - application/json
+      description: Called by the providers, not the app. The notification is verified
+        by the provider's adapter, recorded, and applied; a repeated one is acknowledged
+        and ignored.
+      parameters:
+      - description: Provider code
+        example: midtrans
+        in: path
+        name: provider
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+        "400":
+          description: Not a valid notification
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+        "404":
+          description: Unknown provider
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      summary: Notifications from a payment provider
+      tags:
+      - payments
+  /products:
+    get:
+      description: Active plans with their features and the products selling them
+        for a number of days, and boost and crush products. On the web a product is
+        paid as an order (POST /payments/orders); in the app stores it is bought with
+        the store SDK by its store product ID.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dtov1.CatalogResponse'
+              type: object
+      security:
+      - BasicAuth: []
+      summary: What is for sale
       tags:
       - Monetization
   /promotions/redeem:

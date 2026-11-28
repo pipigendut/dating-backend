@@ -36,6 +36,11 @@ func main() {
 		log.Fatalf("Failed to execute master data seeders: %v", err)
 	}
 
+	log.Println("Seeding products and payment methods...")
+	if err := seeds.SeedPayments(db); err != nil {
+		log.Fatalf("Failed to seed payments: %v", err)
+	}
+
 	log.Println("Seeding promotions...")
 	if err := seeds.SeedPromotions(db); err != nil {
 		log.Fatalf("Failed to seed promotions: %v", err)

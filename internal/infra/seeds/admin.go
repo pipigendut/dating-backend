@@ -42,6 +42,7 @@ var defaultRoles = []defaultRole{
 			rbac.MediaView, rbac.MediaDelete,
 			rbac.ConfigsView,
 			rbac.SubscriptionsView, rbac.SubscriptionsManage,
+			rbac.PaymentsView, rbac.PaymentsManage,
 			rbac.PromotionsView, rbac.PromotionsManage,
 			rbac.AnnouncementsView, rbac.AnnouncementsManage,
 			rbac.EventsView, rbac.EventsManage,

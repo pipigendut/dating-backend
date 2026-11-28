@@ -516,15 +516,182 @@ definitions:
         items:
           type: string
         type: array
-      duration_types:
-        items:
-          type: string
-        type: array
       media_purposes:
         items:
           type: string
         type: array
+      method_groups:
+        items:
+          type: string
+        type: array
+      order_statuses:
+        items:
+          type: string
+        type: array
       permissions: {}
+      platforms:
+        items:
+          type: string
+        type: array
+      product_kinds:
+        description: |-
+          ProductKinds, OrderStatuses, Platforms and MethodGroups are the
+          choices of products and the filters of orders.
+        items:
+          type: string
+        type: array
+    type: object
+  admindto.MethodSupportResponse:
+    properties:
+      configured:
+        type: boolean
+      fee_flat:
+        type: number
+      fee_percent:
+        type: number
+      provider_active:
+        description: |-
+          ProviderActive and Configured must both hold for the method to be
+          switched on with this provider.
+        type: boolean
+      provider_channel:
+        type: string
+      provider_code:
+        type: string
+      provider_id:
+        type: string
+      provider_name:
+        type: string
+    type: object
+  admindto.OrderDetailResponse:
+    properties:
+      amount:
+        type: number
+      checkout:
+        $ref: '#/definitions/entities.Checkout'
+      created_at:
+        type: string
+      currency:
+        type: string
+      environment:
+        enum:
+        - sandbox
+        - production
+        type: string
+      events:
+        items:
+          $ref: '#/definitions/admindto.PaymentEventResponse'
+        type: array
+      expires_at:
+        type: string
+      failure_reason:
+        type: string
+      fee:
+        type: number
+      id:
+        type: string
+      is_renewal:
+        type: boolean
+      method:
+        type: string
+      net:
+        type: number
+      number:
+        example: SWP-20261128-K7Q2MX
+        type: string
+      paid_at:
+        type: string
+      platform:
+        enum:
+        - web
+        - ios
+        - android
+        type: string
+      product:
+        $ref: '#/definitions/entities.ProductSnapshot'
+      product_id:
+        type: string
+      provider:
+        type: string
+      provider_ref:
+        type: string
+      refunded_at:
+        type: string
+      status:
+        enum:
+        - pending
+        - paid
+        - failed
+        - expired
+        - canceled
+        - refunded
+        type: string
+      store_original_ref:
+        type: string
+      user_id:
+        type: string
+    type: object
+  admindto.OrderResponse:
+    properties:
+      amount:
+        type: number
+      created_at:
+        type: string
+      currency:
+        type: string
+      environment:
+        enum:
+        - sandbox
+        - production
+        type: string
+      expires_at:
+        type: string
+      failure_reason:
+        type: string
+      fee:
+        type: number
+      id:
+        type: string
+      is_renewal:
+        type: boolean
+      method:
+        type: string
+      net:
+        type: number
+      number:
+        example: SWP-20261128-K7Q2MX
+        type: string
+      paid_at:
+        type: string
+      platform:
+        enum:
+        - web
+        - ios
+        - android
+        type: string
+      product:
+        $ref: '#/definitions/entities.ProductSnapshot'
+      product_id:
+        type: string
+      provider:
+        type: string
+      provider_ref:
+        type: string
+      refunded_at:
+        type: string
+      status:
+        enum:
+        - pending
+        - paid
+        - failed
+        - expired
+        - canceled
+        - refunded
+        type: string
+      store_original_ref:
+        type: string
+      user_id:
+        type: string
     type: object
   admindto.Paginated-admindto_AdminResponse:
     properties:
@@ -643,6 +810,19 @@ definitions:
       total:
         type: integer
     type: object
+  admindto.Paginated-admindto_OrderResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/admindto.OrderResponse'
+        type: array
+      page:
+        type: integer
+      page_size:
+        type: integer
+      total:
+        type: integer
+    type: object
   admindto.Paginated-admindto_PromotionRedemptionResponse:
     properties:
       items:
@@ -721,6 +901,84 @@ definitions:
       total:
         type: integer
     type: object
+  admindto.PaymentEventResponse:
+    properties:
+      error:
+        description: Error says why the event changed nothing.
+        type: string
+      event_type:
+        type: string
+      external_id:
+        type: string
+      id:
+        type: string
+      payload:
+        type: object
+      processed_at:
+        type: string
+      received_at:
+        type: string
+    type: object
+  admindto.PaymentMethodResponse:
+    properties:
+      code:
+        example: qris
+        type: string
+      group:
+        enum:
+        - qris
+        - ewallet
+        - va
+        - card
+        - store
+        type: string
+      id:
+        type: string
+      is_active:
+        type: boolean
+      name:
+        type: string
+      platforms:
+        items:
+          type: string
+        type: array
+      provider:
+        type: string
+      provider_id:
+        type: string
+      sort_order:
+        type: integer
+      supports:
+        items:
+          $ref: '#/definitions/admindto.MethodSupportResponse'
+        type: array
+      updated_at:
+        type: string
+    type: object
+  admindto.PaymentProviderResponse:
+    properties:
+      active_methods:
+        type: integer
+      code:
+        example: midtrans
+        type: string
+      configured:
+        description: |-
+          Configured: the server has the provider's credentials. A provider that
+          is not cannot be switched on.
+        type: boolean
+      id:
+        type: string
+      is_active:
+        type: boolean
+      kind:
+        enum:
+        - gateway
+        - store
+        type: string
+      name:
+        type: string
+    type: object
   admindto.PhotoResponse:
     properties:
       id:
@@ -730,21 +988,45 @@ definitions:
       media:
         $ref: '#/definitions/admindto.MediaResponse'
     type: object
-  admindto.PriceRequest:
+  admindto.ProductResponse:
     properties:
+      amount:
+        type: integer
+      apple_product_id:
+        type: string
+      code:
+        type: string
+      created_at:
+        type: string
       currency:
-        example: USD
         type: string
-      duration_type:
-        example: monthly
+      days:
+        type: integer
+      google_product_id:
         type: string
-      external_slug:
+      id:
+        type: string
+      is_active:
+        type: boolean
+      item_type:
+        type: string
+      kind:
+        enum:
+        - subscription
+        - consumable
+        type: string
+      name:
+        type: string
+      plan_id:
+        type: string
+      plan_name:
         type: string
       price:
         type: number
-    required:
-    - duration_type
-    - external_slug
+      sort_order:
+        type: integer
+      updated_at:
+        type: string
     type: object
   admindto.PromoCodeResponse:
     properties:
@@ -1180,23 +1462,6 @@ definitions:
     - starts_at
     - title
     type: object
-  admindto.SavePackageRequest:
-    properties:
-      amount:
-        type: integer
-      is_active:
-        type: boolean
-      item_type:
-        type: string
-      name:
-        type: string
-      price:
-        type: number
-    required:
-    - amount
-    - item_type
-    - name
-    type: object
   admindto.SavePlanRequest:
     properties:
       features:
@@ -1207,10 +1472,6 @@ definitions:
         type: boolean
       name:
         type: string
-      prices:
-        items:
-          $ref: '#/definitions/admindto.PriceRequest'
-        type: array
       rank:
         description: Rank orders the plans by tier, higher is more (Plus 1, Premium
           2, Ultimate 3).
@@ -1218,6 +1479,50 @@ definitions:
         minimum: 0
         type: integer
     required:
+    - name
+    type: object
+  admindto.SaveProductRequest:
+    properties:
+      amount:
+        type: integer
+      apple_product_id:
+        type: string
+      code:
+        example: premium_1m
+        type: string
+      currency:
+        example: IDR
+        type: string
+      days:
+        example: 30
+        type: integer
+      google_product_id:
+        type: string
+      is_active:
+        type: boolean
+      item_type:
+        enum:
+        - boost
+        - crush
+        type: string
+      kind:
+        enum:
+        - subscription
+        - consumable
+        type: string
+      name:
+        example: Premium, 1 month
+        type: string
+      plan_id:
+        type: string
+      price:
+        example: 20000
+        type: number
+      sort_order:
+        type: integer
+    required:
+    - code
+    - kind
     - name
     type: object
   admindto.SavePromotionRequest:
@@ -1277,6 +1582,22 @@ definitions:
         type: string
       user_agent:
         type: string
+    type: object
+  admindto.SetPaymentMethodRequest:
+    properties:
+      is_active:
+        type: boolean
+      provider_id:
+        type: string
+    required:
+    - is_active
+    type: object
+  admindto.SetPaymentProviderRequest:
+    properties:
+      is_active:
+        type: boolean
+    required:
+    - is_active
     type: object
   admindto.SubscriptionResponse:
     properties:
@@ -1645,24 +1966,24 @@ definitions:
         example: 200
         type: integer
     type: object
-  entities.ConsumablePackage:
+  entities.Checkout:
     properties:
-      amount:
-        type: integer
-      created_at:
+      bank:
         type: string
-      id:
+      bill_key:
         type: string
-      is_active:
-        type: boolean
-      item_type:
-        description: boost, crush
+      biller_code:
+        description: BillerCode and BillKey pay a Mandiri bill.
         type: string
-      name:
+      deeplink:
         type: string
-      price:
-        type: number
-      updated_at:
+      qr_image_url:
+        type: string
+      qr_string:
+        type: string
+      redirect_url:
+        type: string
+      va_number:
         type: string
     type: object
   entities.GrantedReward:
@@ -1681,6 +2002,31 @@ definitions:
           now runs.'
         type: string
       until:
+        type: string
+    type: object
+  entities.ProductKind:
+    enum:
+    - subscription
+    - consumable
+    type: string
+    x-enum-varnames:
+    - ProductSubscription
+    - ProductConsumable
+  entities.ProductSnapshot:
+    properties:
+      amount:
+        type: integer
+      code:
+        type: string
+      days:
+        type: integer
+      item_type:
+        type: string
+      kind:
+        $ref: '#/definitions/entities.ProductKind'
+      name:
+        type: string
+      plan_name:
         type: string
     type: object
   entities.RewardKind:
@@ -1705,10 +2051,6 @@ definitions:
         type: boolean
       name:
         type: string
-      prices:
-        items:
-          $ref: '#/definitions/entities.SubscriptionPrice'
-        type: array
       rank:
         description: |-
           Rank orders the plans by tier (higher is more): a promotion never moves
@@ -1742,27 +2084,6 @@ definitions:
       updated_at:
         type: string
     type: object
-  entities.SubscriptionPrice:
-    properties:
-      created_at:
-        type: string
-      currency:
-        type: string
-      duration_type:
-        description: weekly, monthly, quarterly, yearly
-        type: string
-      external_slug:
-        description: For App Store / Play Store Product ID
-        type: string
-      id:
-        type: string
-      plan_id:
-        type: string
-      price:
-        type: number
-      updated_at:
-        type: string
-    type: object
   entities.VerificationMode:
     enum:
     - auto
@@ -1771,6 +2092,60 @@ definitions:
     x-enum-varnames:
     - VerificationModeAuto
     - VerificationModeManual
+  payments.Report:
+    properties:
+      by_day:
+        items:
+          $ref: '#/definitions/payments.ReportRow'
+        type: array
+      by_method:
+        items:
+          $ref: '#/definitions/payments.ReportRow'
+        type: array
+      by_platform:
+        items:
+          $ref: '#/definitions/payments.ReportRow'
+        type: array
+      by_product:
+        items:
+          $ref: '#/definitions/payments.ReportRow'
+        type: array
+      by_provider:
+        items:
+          $ref: '#/definitions/payments.ReportRow'
+        type: array
+      from:
+        type: string
+      time_zone:
+        type: string
+      to:
+        type: string
+      totals:
+        items:
+          $ref: '#/definitions/payments.ReportRow'
+        type: array
+    type: object
+  payments.ReportRow:
+    properties:
+      count:
+        type: integer
+      currency:
+        type: string
+      fee:
+        type: number
+      gross:
+        type: number
+      key:
+        type: string
+      label:
+        type: string
+      net:
+        type: number
+      refund_count:
+        type: integer
+      refunded:
+        type: number
+    type: object
   ratelimit.Info:
     properties:
       default_max:
@@ -3099,7 +3474,7 @@ paths:
       summary: Headline statistics and signups per day
       tags:
       - admin-overview
-  /packages:
+  /payments/methods:
     get:
       responses:
         "200":
@@ -3110,68 +3485,117 @@ paths:
             - properties:
                 data:
                   items:
-                    $ref: '#/definitions/entities.ConsumablePackage'
+                    $ref: '#/definitions/admindto.PaymentMethodResponse'
                   type: array
               type: object
       security:
       - AdminBearer: []
-      summary: Boost and crush packages
+      summary: Payment methods with the providers supporting each (the options of
+        its provider dropdown) and their fees
       tags:
-      - admin-subscriptions
-    post:
+      - admin-payments
+  /payments/methods/{id}:
+    put:
+      description: The provider must support the method; an active method needs a
+        provider that is active and configured.
       parameters:
-      - description: Package
+      - description: Method ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Method
         in: body
         name: request
         required: true
         schema:
-          $ref: '#/definitions/admindto.SavePackageRequest'
+          $ref: '#/definitions/admindto.SetPaymentMethodRequest'
       responses:
-        "201":
-          description: Created
+        "200":
+          description: OK
           schema:
             allOf:
             - $ref: '#/definitions/base.BaseResponse'
             - properties:
                 data:
-                  $ref: '#/definitions/entities.ConsumablePackage'
+                  items:
+                    $ref: '#/definitions/admindto.PaymentMethodResponse'
+                  type: array
               type: object
-      security:
-      - AdminBearer: []
-      summary: Create a boost or crush package
-      tags:
-      - admin-subscriptions
-  /packages/{id}:
-    delete:
-      parameters:
-      - description: Package ID
-        in: path
-        name: id
-        required: true
-        type: string
-      responses:
-        "200":
-          description: OK
+        "400":
+          description: The provider does not support the method, or an active method
+            has none
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+        "409":
+          description: The provider is switched off or not configured
           schema:
             $ref: '#/definitions/base.BaseResponse'
       security:
       - AdminBearer: []
-      summary: Delete a package
+      summary: Choose the provider of a payment method and switch it on or off
       tags:
-      - admin-subscriptions
-    put:
+      - admin-payments
+  /payments/orders:
+    get:
       parameters:
-      - description: Package ID
-        in: path
-        name: id
-        required: true
+      - description: Status
+        enum:
+        - pending
+        - paid
+        - failed
+        - expired
+        - canceled
+        - refunded
+        in: query
+        name: status
         type: string
-      - description: Package
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/admindto.SavePackageRequest'
+      - description: Provider ID
+        in: query
+        name: provider_id
+        type: string
+      - description: Method ID
+        in: query
+        name: method_id
+        type: string
+      - description: Product ID
+        in: query
+        name: product_id
+        type: string
+      - description: User ID
+        in: query
+        name: user_id
+        type: string
+      - description: Platform
+        enum:
+        - web
+        - ios
+        - android
+        in: query
+        name: platform
+        type: string
+      - description: Order number
+        in: query
+        name: number
+        type: string
+      - description: Created at or after (RFC 3339)
+        in: query
+        name: from
+        type: string
+      - description: Created before (RFC 3339)
+        in: query
+        name: to
+        type: string
+      - default: 1
+        description: Page
+        in: query
+        name: page
+        type: integer
+      - default: 20
+        description: Page size
+        in: query
+        name: page_size
+        type: integer
       responses:
         "200":
           description: OK
@@ -3180,13 +3604,187 @@ paths:
             - $ref: '#/definitions/base.BaseResponse'
             - properties:
                 data:
-                  $ref: '#/definitions/entities.ConsumablePackage'
+                  $ref: '#/definitions/admindto.Paginated-admindto_OrderResponse'
               type: object
       security:
       - AdminBearer: []
-      summary: Update a package
+      summary: Orders from every channel, web and stores, newest first
       tags:
-      - admin-subscriptions
+      - admin-payments
+  /payments/orders/{id}:
+    get:
+      parameters:
+      - description: Order ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.OrderDetailResponse'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: One order with every notification its provider sent about it
+      tags:
+      - admin-payments
+  /payments/orders/export.csv:
+    get:
+      parameters:
+      - description: Status
+        enum:
+        - pending
+        - paid
+        - failed
+        - expired
+        - canceled
+        - refunded
+        in: query
+        name: status
+        type: string
+      - description: Provider ID
+        in: query
+        name: provider_id
+        type: string
+      - description: Method ID
+        in: query
+        name: method_id
+        type: string
+      - description: Product ID
+        in: query
+        name: product_id
+        type: string
+      - description: User ID
+        in: query
+        name: user_id
+        type: string
+      - description: Platform
+        enum:
+        - web
+        - ios
+        - android
+        in: query
+        name: platform
+        type: string
+      - description: Created at or after (RFC 3339)
+        in: query
+        name: from
+        type: string
+      - description: Created before (RFC 3339)
+        in: query
+        name: to
+        type: string
+      produces:
+      - text/csv
+      responses:
+        "200":
+          description: CSV
+          schema:
+            type: string
+      security:
+      - AdminBearer: []
+      summary: The orders matching the filters as CSV
+      tags:
+      - admin-payments
+  /payments/providers:
+    get:
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/admindto.PaymentProviderResponse'
+                  type: array
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Payment providers, whether the server has their credentials, and how
+        many active methods use each
+      tags:
+      - admin-payments
+  /payments/providers/{id}:
+    put:
+      description: It goes on only when configured on the server, and off only when
+        no active method uses it.
+      parameters:
+      - description: Provider ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Provider
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/admindto.SetPaymentProviderRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/admindto.PaymentProviderResponse'
+                  type: array
+              type: object
+        "409":
+          description: Not configured, or in use by active methods
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - AdminBearer: []
+      summary: Switch a payment provider on or off
+      tags:
+      - admin-payments
+  /payments/report:
+    get:
+      description: Counts web and store orders alike, per currency. Sales are orders
+        paid in the period; refunds orders refunded in it. Days are counted in tz.
+      parameters:
+      - description: First day (YYYY-MM-DD)
+        in: query
+        name: from
+        required: true
+        type: string
+      - description: Last day, included (YYYY-MM-DD)
+        in: query
+        name: to
+        required: true
+        type: string
+      - default: UTC
+        description: IANA time zone of the days
+        in: query
+        name: tz
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/payments.Report'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: 'Sales over a period: totals by day, provider, method, product and
+        platform'
+      tags:
+      - admin-payments
   /plans:
     get:
       responses:
@@ -3203,7 +3801,7 @@ paths:
               type: object
       security:
       - AdminBearer: []
-      summary: Subscription plans with prices and features (active and inactive)
+      summary: Subscription plans with their features (active and inactive)
       tags:
       - admin-subscriptions
     post:
@@ -3277,7 +3875,122 @@ paths:
               type: object
       security:
       - AdminBearer: []
-      summary: Update a plan, replacing its prices and features
+      summary: Update a plan, replacing its features
+      tags:
+      - admin-subscriptions
+  /products:
+    get:
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/admindto.ProductResponse'
+                  type: array
+              type: object
+      security:
+      - AdminBearer: []
+      summary: 'Products: plans for a number of days, boosts and crushes (active and
+        inactive)'
+      tags:
+      - admin-subscriptions
+    post:
+      parameters:
+      - description: Product
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/admindto.SaveProductRequest'
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.ProductResponse'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Create a product
+      tags:
+      - admin-subscriptions
+  /products/{id}:
+    delete:
+      parameters:
+      - description: Product ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+        "409":
+          description: The product has orders
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - AdminBearer: []
+      summary: Delete a product nobody bought (one with orders is switched off instead)
+      tags:
+      - admin-subscriptions
+    get:
+      parameters:
+      - description: Product ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.ProductResponse'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: One product
+      tags:
+      - admin-subscriptions
+    put:
+      parameters:
+      - description: Product ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Product
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/admindto.SaveProductRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.ProductResponse'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Edit a product (orders keep what they bought)
       tags:
       - admin-subscriptions
   /promotions:

@@ -168,15 +168,18 @@ type BlockerOfUser struct {
 	CreatedAt time.Time
 }
 
-// CatalogRepository manages what is for sale: subscription plans and
-// consumable packages.
+// CatalogRepository manages what is for sale: subscription plans (what a
+// subscriber gets) and products (how plans, boosts and crushes are sold).
 type CatalogRepository interface {
 	ListPlans(ctx context.Context) ([]entities.SubscriptionPlan, error)
 	GetPlan(ctx context.Context, id uuid.UUID) (*entities.SubscriptionPlan, error)
-	// SavePlan creates or updates a plan and replaces its prices and features.
+	// SavePlan creates or updates a plan and replaces its features.
 	SavePlan(ctx context.Context, plan *entities.SubscriptionPlan) error
-	ListPackages(ctx context.Context) ([]entities.ConsumablePackage, error)
-	GetPackage(ctx context.Context, id uuid.UUID) (*entities.ConsumablePackage, error)
-	SavePackage(ctx context.Context, pkg *entities.ConsumablePackage) error
-	DeletePackage(ctx context.Context, id uuid.UUID) error
+	// ListProducts lists every product, active or not, with its plan.
+	ListProducts(ctx context.Context) ([]entities.Product, error)
+	GetProduct(ctx context.Context, id uuid.UUID) (*entities.Product, error)
+	SaveProduct(ctx context.Context, product *entities.Product) error
+	// DeleteProduct deletes a product nobody bought; ProductHasOrders tells.
+	DeleteProduct(ctx context.Context, id uuid.UUID) error
+	ProductHasOrders(ctx context.Context, id uuid.UUID) (bool, error)
 }

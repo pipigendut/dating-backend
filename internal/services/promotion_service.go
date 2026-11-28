@@ -166,13 +166,15 @@ func (s *promotionService) claim(tx *gorm.DB, promo *entities.Promotion, code *e
 	for _, r := range promo.Rewards {
 		switch r.Kind {
 		case entities.RewardSubscription:
-			until, plan, err := grantPromoSubscription(tx, userID, r.Plan, *r.Days, promo.ID, now)
+			until, plan, err := GrantSubscription(tx, SubscriptionGrant{
+				UserID: userID, Plan: r.Plan, Days: *r.Days, Source: entities.SubscriptionPromo, PromotionID: &promo.ID,
+			}, now)
 			if err != nil {
 				return nil, err
 			}
 			granted = append(granted, entities.GrantedReward{Kind: r.Kind, Plan: plan, Days: *r.Days, Until: &until})
 		case entities.RewardConsumable:
-			if err := grantConsumable(tx, userID, *r.ItemType, *r.Amount); err != nil {
+			if err := GrantConsumable(tx, userID, *r.ItemType, *r.Amount); err != nil {
 				return nil, err
 			}
 			granted = append(granted, entities.GrantedReward{Kind: r.Kind, ItemType: *r.ItemType, Amount: *r.Amount})
@@ -189,54 +191,4 @@ func (s *promotionService) claim(tx *gorm.DB, promo *entities.Promotion, code *e
 		return nil, err
 	}
 	return redemption, nil
-}
-
-// grantPromoSubscription adds days of plan to the user's subscription. A
-// running subscription is extended from when it ends, and keeps whichever of
-// the two plans ranks higher; otherwise the days start now. It returns the new
-// end and the plan the user now has.
-func grantPromoSubscription(tx *gorm.DB, userID uuid.UUID, plan *entities.SubscriptionPlan, days int, promotionID uuid.UUID, now time.Time) (time.Time, string, error) {
-	sub := entities.UserSubscription{UserID: userID, PlanID: plan.ID, StartedAt: now}
-	from, planName := now, plan.Name
-
-	// One row per user, deleted or not.
-	var current entities.UserSubscription
-	err := tx.Unscoped().Clauses(clause.Locking{Strength: "UPDATE", Table: clause.Table{Name: clause.CurrentTable}}).
-		Preload("Plan").Where("user_id = ?", userID).First(&current).Error
-	switch {
-	case errors.Is(err, gorm.ErrRecordNotFound):
-	case err != nil:
-		return time.Time{}, "", err
-	case current.IsActive && (current.DeletedAt == nil || !current.DeletedAt.Valid) && current.ExpiredAt.After(now):
-		from, sub.StartedAt = current.ExpiredAt, current.StartedAt
-		if current.Plan != nil && current.Plan.Rank > plan.Rank {
-			sub.PlanID, planName = current.PlanID, current.Plan.Name
-		}
-	}
-
-	sub.ExpiredAt = from.AddDate(0, 0, days)
-	sub.IsActive = true
-	sub.Source = entities.SubscriptionPromo
-	sub.PromotionID = &promotionID
-	if err := tx.Clauses(clause.OnConflict{
-		Columns: []clause.Column{{Name: "user_id"}},
-		DoUpdates: clause.AssignmentColumns([]string{
-			"plan_id", "started_at", "expired_at", "is_active", "source", "promotion_id", "deleted_at", "updated_at",
-		}),
-	}).Create(&sub).Error; err != nil {
-		return time.Time{}, "", err
-	}
-	return sub.ExpiredAt, planName, nil
-}
-
-// grantConsumable adds amount of an item to the user's balance.
-func grantConsumable(tx *gorm.DB, userID uuid.UUID, itemType string, amount int) error {
-	row := entities.UserConsumable{UserID: userID, ItemType: itemType, Amount: amount}
-	return tx.Clauses(clause.OnConflict{
-		Columns: []clause.Column{{Name: "user_id"}, {Name: "item_type"}},
-		DoUpdates: clause.Assignments(map[string]any{
-			"amount":     gorm.Expr("user_consumables.amount + ?", amount),
-			"updated_at": time.Now(),
-		}),
-	}).Create(&row).Error
 }

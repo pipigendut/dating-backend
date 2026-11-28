@@ -30,7 +30,10 @@ const (
 	ConfigsManage Permission = "configs.manage"
 
 	SubscriptionsView   Permission = "subscriptions.view"
-	SubscriptionsManage Permission = "subscriptions.manage"
+	SubscriptionsManage Permission = "subscriptions.manage" // plans and the products that sell them
+
+	PaymentsView   Permission = "payments.view"
+	PaymentsManage Permission = "payments.manage" // switch providers and payment methods
 
 	PromotionsView   Permission = "promotions.view"
 	PromotionsManage Permission = "promotions.manage" // create and edit promotions and their codes
@@ -77,8 +80,11 @@ var Catalog = []Definition{
 	{ConfigsView, "App configs", "View app configuration"},
 	{ConfigsManage, "App configs", "Change, reload and reset app configuration"},
 
-	{SubscriptionsView, "Subscriptions", "View plans, packages and user subscriptions"},
-	{SubscriptionsManage, "Subscriptions", "Create and edit plans and packages"},
+	{SubscriptionsView, "Subscriptions", "View plans, products and user subscriptions"},
+	{SubscriptionsManage, "Subscriptions", "Create and edit plans and products and their prices"},
+
+	{PaymentsView, "Payments", "View payment providers and methods, orders and the sales report"},
+	{PaymentsManage, "Payments", "Switch payment providers on and off, and choose the provider of each payment method"},
 
 	{PromotionsView, "Promotions", "View promotions, their codes and who redeemed them"},
 	{PromotionsManage, "Promotions", "Create, edit and pause promotions, add and turn off their codes"},

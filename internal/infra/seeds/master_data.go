@@ -173,53 +173,7 @@ func SeedMasterData(db *gorm.DB) error {
 			}
 		}
 
-		// 8. Seed Subscription Prices
-		priceList := []entities.SubscriptionPrice{
-			// Plus
-			{BaseModel: entities.BaseModel{ID: uuid.MustParse("e1000000-0000-0000-0000-000000000001")}, PlanID: plusID, DurationType: "monthly", Price: 10000, Currency: "IDR", ExternalSlug: "plus_1m"},
-			{BaseModel: entities.BaseModel{ID: uuid.MustParse("e1000000-0000-0000-0000-000000000002")}, PlanID: plusID, DurationType: "yearly", Price: 120000, Currency: "IDR", ExternalSlug: "plus_1y"},
-
-			// Premium
-			{BaseModel: entities.BaseModel{ID: uuid.MustParse("e1000000-0000-0000-0000-000000000003")}, PlanID: premiumID, DurationType: "monthly", Price: 20000, Currency: "IDR", ExternalSlug: "premium_1m"},
-			{BaseModel: entities.BaseModel{ID: uuid.MustParse("e1000000-0000-0000-0000-000000000004")}, PlanID: premiumID, DurationType: "yearly", Price: 240000, Currency: "IDR", ExternalSlug: "premium_1y"},
-
-			// Ultimate
-			{BaseModel: entities.BaseModel{ID: uuid.MustParse("e1000000-0000-0000-0000-000000000005")}, PlanID: ultimateID, DurationType: "monthly", Price: 30000, Currency: "IDR", ExternalSlug: "ultimate_1m"},
-			{BaseModel: entities.BaseModel{ID: uuid.MustParse("e1000000-0000-0000-0000-000000000006")}, PlanID: ultimateID, DurationType: "yearly", Price: 360000, Currency: "IDR", ExternalSlug: "ultimate_1y"},
-		}
-
-		for _, pr := range priceList {
-			if err := tx.Clauses(clause.OnConflict{
-				Columns:   []clause.Column{{Name: "id"}},
-				DoUpdates: clause.AssignmentColumns([]string{"price", "currency", "external_slug", "updated_at"}),
-			}).Create(&pr).Error; err != nil {
-				return err
-			}
-		}
-
-		// 9. Seed Consumable Packets
-		consumables := []entities.ConsumablePackage{
-			// Boosts
-			{BaseModel: entities.BaseModel{ID: uuid.MustParse("c1000000-0000-0000-0000-000000000001")}, Name: "1 Boost", ItemType: "boost", Amount: 1, Price: 5000, IsActive: true},
-			{BaseModel: entities.BaseModel{ID: uuid.MustParse("c1000000-0000-0000-0000-000000000002")}, Name: "5 Boosts", ItemType: "boost", Amount: 5, Price: 25000, IsActive: true},
-			{BaseModel: entities.BaseModel{ID: uuid.MustParse("c1000000-0000-0000-0000-000000000003")}, Name: "15 Boosts", ItemType: "boost", Amount: 15, Price: 75000, IsActive: true},
-
-			// Crushes
-			{BaseModel: entities.BaseModel{ID: uuid.MustParse("c1000000-0000-0000-0000-000000000004")}, Name: "3 Crushes", ItemType: "crush", Amount: 3, Price: 15000, IsActive: true},
-			{BaseModel: entities.BaseModel{ID: uuid.MustParse("c1000000-0000-0000-0000-000000000005")}, Name: "15 Crushes", ItemType: "crush", Amount: 15, Price: 75000, IsActive: true},
-			{BaseModel: entities.BaseModel{ID: uuid.MustParse("c1000000-0000-0000-0000-000000000006")}, Name: "30 Crushes", ItemType: "crush", Amount: 30, Price: 150000, IsActive: true},
-		}
-
-		for _, ci := range consumables {
-			if err := tx.Clauses(clause.OnConflict{
-				Columns:   []clause.Column{{Name: "id"}},
-				DoUpdates: clause.AssignmentColumns([]string{"name", "item_type", "amount", "price", "is_active", "updated_at"}),
-			}).Create(&ci).Error; err != nil {
-				return err
-			}
-		}
-
-		// 10. Seed Notification Settings
+		// 8. Seed Notification Settings
 		notifSettings := []entities.NotificationSetting{
 			{BaseModel: entities.BaseModel{ID: uuid.MustParse("f1000000-0000-0000-0000-000000000001")}, Type: "new_message", Title: "Messages", Description: "When you receive a new message", IsEnable: true},
 			{BaseModel: entities.BaseModel{ID: uuid.MustParse("f1000000-0000-0000-0000-000000000002")}, Type: "new_match", Title: "Matches", Description: "When you get a new match", IsEnable: true},

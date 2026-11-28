@@ -17,6 +17,7 @@ type Handlers struct {
 	Announcement *handlerv1.AnnouncementHandler
 	Master       *handlerv1.MasterHandler
 	Monetization *handlerv1.MonetizationHandler
+	Payment      *handlerv1.PaymentHandler
 	Swipe        *handlerv1.SwipeHandler
 	Chat         *handlerv1.ChatHandler
 	Gif          *handlerv1.GifHandler
@@ -52,6 +53,7 @@ func RegisterRoutes(r *gin.Engine, h *Handlers, cfg RouterConfig) {
 	registerMasterRoutes(v1, h, cfg)
 	registerUserRoutes(v1, h, cfg)
 	registerMonetizationRoutes(v1, h, cfg)
+	registerPaymentRoutes(v1, h, cfg)
 	registerSwipeRoutes(v1, h, cfg)
 	registerChatRoutes(v1, h, cfg)
 	registerEntityRoutes(v1, h, cfg)

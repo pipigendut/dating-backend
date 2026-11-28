@@ -1,0 +1,229 @@
+package adminsvc
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/pipigendut/dating-backend/internal/entities"
+	"github.com/pipigendut/dating-backend/internal/payments"
+	"github.com/pipigendut/dating-backend/internal/rbac"
+	"github.com/pipigendut/dating-backend/internal/repository/impl"
+)
+
+// stubGateway stands for a configured adapter; the switching rules only ask
+// whether one is registered.
+type stubGateway struct{ code string }
+
+func (g stubGateway) Code() string { return g.code }
+func (stubGateway) Charge(context.Context, payments.ChargeRequest) (entities.Checkout, string, time.Time, error) {
+	return entities.Checkout{}, "", time.Time{}, errors.New("not used")
+}
+func (stubGateway) ParseNotification(context.Context, http.Header, []byte) (payments.Notification, error) {
+	return payments.Notification{}, errors.New("not used")
+}
+func (stubGateway) Status(context.Context, string) (payments.Notification, error) {
+	return payments.Notification{}, errors.New("not used")
+}
+
+func TestAdminPaymentSwitching(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	sfx := strings.ReplaceAll(uuid.NewString(), "-", "")[:8]
+	reg := payments.NewRegistry()
+	reg.AddGateway(stubGateway{"midtrans_" + sfx}, entities.EnvSandbox)
+	reg.AddGateway(stubGateway{"xendit_" + sfx}, entities.EnvSandbox)
+	svc := NewPaymentService(payments.NewService(f.db, reg), NewAuditor(impl.NewAuditRepository(f.db)))
+	admin := f.actorFor(f.admin(f.role(false, rbac.PaymentsView, rbac.PaymentsManage)))
+
+	provider := func(code string) *entities.PaymentProvider {
+		p := &entities.PaymentProvider{Code: code + "_" + sfx, Name: code, Kind: entities.ProviderGateway}
+		if err := f.db.Create(p).Error; err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	midtrans, xendit, unconfigured := provider("midtrans"), provider("xendit"), provider("doku")
+	qris := &entities.PaymentMethod{Code: "qris_" + sfx, Name: "QRIS", MethodGroup: entities.MethodGroupQRIS, Platforms: entities.Platforms{entities.PlatformWeb}}
+	gopay := &entities.PaymentMethod{Code: "gopay_" + sfx, Name: "GoPay", MethodGroup: entities.MethodGroupEwallet, Platforms: entities.Platforms{entities.PlatformWeb}}
+	f.db.Create(qris)
+	f.db.Create(gopay)
+	for _, pm := range []entities.ProviderMethod{
+		{ProviderID: midtrans.ID, MethodID: qris.ID, ProviderChannel: "qris"},
+		{ProviderID: xendit.ID, MethodID: qris.ID, ProviderChannel: "QRIS"},
+		{ProviderID: unconfigured.ID, MethodID: qris.ID, ProviderChannel: "QRIS"},
+		{ProviderID: midtrans.ID, MethodID: gopay.ID, ProviderChannel: "gopay"},
+	} {
+		if err := f.db.Create(&pm).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Providers: on only when configured.
+	if _, err := svc.SetProviderActive(ctx, admin, unconfigured.ID, true); !errors.Is(err, ErrConflict) || !errors.Is(err, payments.ErrNotConfigured) {
+		t.Fatalf("switching on an unconfigured provider: %v", err)
+	}
+	providers, err := svc.Providers(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range providers {
+		if p.ID == unconfigured.ID && p.Configured || p.ID == midtrans.ID && !p.Configured {
+			t.Errorf("provider %s configured = %v", p.Code, p.Configured)
+		}
+	}
+
+	// Methods: the provider must support the method, be active and configured.
+	on := func(m *entities.PaymentMethod, p *entities.PaymentProvider) error {
+		_, err := svc.SetMethod(ctx, admin, m.ID, &p.ID, true)
+		return err
+	}
+	if err := on(qris, midtrans); !errors.Is(err, ErrConflict) || !errors.Is(err, payments.ErrProviderInactive) {
+		t.Fatalf("a method on an inactive provider: %v", err)
+	}
+	for _, p := range []*entities.PaymentProvider{midtrans, xendit} {
+		if _, err := svc.SetProviderActive(ctx, admin, p.ID, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := on(gopay, xendit); !errors.Is(err, ErrValidation) || !errors.Is(err, payments.ErrProviderUnsupported) {
+		t.Fatalf("a method on a provider that does not support it: %v", err)
+	}
+	if err := on(qris, unconfigured); !errors.Is(err, ErrConflict) {
+		t.Fatalf("a method on an unconfigured provider: %v", err)
+	}
+	if _, err := svc.SetMethod(ctx, admin, qris.ID, nil, true); !errors.Is(err, ErrValidation) {
+		t.Fatalf("an active method without a provider: %v", err)
+	}
+	if _, err := svc.SetMethod(ctx, admin, uuid.New(), &midtrans.ID, true); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("an unknown method: %v", err)
+	}
+
+	// The dropdown: QRIS on Midtrans, then switched to Xendit.
+	if err := on(qris, midtrans); err != nil {
+		t.Fatal(err)
+	}
+	m, err := svc.SetMethod(ctx, admin, qris.ID, &xendit.ID, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Provider == nil || m.Provider.ID != xendit.ID || !m.IsActive {
+		t.Fatalf("method %+v", m)
+	}
+
+	// A provider in use stays on; once its methods move, it can go off.
+	if _, err := svc.SetProviderActive(ctx, admin, xendit.ID, false); !errors.Is(err, ErrConflict) || !errors.Is(err, payments.ErrProviderInUse) {
+		t.Fatalf("switching off a provider in use: %v", err)
+	}
+	if err := on(qris, midtrans); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.SetProviderActive(ctx, admin, xendit.ID, false); err != nil {
+		t.Fatalf("switching off a provider no longer in use: %v", err)
+	}
+
+	methods, err := svc.Methods(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, mi := range methods {
+		if mi.ID == qris.ID && len(mi.Supports) != 3 {
+			t.Errorf("QRIS lists %d supporting providers, want 3", len(mi.Supports))
+		}
+	}
+
+	// Every change is audited.
+	if n := f.auditCount(ActionPaymentMethodUpdate, qris.ID.String()); n != 3 {
+		t.Errorf("%d method audit entries, want 3", n)
+	}
+	if n := f.auditCount(ActionPaymentProviderUpdate, xendit.ID.String()); n != 2 {
+		t.Errorf("%d provider audit entries, want 2", n)
+	}
+}
+
+func TestAdminProducts(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	svc := NewCatalogService(impl.NewCatalogRepository(f.db), impl.NewBackofficeRepository(f.db), NewAuditor(impl.NewAuditRepository(f.db)))
+	admin := f.actorFor(f.admin(f.role(false, rbac.SubscriptionsView, rbac.SubscriptionsManage)))
+	plan := f.plan()
+	sfx := strings.ReplaceAll(uuid.NewString(), "-", "")[:8]
+	valid := func() SaveProductInput {
+		return SaveProductInput{
+			Code: " Premium_1M_" + sfx + " ", Name: "Premium, 1 month", Kind: entities.ProductSubscription, PlanID: &plan.ID, Days: 30,
+			Price: 20000, AppleProductID: "apple_" + sfx, IsActive: true,
+		}
+	}
+	for name, mutate := range map[string]func(*SaveProductInput){
+		"a bad code":       func(in *SaveProductInput) { in.Code = "premium 1m" },
+		"no name":          func(in *SaveProductInput) { in.Name = " " },
+		"a negative price": func(in *SaveProductInput) { in.Price = -1 },
+		"a bad currency":   func(in *SaveProductInput) { in.Currency = "rupiah" },
+		"no plan":          func(in *SaveProductInput) { in.PlanID = nil },
+		"zero days":        func(in *SaveProductInput) { in.Days = 0 },
+		"an unknown kind":  func(in *SaveProductInput) { in.Kind = "bundle" },
+		"a consumable of unknown item": func(in *SaveProductInput) {
+			in.Kind, in.ItemType, in.Amount = entities.ProductConsumable, "superlike", 5
+		},
+	} {
+		in := valid()
+		mutate(&in)
+		if _, err := svc.CreateProduct(ctx, admin, in); !errors.Is(err, ErrValidation) {
+			t.Errorf("%s: %v, want a validation error", name, err)
+		}
+	}
+
+	p, err := svc.CreateProduct(ctx, admin, valid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Code != "premium_1m_"+sfx || p.Currency != "IDR" || p.Plan == nil || p.GoogleProductID != nil || *p.AppleProductID != "apple_"+sfx {
+		t.Fatalf("product %+v", p)
+	}
+	if _, err := svc.CreateProduct(ctx, admin, valid()); !errors.Is(err, ErrConflict) {
+		t.Fatalf("a duplicate code: %v", err)
+	}
+
+	// Turned into a consumable: the subscription fields go.
+	in := valid()
+	in.Kind, in.PlanID, in.Days, in.ItemType, in.Amount = entities.ProductConsumable, nil, 0, "crush", 15
+	if p, err = svc.UpdateProduct(ctx, admin, p.ID, in); err != nil || p.PlanID != nil || *p.Amount != 15 {
+		t.Fatalf("update: %v %+v", err, p)
+	}
+
+	// Bought once, it stays in the ledger: switched off, not deleted.
+	user := &entities.User{FullName: "buyer", Status: entities.UserStatusActive}
+	user.ID = uuid.New()
+	if err := impl.NewUserRepo(f.db).CreateWithRelations(user); err != nil {
+		t.Fatal(err)
+	}
+	prov := &entities.PaymentProvider{Code: "p_" + sfx, Name: "p", Kind: entities.ProviderGateway}
+	method := &entities.PaymentMethod{Code: "m_" + sfx, Name: "m", MethodGroup: entities.MethodGroupQRIS, Platforms: entities.Platforms{entities.PlatformWeb}}
+	f.db.Create(prov)
+	f.db.Create(method)
+	f.db.Create(&entities.ProviderMethod{ProviderID: prov.ID, MethodID: method.ID, ProviderChannel: "qris"})
+	order := &entities.Order{
+		Number: "SWP-T-" + sfx, UserID: user.ID, ProductID: p.ID, Product: entities.ProductSnapshot{Code: p.Code}, Amount: 1, Currency: "IDR",
+		MethodID: method.ID, ProviderID: prov.ID, Platform: entities.PlatformWeb, Status: entities.OrderPending, Environment: entities.EnvSandbox,
+	}
+	if err := f.db.Omit("Method", "Provider").Create(order).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.DeleteProduct(ctx, admin, p.ID); !errors.Is(err, ErrConflict) {
+		t.Fatalf("deleting a product with orders: %v", err)
+	}
+	f.db.Delete(order)
+	if err := svc.DeleteProduct(ctx, admin, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n := f.auditCount(ActionProductSave, p.ID.String()); n != 2 {
+		t.Errorf("%d product audit entries, want 2", n)
+	}
+	if n := f.auditCount(ActionProductDelete, p.ID.String()); n != 1 {
+		t.Errorf("%d delete audit entries, want 1", n)
+	}
+}

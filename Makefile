@@ -26,7 +26,7 @@ test-integration:
 SWAG = go run github.com/swaggo/swag/cmd/swag@v1.16.6
 docs:
 	$(SWAG) init -g cmd/app/main.go -o docs --exclude internal/delivery/http/handler/admin,router/admin
-	$(SWAG) init -g doc.go -d router/admin,internal/delivery/http/handler/admin,internal/delivery/http/dto,internal/delivery/http/dto/admin,internal/services/admin,internal/repository,internal/entities,internal/rbac,internal/ratelimit -o docs/admin --instanceName admin
+	$(SWAG) init -g doc.go -d router/admin,internal/delivery/http/handler/admin,internal/delivery/http/dto,internal/delivery/http/dto/admin,internal/services/admin,internal/payments,internal/repository,internal/entities,internal/rbac,internal/ratelimit -o docs/admin --instanceName admin
 
 dev:
 	APP_ENV=development go run cmd/app/main.go

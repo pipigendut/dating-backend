@@ -218,16 +218,6 @@ type SubscriptionPlan struct {
 	Rank int `gorm:"not null;default:0" json:"rank"`
 
 	Features []SubscriptionPlanFeature `gorm:"foreignKey:PlanID;constraint:OnDelete:CASCADE" json:"features"`
-	Prices   []SubscriptionPrice       `gorm:"foreignKey:PlanID;constraint:OnDelete:CASCADE" json:"prices"`
-}
-
-type SubscriptionPrice struct {
-	BaseModel
-	PlanID       uuid.UUID `gorm:"type:uuid;index;not null" json:"plan_id"`
-	DurationType string    `gorm:"index;not null" json:"duration_type"` // weekly, monthly, quarterly, yearly
-	Price        float64   `gorm:"not null" json:"price"`
-	Currency     string    `gorm:"type:varchar(10);default:'USD'" json:"currency"`
-	ExternalSlug string    `gorm:"uniqueIndex" json:"external_slug"` // For App Store / Play Store Product ID
 }
 
 type SubscriptionPlanFeature struct {
@@ -259,9 +249,10 @@ type UserSubscription struct {
 	ExpiredAt time.Time `gorm:"index" json:"expired_at"`
 	IsActive  bool      `gorm:"default:true;index" json:"is_active"`
 	// Source is where the subscription came from; PromotionID the promotion
-	// when it was one.
+	// when it was one, OrderID the purchase when it was paid.
 	Source      SubscriptionSource `gorm:"type:varchar(10);not null" json:"source"`
 	PromotionID *uuid.UUID         `gorm:"type:uuid" json:"promotion_id,omitempty"`
+	OrderID     *uuid.UUID         `gorm:"type:uuid" json:"order_id,omitempty"`
 
 	Plan *SubscriptionPlan `gorm:"foreignKey:PlanID" json:"plan,omitempty"`
 }
@@ -272,13 +263,4 @@ type UserConsumable struct {
 	ItemType   string     `gorm:"index;uniqueIndex:idx_user_cons;not null" json:"item_type"` // boost, crush
 	Amount     int        `gorm:"default:0" json:"amount"`
 	LastUsedAt *time.Time `gorm:"index" json:"last_used_at,omitempty"`
-}
-
-type ConsumablePackage struct {
-	BaseModel
-	Name     string  `json:"name"`
-	ItemType string  `gorm:"index;not null" json:"item_type"` // boost, crush
-	Amount   int     `gorm:"not null" json:"amount"`
-	Price    float64 `gorm:"not null" json:"price"`
-	IsActive bool    `gorm:"default:true" json:"is_active"`
 }

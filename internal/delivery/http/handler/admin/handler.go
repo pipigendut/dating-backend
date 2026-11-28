@@ -27,6 +27,7 @@ type Services struct {
 	Media         *adminsvc.MediaService
 	Configs       *adminsvc.ConfigService
 	Catalog       *adminsvc.CatalogService
+	Payments      *adminsvc.PaymentService
 	Promotions    *adminsvc.PromotionService
 	Announcements *adminsvc.AnnouncementService
 	Stats         *adminsvc.StatsService

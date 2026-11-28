@@ -2286,7 +2286,7 @@
                 }
             }
         },
-        "/packages": {
+        "/payments/methods": {
             "get": {
                 "security": [
                     {
@@ -2294,9 +2294,9 @@
                     }
                 ],
                 "tags": [
-                    "admin-subscriptions"
+                    "admin-payments"
                 ],
-                "summary": "Boost and crush packages",
+                "summary": "Payment methods with the providers supporting each (the options of its provider dropdown) and their fees",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -2311,50 +2311,8 @@
                                         "data": {
                                             "type": "array",
                                             "items": {
-                                                "$ref": "#/definitions/entities.ConsumablePackage"
+                                                "$ref": "#/definitions/admindto.PaymentMethodResponse"
                                             }
-                                        }
-                                    }
-                                }
-                            ]
-                        }
-                    }
-                }
-            },
-            "post": {
-                "security": [
-                    {
-                        "AdminBearer": []
-                    }
-                ],
-                "tags": [
-                    "admin-subscriptions"
-                ],
-                "summary": "Create a boost or crush package",
-                "parameters": [
-                    {
-                        "description": "Package",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/admindto.SavePackageRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "201": {
-                        "description": "Created",
-                        "schema": {
-                            "allOf": [
-                                {
-                                    "$ref": "#/definitions/base.BaseResponse"
-                                },
-                                {
-                                    "type": "object",
-                                    "properties": {
-                                        "data": {
-                                            "$ref": "#/definitions/entities.ConsumablePackage"
                                         }
                                     }
                                 }
@@ -2364,32 +2322,33 @@
                 }
             }
         },
-        "/packages/{id}": {
+        "/payments/methods/{id}": {
             "put": {
                 "security": [
                     {
                         "AdminBearer": []
                     }
                 ],
+                "description": "The provider must support the method; an active method needs a provider that is active and configured.",
                 "tags": [
-                    "admin-subscriptions"
+                    "admin-payments"
                 ],
-                "summary": "Update a package",
+                "summary": "Choose the provider of a payment method and switch it on or off",
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Package ID",
+                        "description": "Method ID",
                         "name": "id",
                         "in": "path",
                         "required": true
                     },
                     {
-                        "description": "Package",
+                        "description": "Method",
                         "name": "request",
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/admindto.SavePackageRequest"
+                            "$ref": "#/definitions/admindto.SetPaymentMethodRequest"
                         }
                     }
                 ],
@@ -2405,7 +2364,138 @@
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/entities.ConsumablePackage"
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/admindto.PaymentMethodResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "The provider does not support the method, or an active method has none",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "The provider is switched off or not configured",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/payments/orders": {
+            "get": {
+                "security": [
+                    {
+                        "AdminBearer": []
+                    }
+                ],
+                "tags": [
+                    "admin-payments"
+                ],
+                "summary": "Orders from every channel, web and stores, newest first",
+                "parameters": [
+                    {
+                        "enum": [
+                            "pending",
+                            "paid",
+                            "failed",
+                            "expired",
+                            "canceled",
+                            "refunded"
+                        ],
+                        "type": "string",
+                        "description": "Status",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Provider ID",
+                        "name": "provider_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Method ID",
+                        "name": "method_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Product ID",
+                        "name": "product_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "User ID",
+                        "name": "user_id",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "web",
+                            "ios",
+                            "android"
+                        ],
+                        "type": "string",
+                        "description": "Platform",
+                        "name": "platform",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Order number",
+                        "name": "number",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Created at or after (RFC 3339)",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Created before (RFC 3339)",
+                        "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 1,
+                        "description": "Page",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Page size",
+                        "name": "page_size",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/admindto.Paginated-admindto_OrderResponse"
                                         }
                                     }
                                 }
@@ -2413,21 +2503,110 @@
                         }
                     }
                 }
-            },
-            "delete": {
+            }
+        },
+        "/payments/orders/export.csv": {
+            "get": {
+                "security": [
+                    {
+                        "AdminBearer": []
+                    }
+                ],
+                "produces": [
+                    "text/csv"
+                ],
+                "tags": [
+                    "admin-payments"
+                ],
+                "summary": "The orders matching the filters as CSV",
+                "parameters": [
+                    {
+                        "enum": [
+                            "pending",
+                            "paid",
+                            "failed",
+                            "expired",
+                            "canceled",
+                            "refunded"
+                        ],
+                        "type": "string",
+                        "description": "Status",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Provider ID",
+                        "name": "provider_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Method ID",
+                        "name": "method_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Product ID",
+                        "name": "product_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "User ID",
+                        "name": "user_id",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "web",
+                            "ios",
+                            "android"
+                        ],
+                        "type": "string",
+                        "description": "Platform",
+                        "name": "platform",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Created at or after (RFC 3339)",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Created before (RFC 3339)",
+                        "name": "to",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "CSV",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/payments/orders/{id}": {
+            "get": {
                 "security": [
                     {
                         "AdminBearer": []
                     }
                 ],
                 "tags": [
-                    "admin-subscriptions"
+                    "admin-payments"
                 ],
-                "summary": "Delete a package",
+                "summary": "One order with every notification its provider sent about it",
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Package ID",
+                        "description": "Order ID",
                         "name": "id",
                         "in": "path",
                         "required": true
@@ -2437,7 +2616,173 @@
                     "200": {
                         "description": "OK",
                         "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/admindto.OrderDetailResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/payments/providers": {
+            "get": {
+                "security": [
+                    {
+                        "AdminBearer": []
+                    }
+                ],
+                "tags": [
+                    "admin-payments"
+                ],
+                "summary": "Payment providers, whether the server has their credentials, and how many active methods use each",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/admindto.PaymentProviderResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/payments/providers/{id}": {
+            "put": {
+                "security": [
+                    {
+                        "AdminBearer": []
+                    }
+                ],
+                "description": "It goes on only when configured on the server, and off only when no active method uses it.",
+                "tags": [
+                    "admin-payments"
+                ],
+                "summary": "Switch a payment provider on or off",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Provider ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Provider",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/admindto.SetPaymentProviderRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/admindto.PaymentProviderResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "409": {
+                        "description": "Not configured, or in use by active methods",
+                        "schema": {
                             "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/payments/report": {
+            "get": {
+                "security": [
+                    {
+                        "AdminBearer": []
+                    }
+                ],
+                "description": "Counts web and store orders alike, per currency. Sales are orders paid in the period; refunds orders refunded in it. Days are counted in tz.",
+                "tags": [
+                    "admin-payments"
+                ],
+                "summary": "Sales over a period: totals by day, provider, method, product and platform",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "First day (YYYY-MM-DD)",
+                        "name": "from",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Last day, included (YYYY-MM-DD)",
+                        "name": "to",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "default": "UTC",
+                        "description": "IANA time zone of the days",
+                        "name": "tz",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/payments.Report"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 }
@@ -2453,7 +2798,7 @@
                 "tags": [
                     "admin-subscriptions"
                 ],
-                "summary": "Subscription plans with prices and features (active and inactive)",
+                "summary": "Subscription plans with their features (active and inactive)",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -2571,7 +2916,7 @@
                 "tags": [
                     "admin-subscriptions"
                 ],
-                "summary": "Update a plan, replacing its prices and features",
+                "summary": "Update a plan, replacing its features",
                 "parameters": [
                     {
                         "type": "string",
@@ -2607,6 +2952,209 @@
                                     }
                                 }
                             ]
+                        }
+                    }
+                }
+            }
+        },
+        "/products": {
+            "get": {
+                "security": [
+                    {
+                        "AdminBearer": []
+                    }
+                ],
+                "tags": [
+                    "admin-subscriptions"
+                ],
+                "summary": "Products: plans for a number of days, boosts and crushes (active and inactive)",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/admindto.ProductResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "AdminBearer": []
+                    }
+                ],
+                "tags": [
+                    "admin-subscriptions"
+                ],
+                "summary": "Create a product",
+                "parameters": [
+                    {
+                        "description": "Product",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/admindto.SaveProductRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/admindto.ProductResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/products/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "AdminBearer": []
+                    }
+                ],
+                "tags": [
+                    "admin-subscriptions"
+                ],
+                "summary": "One product",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Product ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/admindto.ProductResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "AdminBearer": []
+                    }
+                ],
+                "tags": [
+                    "admin-subscriptions"
+                ],
+                "summary": "Edit a product (orders keep what they bought)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Product ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Product",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/admindto.SaveProductRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/admindto.ProductResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "AdminBearer": []
+                    }
+                ],
+                "tags": [
+                    "admin-subscriptions"
+                ],
+                "summary": "Delete a product nobody bought (one with orders is switched off instead)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Product ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "The product has orders",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
                         }
                     }
                 }
@@ -4864,19 +5412,255 @@
                         "type": "string"
                     }
                 },
-                "duration_types": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
                 "media_purposes": {
                     "type": "array",
                     "items": {
                         "type": "string"
                     }
                 },
-                "permissions": {}
+                "method_groups": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "order_statuses": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "permissions": {},
+                "platforms": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "product_kinds": {
+                    "description": "ProductKinds, OrderStatuses, Platforms and MethodGroups are the\nchoices of products and the filters of orders.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "admindto.MethodSupportResponse": {
+            "type": "object",
+            "properties": {
+                "configured": {
+                    "type": "boolean"
+                },
+                "fee_flat": {
+                    "type": "number"
+                },
+                "fee_percent": {
+                    "type": "number"
+                },
+                "provider_active": {
+                    "description": "ProviderActive and Configured must both hold for the method to be\nswitched on with this provider.",
+                    "type": "boolean"
+                },
+                "provider_channel": {
+                    "type": "string"
+                },
+                "provider_code": {
+                    "type": "string"
+                },
+                "provider_id": {
+                    "type": "string"
+                },
+                "provider_name": {
+                    "type": "string"
+                }
+            }
+        },
+        "admindto.OrderDetailResponse": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "type": "number"
+                },
+                "checkout": {
+                    "$ref": "#/definitions/entities.Checkout"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "currency": {
+                    "type": "string"
+                },
+                "environment": {
+                    "type": "string",
+                    "enum": [
+                        "sandbox",
+                        "production"
+                    ]
+                },
+                "events": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/admindto.PaymentEventResponse"
+                    }
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "failure_reason": {
+                    "type": "string"
+                },
+                "fee": {
+                    "type": "number"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "is_renewal": {
+                    "type": "boolean"
+                },
+                "method": {
+                    "type": "string"
+                },
+                "net": {
+                    "type": "number"
+                },
+                "number": {
+                    "type": "string",
+                    "example": "SWP-20261128-K7Q2MX"
+                },
+                "paid_at": {
+                    "type": "string"
+                },
+                "platform": {
+                    "type": "string",
+                    "enum": [
+                        "web",
+                        "ios",
+                        "android"
+                    ]
+                },
+                "product": {
+                    "$ref": "#/definitions/entities.ProductSnapshot"
+                },
+                "product_id": {
+                    "type": "string"
+                },
+                "provider": {
+                    "type": "string"
+                },
+                "provider_ref": {
+                    "type": "string"
+                },
+                "refunded_at": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "pending",
+                        "paid",
+                        "failed",
+                        "expired",
+                        "canceled",
+                        "refunded"
+                    ]
+                },
+                "store_original_ref": {
+                    "type": "string"
+                },
+                "user_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "admindto.OrderResponse": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "type": "number"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "currency": {
+                    "type": "string"
+                },
+                "environment": {
+                    "type": "string",
+                    "enum": [
+                        "sandbox",
+                        "production"
+                    ]
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "failure_reason": {
+                    "type": "string"
+                },
+                "fee": {
+                    "type": "number"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "is_renewal": {
+                    "type": "boolean"
+                },
+                "method": {
+                    "type": "string"
+                },
+                "net": {
+                    "type": "number"
+                },
+                "number": {
+                    "type": "string",
+                    "example": "SWP-20261128-K7Q2MX"
+                },
+                "paid_at": {
+                    "type": "string"
+                },
+                "platform": {
+                    "type": "string",
+                    "enum": [
+                        "web",
+                        "ios",
+                        "android"
+                    ]
+                },
+                "product": {
+                    "$ref": "#/definitions/entities.ProductSnapshot"
+                },
+                "product_id": {
+                    "type": "string"
+                },
+                "provider": {
+                    "type": "string"
+                },
+                "provider_ref": {
+                    "type": "string"
+                },
+                "refunded_at": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "pending",
+                        "paid",
+                        "failed",
+                        "expired",
+                        "canceled",
+                        "refunded"
+                    ]
+                },
+                "store_original_ref": {
+                    "type": "string"
+                },
+                "user_id": {
+                    "type": "string"
+                }
             }
         },
         "admindto.Paginated-admindto_AdminResponse": {
@@ -5059,6 +5843,26 @@
                 }
             }
         },
+        "admindto.Paginated-admindto_OrderResponse": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/admindto.OrderResponse"
+                    }
+                },
+                "page": {
+                    "type": "integer"
+                },
+                "page_size": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
         "admindto.Paginated-admindto_PromotionRedemptionResponse": {
             "type": "object",
             "properties": {
@@ -5179,6 +5983,117 @@
                 }
             }
         },
+        "admindto.PaymentEventResponse": {
+            "type": "object",
+            "properties": {
+                "error": {
+                    "description": "Error says why the event changed nothing.",
+                    "type": "string"
+                },
+                "event_type": {
+                    "type": "string"
+                },
+                "external_id": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "payload": {
+                    "type": "object"
+                },
+                "processed_at": {
+                    "type": "string"
+                },
+                "received_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "admindto.PaymentMethodResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "example": "qris"
+                },
+                "group": {
+                    "type": "string",
+                    "enum": [
+                        "qris",
+                        "ewallet",
+                        "va",
+                        "card",
+                        "store"
+                    ]
+                },
+                "id": {
+                    "type": "string"
+                },
+                "is_active": {
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "platforms": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "provider": {
+                    "type": "string"
+                },
+                "provider_id": {
+                    "type": "string"
+                },
+                "sort_order": {
+                    "type": "integer"
+                },
+                "supports": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/admindto.MethodSupportResponse"
+                    }
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "admindto.PaymentProviderResponse": {
+            "type": "object",
+            "properties": {
+                "active_methods": {
+                    "type": "integer"
+                },
+                "code": {
+                    "type": "string",
+                    "example": "midtrans"
+                },
+                "configured": {
+                    "description": "Configured: the server has the provider's credentials. A provider that\nis not cannot be switched on.",
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "is_active": {
+                    "type": "boolean"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "gateway",
+                        "store"
+                    ]
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
         "admindto.PhotoResponse": {
             "type": "object",
             "properties": {
@@ -5193,26 +6108,63 @@
                 }
             }
         },
-        "admindto.PriceRequest": {
+        "admindto.ProductResponse": {
             "type": "object",
-            "required": [
-                "duration_type",
-                "external_slug"
-            ],
             "properties": {
+                "amount": {
+                    "type": "integer"
+                },
+                "apple_product_id": {
+                    "type": "string"
+                },
+                "code": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
                 "currency": {
-                    "type": "string",
-                    "example": "USD"
+                    "type": "string"
                 },
-                "duration_type": {
-                    "type": "string",
-                    "example": "monthly"
+                "days": {
+                    "type": "integer"
                 },
-                "external_slug": {
+                "google_product_id": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "is_active": {
+                    "type": "boolean"
+                },
+                "item_type": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "subscription",
+                        "consumable"
+                    ]
+                },
+                "name": {
+                    "type": "string"
+                },
+                "plan_id": {
+                    "type": "string"
+                },
+                "plan_name": {
                     "type": "string"
                 },
                 "price": {
                     "type": "number"
+                },
+                "sort_order": {
+                    "type": "integer"
+                },
+                "updated_at": {
+                    "type": "string"
                 }
             }
         },
@@ -5847,31 +6799,6 @@
                 }
             }
         },
-        "admindto.SavePackageRequest": {
-            "type": "object",
-            "required": [
-                "amount",
-                "item_type",
-                "name"
-            ],
-            "properties": {
-                "amount": {
-                    "type": "integer"
-                },
-                "is_active": {
-                    "type": "boolean"
-                },
-                "item_type": {
-                    "type": "string"
-                },
-                "name": {
-                    "type": "string"
-                },
-                "price": {
-                    "type": "number"
-                }
-            }
-        },
         "admindto.SavePlanRequest": {
             "type": "object",
             "required": [
@@ -5890,17 +6817,73 @@
                 "name": {
                     "type": "string"
                 },
-                "prices": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/admindto.PriceRequest"
-                    }
-                },
                 "rank": {
                     "description": "Rank orders the plans by tier, higher is more (Plus 1, Premium 2, Ultimate 3).",
                     "type": "integer",
                     "maximum": 100,
                     "minimum": 0
+                }
+            }
+        },
+        "admindto.SaveProductRequest": {
+            "type": "object",
+            "required": [
+                "code",
+                "kind",
+                "name"
+            ],
+            "properties": {
+                "amount": {
+                    "type": "integer"
+                },
+                "apple_product_id": {
+                    "type": "string"
+                },
+                "code": {
+                    "type": "string",
+                    "example": "premium_1m"
+                },
+                "currency": {
+                    "type": "string",
+                    "example": "IDR"
+                },
+                "days": {
+                    "type": "integer",
+                    "example": 30
+                },
+                "google_product_id": {
+                    "type": "string"
+                },
+                "is_active": {
+                    "type": "boolean"
+                },
+                "item_type": {
+                    "type": "string",
+                    "enum": [
+                        "boost",
+                        "crush"
+                    ]
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "subscription",
+                        "consumable"
+                    ]
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Premium, 1 month"
+                },
+                "plan_id": {
+                    "type": "string"
+                },
+                "price": {
+                    "type": "number",
+                    "example": 20000
+                },
+                "sort_order": {
+                    "type": "integer"
                 }
             }
         },
@@ -5989,6 +6972,31 @@
                 },
                 "user_agent": {
                     "type": "string"
+                }
+            }
+        },
+        "admindto.SetPaymentMethodRequest": {
+            "type": "object",
+            "required": [
+                "is_active"
+            ],
+            "properties": {
+                "is_active": {
+                    "type": "boolean"
+                },
+                "provider_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "admindto.SetPaymentProviderRequest": {
+            "type": "object",
+            "required": [
+                "is_active"
+            ],
+            "properties": {
+                "is_active": {
+                    "type": "boolean"
                 }
             }
         },
@@ -6542,32 +7550,32 @@
                 }
             }
         },
-        "entities.ConsumablePackage": {
+        "entities.Checkout": {
             "type": "object",
             "properties": {
-                "amount": {
-                    "type": "integer"
-                },
-                "created_at": {
+                "bank": {
                     "type": "string"
                 },
-                "id": {
+                "bill_key": {
                     "type": "string"
                 },
-                "is_active": {
-                    "type": "boolean"
-                },
-                "item_type": {
-                    "description": "boost, crush",
+                "biller_code": {
+                    "description": "BillerCode and BillKey pay a Mandiri bill.",
                     "type": "string"
                 },
-                "name": {
+                "deeplink": {
                     "type": "string"
                 },
-                "price": {
-                    "type": "number"
+                "qr_image_url": {
+                    "type": "string"
                 },
-                "updated_at": {
+                "qr_string": {
+                    "type": "string"
+                },
+                "redirect_url": {
+                    "type": "string"
+                },
+                "va_number": {
                     "type": "string"
                 }
             }
@@ -6593,6 +7601,43 @@
                     "type": "string"
                 },
                 "until": {
+                    "type": "string"
+                }
+            }
+        },
+        "entities.ProductKind": {
+            "type": "string",
+            "enum": [
+                "subscription",
+                "consumable"
+            ],
+            "x-enum-varnames": [
+                "ProductSubscription",
+                "ProductConsumable"
+            ]
+        },
+        "entities.ProductSnapshot": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "type": "integer"
+                },
+                "code": {
+                    "type": "string"
+                },
+                "days": {
+                    "type": "integer"
+                },
+                "item_type": {
+                    "type": "string"
+                },
+                "kind": {
+                    "$ref": "#/definitions/entities.ProductKind"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "plan_name": {
                     "type": "string"
                 }
             }
@@ -6628,12 +7673,6 @@
                 },
                 "name": {
                     "type": "string"
-                },
-                "prices": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/entities.SubscriptionPrice"
-                    }
                 },
                 "rank": {
                     "description": "Rank orders the plans by tier (higher is more): a promotion never moves\na subscriber to a lower plan.",
@@ -6682,37 +7721,6 @@
                 }
             }
         },
-        "entities.SubscriptionPrice": {
-            "type": "object",
-            "properties": {
-                "created_at": {
-                    "type": "string"
-                },
-                "currency": {
-                    "type": "string"
-                },
-                "duration_type": {
-                    "description": "weekly, monthly, quarterly, yearly",
-                    "type": "string"
-                },
-                "external_slug": {
-                    "description": "For App Store / Play Store Product ID",
-                    "type": "string"
-                },
-                "id": {
-                    "type": "string"
-                },
-                "plan_id": {
-                    "type": "string"
-                },
-                "price": {
-                    "type": "number"
-                },
-                "updated_at": {
-                    "type": "string"
-                }
-            }
-        },
         "entities.VerificationMode": {
             "type": "string",
             "enum": [
@@ -6723,6 +7731,88 @@
                 "VerificationModeAuto",
                 "VerificationModeManual"
             ]
+        },
+        "payments.Report": {
+            "type": "object",
+            "properties": {
+                "by_day": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/payments.ReportRow"
+                    }
+                },
+                "by_method": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/payments.ReportRow"
+                    }
+                },
+                "by_platform": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/payments.ReportRow"
+                    }
+                },
+                "by_product": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/payments.ReportRow"
+                    }
+                },
+                "by_provider": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/payments.ReportRow"
+                    }
+                },
+                "from": {
+                    "type": "string"
+                },
+                "time_zone": {
+                    "type": "string"
+                },
+                "to": {
+                    "type": "string"
+                },
+                "totals": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/payments.ReportRow"
+                    }
+                }
+            }
+        },
+        "payments.ReportRow": {
+            "type": "object",
+            "properties": {
+                "count": {
+                    "type": "integer"
+                },
+                "currency": {
+                    "type": "string"
+                },
+                "fee": {
+                    "type": "number"
+                },
+                "gross": {
+                    "type": "number"
+                },
+                "key": {
+                    "type": "string"
+                },
+                "label": {
+                    "type": "string"
+                },
+                "net": {
+                    "type": "number"
+                },
+                "refund_count": {
+                    "type": "integer"
+                },
+                "refunded": {
+                    "type": "number"
+                }
+            }
         },
         "ratelimit.Info": {
             "type": "object",

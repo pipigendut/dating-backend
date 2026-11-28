@@ -18,8 +18,8 @@ type SubscriptionService interface {
 	IsBoosted(ctx context.Context, entityID uuid.UUID) (bool, *time.Time, error)
 	// BoostStatus is IsBoosted for an entity the user may act as.
 	BoostStatus(ctx context.Context, userID, entityID uuid.UUID) (bool, *time.Time, error)
-	GetPlans(ctx context.Context) ([]entities.SubscriptionPlan, error)
-	GetConsumableItems(ctx context.Context) ([]entities.ConsumablePackage, error)
+	// GetProducts is what the app offers for sale.
+	GetProducts(ctx context.Context) ([]entities.Product, error)
 	GetStatus(ctx context.Context, userID uuid.UUID) (*MonetizationStatus, error)
 	ActivateBoost(ctx context.Context, userID, entityID uuid.UUID) (*entities.EntityBoost, error)
 }
@@ -116,12 +116,8 @@ func (s *subscriptionService) IsBoosted(ctx context.Context, entityID uuid.UUID)
 	return true, &boost.ExpiresAt, nil
 }
 
-func (s *subscriptionService) GetPlans(ctx context.Context) ([]entities.SubscriptionPlan, error) {
-	return s.repo.GetAllPlans(ctx)
-}
-
-func (s *subscriptionService) GetConsumableItems(ctx context.Context) ([]entities.ConsumablePackage, error) {
-	return s.repo.GetConsumablePackages(ctx)
+func (s *subscriptionService) GetProducts(ctx context.Context) ([]entities.Product, error) {
+	return s.repo.ActiveProducts(ctx)
 }
 
 func (s *subscriptionService) GetStatus(ctx context.Context, userID uuid.UUID) (*MonetizationStatus, error) {
