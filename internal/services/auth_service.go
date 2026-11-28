@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/pipigendut/dating-backend/internal/entities"
+	"github.com/pipigendut/dating-backend/internal/providers/identity"
 	"github.com/pipigendut/dating-backend/internal/repository"
 	"github.com/pipigendut/dating-backend/pkg/auth"
 	"gorm.io/gorm"
@@ -34,9 +35,11 @@ type AuthService struct {
 	entityRepo       repository.EntityRepository
 	mediaService     *MediaService
 	promotionService PromotionService
+	// identities verifies Google and Apple ID tokens.
+	identities identity.Verifiers
 }
 
-func NewAuthService(repo repository.UserRepository, sessionRepo repository.SessionRepository, devices repository.DeviceRepository, entityRepo repository.EntityRepository, mediaService *MediaService, promotionService PromotionService) *AuthService {
+func NewAuthService(repo repository.UserRepository, sessionRepo repository.SessionRepository, devices repository.DeviceRepository, entityRepo repository.EntityRepository, mediaService *MediaService, promotionService PromotionService, identities identity.Verifiers) *AuthService {
 	return &AuthService{
 		repo:             repo,
 		sessionRepo:      sessionRepo,
@@ -44,6 +47,7 @@ func NewAuthService(repo repository.UserRepository, sessionRepo repository.Sessi
 		entityRepo:       entityRepo,
 		mediaService:     mediaService,
 		promotionService: promotionService,
+		identities:       identities,
 	}
 }
 
@@ -136,32 +140,10 @@ func (d DeviceDTO) validate() error {
 	return nil
 }
 
-type GoogleLoginDTO struct {
+// RegistrationProfile is what onboarding collects, whichever way the user
+// signs up.
+type RegistrationProfile struct {
 	ID              *string
-	Email           string
-	GoogleID        string
-	FullName        string
-	ProfilePicture  string
-	DateOfBirth     *string
-	Gender          *string
-	HeightCM        *int
-	Bio             *string
-	InterestedIn    *string
-	LookingFor      *string
-	LocationCity    *string
-	LocationCountry *string
-	Latitude        *float64
-	Longitude       *float64
-	Interests       *[]string
-	Languages       *[]string
-	Photos          *[]PhotoDTO
-	Device          DeviceDTO
-}
-
-type RegisterEmailDTO struct {
-	ID              *string
-	Email           string
-	Password        string
 	FullName        string
 	DateOfBirth     string
 	Gender          *string
@@ -176,7 +158,13 @@ type RegisterEmailDTO struct {
 	Interests       *[]string
 	Languages       *[]string
 	Photos          *[]PhotoDTO
-	Device          DeviceDTO
+}
+
+type RegisterEmailDTO struct {
+	Email    string
+	Password string
+	Profile  RegistrationProfile
+	Device   DeviceDTO
 }
 
 type LoginEmailDTO struct {
@@ -239,146 +227,6 @@ func (u *AuthService) issueTokens(userID, deviceRowID uuid.UUID) (string, string
 		log.Printf("[AuthService] marking user %s active: %v", userID, err)
 	}
 	return accessToken, refreshToken, nil
-}
-
-func (u *AuthService) LoginWithGoogle(dto GoogleLoginDTO) (string, string, *entities.User, error) {
-	// Before anything is created: a sign-in must say what it runs on.
-	if err := dto.Device.validate(); err != nil {
-		return "", "", nil, err
-	}
-	// 1. Check if this Google account is already linked
-	user, err := u.repo.GetByProvider("google", dto.GoogleID)
-	if err == nil {
-		if user.Status == entities.UserStatusBanned {
-			return "", "", nil, ErrUserBanned
-		}
-		fullUser, _ := u.repo.GetWithRelations(user.ID)
-		if fullUser != nil {
-			user = fullUser
-		}
-		token, refresh, err := u.signIn(user.ID, dto.Device)
-		return token, refresh, user, err
-	}
-
-	// 2. Check if email exists (Account Linking or Restoration)
-	user, err = u.repo.GetByEmailUnscoped(dto.Email)
-	if err == nil && (user.DeletedAt == nil || !user.DeletedAt.Valid) {
-		if user.Status == entities.UserStatusBanned {
-			return "", "", nil, ErrUserBanned
-		}
-		// Active user -> link
-		err = u.repo.LinkProvider(user.ID, "google", dto.GoogleID)
-		if err != nil {
-			return "", "", nil, err
-		}
-		fullUser, _ := u.repo.GetWithRelations(user.ID)
-		if fullUser != nil {
-			user = fullUser
-		}
-		token, refresh, err := u.signIn(user.ID, dto.Device)
-		return token, refresh, user, err
-	}
-
-	// 3. Register New User (or Restore) via Google
-	userID := uuid.New()
-	if user != nil && user.DeletedAt != nil && user.DeletedAt.Valid {
-		// Restore user
-		userID = user.ID
-	} else if dto.ID != nil && *dto.ID != "" {
-		if parsed, errParse := uuid.Parse(*dto.ID); errParse == nil {
-			userID = parsed
-		}
-	}
-
-	dob := time.Date(1995, 1, 1, 0, 0, 0, 0, time.UTC)
-	if dto.DateOfBirth != nil {
-		if t, err := parseDateOfBirthStr(*dto.DateOfBirth); err == nil {
-			dob = t
-		}
-	}
-
-	status := entities.UserStatusActive
-
-	newUser := &entities.User{
-		Email:           &dto.Email,
-		Status:          status,
-		FullName:        dto.FullName,
-		DateOfBirth:     dob,
-		HeightCM:        getInt(dto.HeightCM),
-		Bio:             getString(dto.Bio),
-		LocationCity:    getString(dto.LocationCity),
-		LocationCountry: getString(dto.LocationCountry),
-		Latitude:        dto.Latitude,
-		Longitude:       dto.Longitude,
-		GenderID:        parseUUIDPtr(dto.Gender),
-	}
-	newUser.ID = userID
-
-	if user != nil && user.DeletedAt != nil && user.DeletedAt.Valid {
-		// Restore user (Undelete)
-		newUser.DeletedAt = nil
-		// A new entity: the account cleanup deleted the old one.
-		ent := &entities.Entity{Type: entities.EntityTypeUser}
-		if err := u.entityRepo.Create(context.Background(), ent); err != nil {
-			log.Printf("[LoginWithGoogle] Error re-creating entity for restored user: %v", err)
-		} else {
-			newUser.EntityID = ent.ID
-		}
-	}
-
-	if relIDs := parseCommaSeparatedUUIDs(dto.LookingFor); len(relIDs) > 0 {
-		newUser.RelationshipTypeID = &relIDs[0]
-	}
-
-	newUser.InterestedGenders = toMasterGenders(parseCommaSeparatedUUIDs(dto.InterestedIn))
-	newUser.Interests = toMasterInterests(parseStringArrayToUUIDs(dto.Interests))
-	newUser.Languages = toMasterLanguages(parseStringArrayToUUIDs(dto.Languages))
-
-	newUser.Photos, err = u.registrationPhotos(context.Background(), userID, dto.Photos, dto.ProfilePicture)
-	if err != nil {
-		return "", "", nil, err
-	}
-
-	newUser.AuthProviders = []entities.AuthProvider{
-		{
-			UserID:         userID,
-			Provider:       "google",
-			ProviderUserID: dto.GoogleID,
-		},
-	}
-
-	if user != nil && user.DeletedAt.Valid {
-		// Update (Restore) existing soft-deleted user
-		err = u.repo.Update(newUser)
-		if err == nil {
-			// Save the new AuthProvider manually since Update omits associations
-			_ = u.repo.LinkProvider(newUser.ID, "google", dto.GoogleID)
-		}
-	} else {
-		err = u.repo.CreateWithRelations(newUser)
-	}
-
-	if err != nil {
-		return "", "", nil, err
-	}
-	u.claimPhotos(context.Background(), userID, newUser.Photos)
-
-	// 4. Fetch full user to ensure all relations (master data) are preloaded for response
-	fullUser, err := u.repo.GetWithRelations(newUser.ID)
-	if err == nil {
-		newUser = fullUser
-	}
-
-	token, refresh, err := u.signIn(newUser.ID, dto.Device)
-	if err == nil {
-		// Apply registration promotion for NEW users only
-		if user == nil || !user.DeletedAt.Valid {
-			go func() {
-				u.promotionService.GrantRegistration(context.Background(), newUser.ID)
-			}()
-		}
-	}
-	return token, refresh, newUser, err
 }
 
 func parseDateOfBirthStr(s string) (time.Time, error) {
@@ -488,12 +336,23 @@ func toMasterLanguages(ids []uuid.UUID) []entities.MasterLanguage {
 	return res
 }
 
-func (u *AuthService) CheckEmail(email string) (bool, error) {
-	_, err := u.repo.GetByEmail(email)
-	if err != nil {
-		return false, nil // Email not found
+// normalizeEmail is how emails are stored and compared: one account per
+// address, whatever the case.
+func normalizeEmail(email string) string {
+	return strings.ToLower(strings.TrimSpace(email))
+}
+
+// CheckEmail reports whether an account uses email, and how it signs in.
+func (u *AuthService) CheckEmail(email string) (bool, []string, error) {
+	user, err := u.repo.GetByEmail(normalizeEmail(email))
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return false, nil, nil
 	}
-	return true, nil // Email exists
+	if err != nil {
+		return false, nil, err
+	}
+	methods, err := u.signInMethods(user)
+	return true, methods, err
 }
 
 func (u *AuthService) RegisterEmail(dto RegisterEmailDTO) (string, string, *entities.User, error) {
@@ -501,106 +360,113 @@ func (u *AuthService) RegisterEmail(dto RegisterEmailDTO) (string, string, *enti
 	if err := dto.Device.validate(); err != nil {
 		return "", "", nil, err
 	}
-	// First check if email belongs to an existing (and possibly soft-deleted) user
-	existingUser, err := u.repo.GetByEmailUnscoped(dto.Email)
-	if err != nil && err != gorm.ErrRecordNotFound {
-		return "", "", nil, err
-	}
-
-	if existingUser != nil && (existingUser.DeletedAt == nil || !existingUser.DeletedAt.Valid) {
-		// Found active user -> reject
-		return "", "", nil, errors.New("email already registered")
-	}
-
 	hashedPassword, err := auth.HashPassword(dto.Password)
 	if err != nil {
 		return "", "", nil, err
 	}
+	return u.newAccount(context.Background(), normalizeEmail(dto.Email), &hashedPassword, nil, "", dto.Profile, dto.Device)
+}
+
+// newAccount creates the account for email, or brings back the deleted
+// account that had it. An active account with the email is refused with its
+// sign-in methods. link is the Google or Apple account it signs up with;
+// picture is that account's photo, used when the profile has none.
+func (u *AuthService) newAccount(ctx context.Context, email string, passwordHash *string, link *entities.AuthProvider, picture string, p RegistrationProfile, device DeviceDTO) (string, string, *entities.User, error) {
+	existing, err := u.repo.GetByEmailUnscoped(email)
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return "", "", nil, err
+	}
+	if err != nil {
+		existing = nil
+	}
+	if existing != nil && (existing.DeletedAt == nil || !existing.DeletedAt.Valid) {
+		return "", "", nil, u.methodsError(ErrEmailRegistered, existing)
+	}
+	restoring := existing != nil
 
 	userID := uuid.New()
-	if existingUser != nil && existingUser.DeletedAt != nil && existingUser.DeletedAt.Valid {
-		// Restore Soft Deleted Account
-		userID = existingUser.ID
-	} else if dto.ID != nil && *dto.ID != "" {
-		if parsed, errParse := uuid.Parse(*dto.ID); errParse == nil {
+	if restoring {
+		userID = existing.ID
+	} else if p.ID != nil && *p.ID != "" {
+		if parsed, errParse := uuid.Parse(*p.ID); errParse == nil {
 			userID = parsed
 		}
 	}
 
-	dob, err := parseDateOfBirthStr(dto.DateOfBirth)
+	dob, err := parseDateOfBirthStr(p.DateOfBirth)
 	if err != nil {
 		return "", "", nil, errors.New("invalid date_of_birth format")
 	}
 
-	status := entities.UserStatusActive
-
 	user := &entities.User{
-		Email:           &dto.Email,
-		PasswordHash:    &hashedPassword,
-		Status:          status,
-		FullName:        dto.FullName,
+		Email:           &email,
+		PasswordHash:    passwordHash,
+		Status:          entities.UserStatusActive,
+		FullName:        p.FullName,
 		DateOfBirth:     dob,
-		HeightCM:        getInt(dto.HeightCM),
-		Bio:             getString(dto.Bio),
-		LocationCity:    getString(dto.LocationCity),
-		LocationCountry: getString(dto.LocationCountry),
-		Latitude:        dto.Latitude,
-		Longitude:       dto.Longitude,
-		GenderID:        parseUUIDPtr(dto.Gender),
+		HeightCM:        getInt(p.HeightCM),
+		Bio:             getString(p.Bio),
+		LocationCity:    getString(p.LocationCity),
+		LocationCountry: getString(p.LocationCountry),
+		Latitude:        p.Latitude,
+		Longitude:       p.Longitude,
+		GenderID:        parseUUIDPtr(p.Gender),
 	}
 	user.ID = userID
 
-	if existingUser != nil && existingUser.DeletedAt != nil && existingUser.DeletedAt.Valid {
-		// Specifically nullify the soft-delete timestamp
+	if restoring {
 		user.DeletedAt = nil
 		// A new entity: the account cleanup deleted the old one.
 		ent := &entities.Entity{Type: entities.EntityTypeUser}
-		if err := u.entityRepo.Create(context.Background(), ent); err != nil {
-			log.Printf("[RegisterEmail] Error re-creating entity for restored user: %v", err)
+		if err := u.entityRepo.Create(ctx, ent); err != nil {
+			log.Printf("[AuthService] re-creating the entity of restored user %s: %v", userID, err)
 		} else {
 			user.EntityID = ent.ID
 		}
 	}
 
-	if relIDs := parseCommaSeparatedUUIDs(dto.LookingFor); len(relIDs) > 0 {
+	if relIDs := parseCommaSeparatedUUIDs(p.LookingFor); len(relIDs) > 0 {
 		user.RelationshipTypeID = &relIDs[0]
 	}
+	user.InterestedGenders = toMasterGenders(parseCommaSeparatedUUIDs(p.InterestedIn))
+	user.Interests = toMasterInterests(parseStringArrayToUUIDs(p.Interests))
+	user.Languages = toMasterLanguages(parseStringArrayToUUIDs(p.Languages))
 
-	user.InterestedGenders = toMasterGenders(parseCommaSeparatedUUIDs(dto.InterestedIn))
-	user.Interests = toMasterInterests(parseStringArrayToUUIDs(dto.Interests))
-	user.Languages = toMasterLanguages(parseStringArrayToUUIDs(dto.Languages))
-
-	user.Photos, err = u.registrationPhotos(context.Background(), userID, dto.Photos, "")
+	user.Photos, err = u.registrationPhotos(ctx, userID, p.Photos, picture)
 	if err != nil {
 		return "", "", nil, err
 	}
 
-	if existingUser != nil && existingUser.DeletedAt != nil && existingUser.DeletedAt.Valid {
-		// Update instead of Create when restoring
-		err = u.repo.Update(user) // Update also propagates to nested associations in repo layer
+	if restoring {
+		if err := u.repo.Update(user); err != nil {
+			return "", "", nil, err
+		}
+		if link != nil {
+			if err := u.repo.LinkProvider(userID, link.Provider, link.ProviderUserID, link.Email); err != nil {
+				return "", "", nil, err
+			}
+		}
 	} else {
-		err = u.repo.CreateWithRelations(user)
+		if link != nil {
+			l := *link
+			l.UserID = userID
+			user.AuthProviders = []entities.AuthProvider{l}
+		}
+		if err := u.repo.CreateWithRelations(user); err != nil {
+			return "", "", nil, err
+		}
 	}
+	u.claimPhotos(ctx, userID, user.Photos)
 
-	if err != nil {
-		return "", "", nil, err
-	}
-	u.claimPhotos(context.Background(), userID, user.Photos)
-
-	// Fetch full user to ensure all relations (master data) are preloaded for response
-	fullUser, err := u.repo.GetWithRelations(user.ID)
-	if err == nil {
+	// The full user, with master data preloaded, for the response.
+	if fullUser, err := u.repo.GetWithRelations(userID); err == nil {
 		user = fullUser
 	}
 
-	token, refresh, err := u.signIn(user.ID, dto.Device)
-	if err == nil {
-		// Apply registration promotion for NEW users only
-		if existingUser == nil {
-			go func() {
-				u.promotionService.GrantRegistration(context.Background(), user.ID)
-			}()
-		}
+	token, refresh, err := u.signIn(userID, device)
+	if err == nil && !restoring && u.promotionService != nil {
+		// The registration offer is for new accounts only.
+		go u.promotionService.GrantRegistration(context.Background(), userID)
 	}
 	return token, refresh, user, err
 }
@@ -610,13 +476,19 @@ func (u *AuthService) LoginEmail(dto LoginEmailDTO) (string, string, *entities.U
 	if err := dto.Device.validate(); err != nil {
 		return "", "", nil, err
 	}
-	user, err := u.repo.GetByEmail(dto.Email)
+	user, err := u.repo.GetByEmail(normalizeEmail(dto.Email))
 	if err != nil {
-		return "", "", nil, errors.New("email or password incorrect")
+		return "", "", nil, ErrWrongCredentials
 	}
-
-	if user.PasswordHash == nil || !auth.CheckPasswordHash(dto.Password, *user.PasswordHash) {
-		return "", "", nil, errors.New("email or password incorrect")
+	if user.PasswordHash == nil {
+		if user.Status == entities.UserStatusBanned {
+			return "", "", nil, ErrUserBanned
+		}
+		// Signed up with Google or Apple: say so rather than "wrong password".
+		return "", "", nil, u.methodsError(ErrPasswordNotSet, user)
+	}
+	if !auth.CheckPasswordHash(dto.Password, *user.PasswordHash) {
+		return "", "", nil, ErrWrongCredentials
 	}
 	if user.Status == entities.UserStatusBanned {
 		return "", "", nil, ErrUserBanned

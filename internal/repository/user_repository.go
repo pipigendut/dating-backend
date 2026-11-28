@@ -16,7 +16,11 @@ type UserRepository interface {
 	GetByEmail(email string) (*entities.User, error)
 	GetByEmailUnscoped(email string) (*entities.User, error)
 	GetByProvider(provider, providerUserID string) (*entities.User, error)
-	LinkProvider(userID uuid.UUID, provider, providerUserID string) error
+	// LinkProvider adds a sign-in provider account to a user. A link the
+	// provider account still has to a deleted user is moved to this one.
+	LinkProvider(userID uuid.UUID, provider, providerUserID, email string) error
+	ListProviders(userID uuid.UUID) ([]entities.AuthProvider, error)
+	UnlinkProvider(userID uuid.UUID, provider string) error
 	CreateWithRelations(user *entities.User) error
 	// MarkActive records that the user used the app at `at`.
 	MarkActive(userID uuid.UUID, at time.Time) error

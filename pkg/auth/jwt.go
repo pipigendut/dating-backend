@@ -89,7 +89,9 @@ func ValidateToken(tokenString string) (*Claims, error) {
 		return nil, err
 	}
 
-	if claims, ok := token.Claims.(*Claims); ok && token.Valid {
+	// Other tokens signed with this secret (signup tokens) carry an audience
+	// and no user: they are never access tokens.
+	if claims, ok := token.Claims.(*Claims); ok && token.Valid && claims.UserID != uuid.Nil && len(claims.Audience) == 0 {
 		return claims, nil
 	}
 

@@ -65,8 +65,9 @@ CREATE TABLE auth_providers (
     created_at timestamp with time zone,
     updated_at timestamp with time zone,
     user_id uuid NOT NULL,
-    provider character varying(255),
-    provider_user_id character varying(255)
+    provider character varying(255) NOT NULL,
+    provider_user_id character varying(255) NOT NULL,
+    email character varying(255) NOT NULL DEFAULT ''
 );
 
 CREATE TABLE conversation_participants (
@@ -1043,6 +1044,8 @@ CREATE INDEX idx_photos_user_id ON photos USING btree (user_id);
 CREATE UNIQUE INDEX idx_plan_feature ON subscription_plan_features USING btree (plan_id, feature_key);
 
 CREATE UNIQUE INDEX idx_provider_user ON auth_providers USING btree (provider, provider_user_id);
+
+CREATE UNIQUE INDEX idx_auth_providers_user_provider ON auth_providers USING btree (user_id, provider);
 
 CREATE INDEX idx_refresh_tokens_created_at ON refresh_tokens USING btree (created_at);
 

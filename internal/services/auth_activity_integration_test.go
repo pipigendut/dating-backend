@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/pipigendut/dating-backend/internal/entities"
+	"github.com/pipigendut/dating-backend/internal/providers/identity"
 	"github.com/pipigendut/dating-backend/internal/repository"
 	"github.com/pipigendut/dating-backend/internal/repository/impl"
 	"gorm.io/gorm"
@@ -16,16 +17,31 @@ type sessionFixture struct {
 	*swipeFixture
 	auth    *AuthService
 	devices repository.DeviceRepository
+	// tokens are the ID tokens the fake Google and Apple accept.
+	tokens fakeTokens
 }
 
 func newSessionFixture(t *testing.T) *sessionFixture {
 	f := newSwipeFixture(t)
 	devices := impl.NewDeviceRepository(f.db)
+	tokens := fakeTokens{}
+	ids := identity.Verifiers{identity.Google: tokens, identity.Apple: tokens}
 	return &sessionFixture{
 		swipeFixture: f,
-		auth:         NewAuthService(impl.NewUserRepo(f.db), impl.NewSessionRepo(f.db), devices, impl.NewEntityRepository(f.db), nil, nil),
+		auth:         NewAuthService(impl.NewUserRepo(f.db), impl.NewSessionRepo(f.db), devices, impl.NewEntityRepository(f.db), nil, nil, ids),
 		devices:      devices,
+		tokens:       tokens,
 	}
+}
+
+// fakeTokens maps an ID token to the identity it stands for.
+type fakeTokens map[string]*identity.Identity
+
+func (f fakeTokens) Verify(_ context.Context, token string) (*identity.Identity, error) {
+	if id, ok := f[token]; ok {
+		return id, nil
+	}
+	return nil, identity.ErrInvalidToken
 }
 
 func phone(id string) DeviceDTO {

@@ -106,7 +106,7 @@
         },
         "/auth/check-email": {
             "post": {
-                "description": "Checks if the provided email is already registered in the system.",
+                "description": "Whether an account has this email, and how it signs in (password, google, apple), so the app can offer the right way in.",
                 "consumes": [
                     "application/json"
                 ],
@@ -156,61 +156,9 @@
                 }
             }
         },
-        "/auth/google": {
-            "post": {
-                "description": "Handles Google OAuth authentication, including automatic account linking if the email already exists.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "auth"
-                ],
-                "summary": "Google OAuth Login/Register",
-                "parameters": [
-                    {
-                        "description": "Google OAuth data",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/dtov1.GoogleLoginRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "allOf": [
-                                {
-                                    "$ref": "#/definitions/base.BaseResponse"
-                                },
-                                {
-                                    "type": "object",
-                                    "properties": {
-                                        "data": {
-                                            "$ref": "#/definitions/dtov1.AuthResponse"
-                                        }
-                                    }
-                                }
-                            ]
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/base.BaseResponse"
-                        }
-                    }
-                }
-            }
-        },
         "/auth/login": {
             "post": {
-                "description": "Authenticates a user with email and password and returns a JWT token.",
+                "description": "Signs in with email and password. An account without a password (it signed up with Google or Apple) is refused with 409 and errors.code password_not_set, with errors.methods.",
                 "consumes": [
                     "application/json"
                 ],
@@ -390,7 +338,7 @@
         },
         "/auth/register": {
             "post": {
-                "description": "Creates a new user account using email and password.",
+                "description": "Creates an account that signs in with email and password. An email that already has an account is refused with 409 and errors.code email_registered, with errors.methods naming how it signs in.",
                 "consumes": [
                     "application/json"
                 ],
@@ -435,6 +383,168 @@
                         "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/auth/{provider}": {
+            "post": {
+                "description": "Verifies the provider's ID token. A linked provider account signs in (status signed_in). An email with no account starts a sign-up (status sign_up): run onboarding, then finish with POST /auth/{provider}/register and the signup token. An email whose account has not connected this provider is refused with 409, errors.code provider_not_linked and errors.methods: the user signs in another way and connects it in Settings.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Sign in with Google or Apple",
+                "parameters": [
+                    {
+                        "enum": [
+                            "google",
+                            "apple"
+                        ],
+                        "type": "string",
+                        "description": "Provider",
+                        "name": "provider",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "ID token",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dtov1.ProviderSignInRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dtov1.ProviderSignInResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Invalid ID token",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "errors": {
+                                            "$ref": "#/definitions/dtov1.SignInMethodsErrorResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/auth/{provider}/register": {
+            "post": {
+                "description": "Creates the account a sign-in with status sign_up started, signed in with that provider account (no password). The signup token is valid for 24 hours.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Finish a Google or Apple sign-up",
+                "parameters": [
+                    {
+                        "enum": [
+                            "google",
+                            "apple"
+                        ],
+                        "type": "string",
+                        "description": "Provider",
+                        "name": "provider",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Signup token and profile",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dtov1.ProviderRegisterRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dtov1.AuthResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Signup token expired or invalid",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "errors": {
+                                            "$ref": "#/definitions/dtov1.SignInMethodsErrorResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 }
@@ -4156,6 +4266,153 @@
                 }
             }
         },
+        "/users/sign-in-methods": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Whether it has a password, the Google and Apple accounts connected to it, and the providers that can be connected.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "users"
+                ],
+                "summary": "The account's sign-in methods",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dtov1.SignInMethodsResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/users/sign-in-methods/{provider}": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Connects the provider account of the ID token, so the user can also sign in with it. Its email must be the account's (409 email_mismatch), except an Apple Hide My Email address. A provider account connected to someone else is refused (409 linked_elsewhere), as is a second account of the same provider (409 already_linked).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "users"
+                ],
+                "summary": "Connect Google or Apple",
+                "parameters": [
+                    {
+                        "enum": [
+                            "google",
+                            "apple"
+                        ],
+                        "type": "string",
+                        "description": "Provider",
+                        "name": "provider",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "ID token",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dtov1.LinkSignInMethodRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dtov1.SignInMethodsResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The account's only way to sign in cannot be disconnected (409 last_method).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "users"
+                ],
+                "summary": "Disconnect Google or Apple",
+                "parameters": [
+                    {
+                        "enum": [
+                            "google",
+                            "apple"
+                        ],
+                        "type": "string",
+                        "description": "Provider",
+                        "name": "provider",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dtov1.SignInMethodsResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
         "/users/verifications": {
             "post": {
                 "security": [
@@ -4419,6 +4676,17 @@
                 "exists": {
                     "type": "boolean",
                     "example": true
+                },
+                "methods": {
+                    "description": "Methods are how the account signs in: password, google, apple.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "password",
+                        "google"
+                    ]
                 }
             }
         },
@@ -5046,88 +5314,6 @@
                 }
             }
         },
-        "dtov1.GoogleLoginRequest": {
-            "type": "object",
-            "required": [
-                "email",
-                "google_id"
-            ],
-            "properties": {
-                "bio": {
-                    "type": "string",
-                    "maxLength": 500
-                },
-                "date_of_birth": {
-                    "type": "string"
-                },
-                "device": {
-                    "$ref": "#/definitions/dtov1.DeviceRequest"
-                },
-                "email": {
-                    "type": "string",
-                    "example": "user@example.com"
-                },
-                "full_name": {
-                    "type": "string",
-                    "example": "John Doe"
-                },
-                "gender": {
-                    "type": "string"
-                },
-                "google_id": {
-                    "type": "string",
-                    "example": "123456789"
-                },
-                "height_cm": {
-                    "type": "integer"
-                },
-                "id": {
-                    "type": "string"
-                },
-                "interested_in": {
-                    "type": "string"
-                },
-                "interests": {
-                    "type": "array",
-                    "maxItems": 5,
-                    "minItems": 3,
-                    "items": {
-                        "type": "string"
-                    }
-                },
-                "languages": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
-                "latitude": {
-                    "type": "number"
-                },
-                "location_city": {
-                    "type": "string"
-                },
-                "location_country": {
-                    "type": "string"
-                },
-                "longitude": {
-                    "type": "number"
-                },
-                "looking_for": {
-                    "type": "string"
-                },
-                "photos": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/dtov1.PhotoRequest"
-                    }
-                },
-                "profile_picture": {
-                    "type": "string",
-                    "example": "https://example.com/photo.jpg"
-                }
-            }
-        },
         "dtov1.GrantedReward": {
             "type": "object",
             "properties": {
@@ -5238,6 +5424,32 @@
                 },
                 "last_photo": {
                     "type": "string"
+                }
+            }
+        },
+        "dtov1.LinkSignInMethodRequest": {
+            "type": "object",
+            "required": [
+                "id_token"
+            ],
+            "properties": {
+                "id_token": {
+                    "type": "string"
+                }
+            }
+        },
+        "dtov1.LinkedSignInMethodResponse": {
+            "type": "object",
+            "properties": {
+                "email": {
+                    "type": "string"
+                },
+                "linked_at": {
+                    "type": "string"
+                },
+                "provider": {
+                    "type": "string",
+                    "example": "google"
                 }
             }
         },
@@ -5698,6 +5910,140 @@
                 }
             }
         },
+        "dtov1.ProviderRegisterRequest": {
+            "type": "object",
+            "required": [
+                "date_of_birth",
+                "full_name",
+                "signup_token"
+            ],
+            "properties": {
+                "bio": {
+                    "type": "string",
+                    "maxLength": 500
+                },
+                "date_of_birth": {
+                    "type": "string",
+                    "example": "1995-01-01"
+                },
+                "device": {
+                    "$ref": "#/definitions/dtov1.DeviceRequest"
+                },
+                "full_name": {
+                    "type": "string",
+                    "example": "John Doe"
+                },
+                "gender": {
+                    "type": "string"
+                },
+                "height_cm": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "interested_in": {
+                    "type": "string"
+                },
+                "interests": {
+                    "type": "array",
+                    "maxItems": 5,
+                    "minItems": 3,
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "languages": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "latitude": {
+                    "type": "number"
+                },
+                "location_city": {
+                    "type": "string"
+                },
+                "location_country": {
+                    "type": "string"
+                },
+                "longitude": {
+                    "type": "number"
+                },
+                "looking_for": {
+                    "type": "string"
+                },
+                "photos": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dtov1.PhotoRequest"
+                    }
+                },
+                "signup_token": {
+                    "type": "string"
+                }
+            }
+        },
+        "dtov1.ProviderSignInRequest": {
+            "type": "object",
+            "required": [
+                "id_token"
+            ],
+            "properties": {
+                "device": {
+                    "$ref": "#/definitions/dtov1.DeviceRequest"
+                },
+                "id_token": {
+                    "description": "IDToken is the Google ID token or the Apple identity token.",
+                    "type": "string"
+                }
+            }
+        },
+        "dtov1.ProviderSignInResponse": {
+            "type": "object",
+            "properties": {
+                "refresh_token": {
+                    "type": "string"
+                },
+                "signup": {
+                    "$ref": "#/definitions/dtov1.ProviderSignupResponse"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "signed_in",
+                        "sign_up"
+                    ]
+                },
+                "token": {
+                    "type": "string"
+                },
+                "user": {
+                    "$ref": "#/definitions/dtov1.UserResponse"
+                }
+            }
+        },
+        "dtov1.ProviderSignupResponse": {
+            "type": "object",
+            "properties": {
+                "email": {
+                    "type": "string"
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "full_name": {
+                    "type": "string"
+                },
+                "picture": {
+                    "type": "string"
+                },
+                "signup_token": {
+                    "type": "string"
+                }
+            }
+        },
         "dtov1.RedeemCodeRequest": {
             "type": "object",
             "required": [
@@ -5928,6 +6274,53 @@
                 "quota": {
                     "type": "integer",
                     "minimum": 1
+                }
+            }
+        },
+        "dtov1.SignInMethodsErrorResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "enum": [
+                        "email_registered",
+                        "provider_not_linked",
+                        "password_not_set"
+                    ]
+                },
+                "methods": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "dtov1.SignInMethodsResponse": {
+            "type": "object",
+            "properties": {
+                "available": {
+                    "description": "Available are the providers the server accepts.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "google",
+                        "apple"
+                    ]
+                },
+                "email": {
+                    "type": "string"
+                },
+                "has_password": {
+                    "type": "boolean"
+                },
+                "linked": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dtov1.LinkedSignInMethodResponse"
+                    }
                 }
             }
         },

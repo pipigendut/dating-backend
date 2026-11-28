@@ -24,6 +24,11 @@ func registerUserRoutes(v1 *gin.RouterGroup, h *Handlers, cfg RouterConfig) {
 			notif.POST("", limit.For("notification-settings"), h.Notification.UpdateUserSetting)
 		}
 
+		// The ways the user signs in: password, and Google or Apple connected here.
+		users.GET("/sign-in-methods", h.Auth.ListSignInMethods)
+		users.POST("/sign-in-methods/:provider", limit.For("sign-in-methods"), h.Auth.LinkSignInMethod)
+		users.DELETE("/sign-in-methods/:provider", limit.For("sign-in-methods"), h.Auth.UnlinkSignInMethod)
+
 		// Whether the people the user chats with see when they are active.
 		users.GET("/active-status", h.Presence.GetActiveStatus)
 		users.PUT("/active-status", limit.For("active-status"), h.Presence.SetActiveStatus)

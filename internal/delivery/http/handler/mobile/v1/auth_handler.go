@@ -4,6 +4,7 @@ import (
 	"errors"
 
 	dtov1 "github.com/pipigendut/dating-backend/internal/delivery/http/dto/mobile/v1"
+	"github.com/pipigendut/dating-backend/internal/providers/identity"
 
 	"log"
 	"net/http"
@@ -27,7 +28,7 @@ func NewAuthHandler(svc *services.AuthService, storageService *services.MediaSer
 
 // CheckEmail godoc
 // @Summary      Check if email exists
-// @Description  Checks if the provided email is already registered in the system.
+// @Description  Whether an account has this email, and how it signs in (password, google, apple), so the app can offer the right way in.
 // @Tags         auth
 // @Accept       json
 // @Produce      json
@@ -42,18 +43,21 @@ func (h *AuthHandler) CheckEmail(c *gin.Context) {
 		return
 	}
 
-	exists, err := h.svc.CheckEmail(req.Email)
+	exists, methods, err := h.svc.CheckEmail(req.Email)
 	if err != nil {
 		base.Error(c, http.StatusInternalServerError, "Internal server error", err.Error())
 		return
 	}
+	if methods == nil {
+		methods = []string{}
+	}
 
-	base.OK(c, dtov1.CheckEmailResponse{Exists: exists})
+	base.OK(c, dtov1.CheckEmailResponse{Exists: exists, Methods: methods})
 }
 
 // Register godoc
 // @Summary      Register via Email
-// @Description  Creates a new user account using email and password.
+// @Description  Creates an account that signs in with email and password. An email that already has an account is refused with 409 and errors.code email_registered, with errors.methods naming how it signs in.
 // @Tags         auth
 // @Accept       json
 // @Produce      json
@@ -71,39 +75,14 @@ func (h *AuthHandler) Register(c *gin.Context) {
 		return
 	}
 
-	var photosDTO *[]services.PhotoDTO
-	if req.Photos != nil {
-		mapped := make([]services.PhotoDTO, len(*req.Photos))
-		for i, p := range *req.Photos {
-			mapped[i] = services.PhotoDTO{MediaID: p.MediaID, IsMain: p.IsMain}
-		}
-		photosDTO = &mapped
-	}
-
-	dto := services.RegisterEmailDTO{
-		ID:              req.ID,
-		Email:           req.Email,
-		Password:        req.Password,
-		FullName:        req.FullName,
-		DateOfBirth:     req.DateOfBirth,
-		Gender:          req.Gender,
-		HeightCM:        req.HeightCM,
-		Bio:             req.Bio,
-		InterestedIn:    req.InterestedIn,
-		LookingFor:      req.LookingFor,
-		LocationCity:    req.LocationCity,
-		LocationCountry: req.LocationCountry,
-		Latitude:        req.Latitude,
-		Longitude:       req.Longitude,
-		Interests:       req.Interests,
-		Languages:       req.Languages,
-		Photos:          photosDTO,
-		Device:          deviceFrom(c, req.Device),
-	}
-
-	token, refresh, user, err := h.svc.RegisterEmail(dto)
+	token, refresh, user, err := h.svc.RegisterEmail(services.RegisterEmailDTO{
+		Email:    req.Email,
+		Password: req.Password,
+		Profile:  registrationProfile(req.RegistrationProfileRequest),
+		Device:   deviceFrom(c, req.Device),
+	})
 	if err != nil {
-		base.Error(c, http.StatusBadRequest, err.Error(), nil)
+		authError(c, err, http.StatusBadRequest)
 		return
 	}
 
@@ -112,7 +91,7 @@ func (h *AuthHandler) Register(c *gin.Context) {
 
 // Login godoc
 // @Summary      Login via Email
-// @Description  Authenticates a user with email and password and returns a JWT token.
+// @Description  Signs in with email and password. An account without a password (it signed up with Google or Apple) is refused with 409 and errors.code password_not_set, with errors.methods.
 // @Tags         auth
 // @Accept       json
 // @Produce      json
@@ -138,80 +117,246 @@ func (h *AuthHandler) Login(c *gin.Context) {
 
 	token, refresh, user, err := h.svc.LoginEmail(dto)
 	if err != nil {
-		status := http.StatusUnauthorized
-		if errors.Is(err, services.ErrUserBanned) {
-			status = http.StatusForbidden
-		}
-		base.Error(c, status, err.Error(), nil)
+		authError(c, err, http.StatusInternalServerError)
 		return
 	}
 
 	base.OK(c, dtov1.AuthResponse{Token: token, RefreshToken: refresh, User: mapper.ToUserResponse(user, h.storageService)})
 }
 
-// GoogleLogin godoc
-// @Summary      Google OAuth Login/Register
-// @Description  Handles Google OAuth authentication, including automatic account linking if the email already exists.
+// ProviderSignIn godoc
+// @Summary      Sign in with Google or Apple
+// @Description  Verifies the provider's ID token. A linked provider account signs in (status signed_in). An email with no account starts a sign-up (status sign_up): run onboarding, then finish with POST /auth/{provider}/register and the signup token. An email whose account has not connected this provider is refused with 409, errors.code provider_not_linked and errors.methods: the user signs in another way and connects it in Settings.
 // @Tags         auth
 // @Accept       json
 // @Produce      json
-// @Param        request  body      dtov1.GoogleLoginRequest  true  "Google OAuth data"
+// @Param        provider path      string                       true "Provider" Enums(google, apple)
+// @Param        request  body      dtov1.ProviderSignInRequest  true "ID token"
+// @Success      200      {object}  base.BaseResponse{data=dtov1.ProviderSignInResponse}
+// @Failure      401      {object}  base.BaseResponse "Invalid ID token"
+// @Failure      409      {object}  base.BaseResponse{errors=dtov1.SignInMethodsErrorResponse}
+// @Router       /auth/{provider} [post]
+func (h *AuthHandler) ProviderSignIn(provider identity.Provider) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var req dtov1.ProviderSignInRequest
+		if err := c.ShouldBindJSON(&req); err != nil {
+			base.Error(c, http.StatusBadRequest, "Invalid request", err.Error())
+			return
+		}
+		if !knownPlatform(c) {
+			return
+		}
+		res, err := h.svc.ProviderSignIn(c.Request.Context(), provider, req.IDToken, deviceFrom(c, req.Device))
+		if err != nil {
+			authError(c, err, http.StatusInternalServerError)
+			return
+		}
+		if res.Signup != nil {
+			base.OK(c, dtov1.ProviderSignInResponse{Status: "sign_up", Signup: &dtov1.ProviderSignupResponse{
+				SignupToken: res.Signup.Token, ExpiresAt: res.Signup.ExpiresAt,
+				Email: res.Signup.Email, FullName: res.Signup.Name, Picture: res.Signup.Picture,
+			}})
+			return
+		}
+		user := mapper.ToUserResponse(res.User, h.storageService)
+		base.OK(c, dtov1.ProviderSignInResponse{Status: "signed_in", Token: res.Token, RefreshToken: res.RefreshToken, User: &user})
+	}
+}
+
+// ProviderRegister godoc
+// @Summary      Finish a Google or Apple sign-up
+// @Description  Creates the account a sign-in with status sign_up started, signed in with that provider account (no password). The signup token is valid for 24 hours.
+// @Tags         auth
+// @Accept       json
+// @Produce      json
+// @Param        provider path      string                         true "Provider" Enums(google, apple)
+// @Param        request  body      dtov1.ProviderRegisterRequest  true "Signup token and profile"
 // @Success      200      {object}  base.BaseResponse{data=dtov1.AuthResponse}
-// @Failure      500      {object}  base.BaseResponse
-// @Router       /auth/google [post]
-func (h *AuthHandler) GoogleLogin(c *gin.Context) {
-	var req dtov1.GoogleLoginRequest
+// @Failure      401      {object}  base.BaseResponse "Signup token expired or invalid"
+// @Failure      409      {object}  base.BaseResponse{errors=dtov1.SignInMethodsErrorResponse}
+// @Router       /auth/{provider}/register [post]
+func (h *AuthHandler) ProviderRegister(provider identity.Provider) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var req dtov1.ProviderRegisterRequest
+		if err := c.ShouldBindJSON(&req); err != nil {
+			base.Error(c, http.StatusBadRequest, "Invalid request", err.Error())
+			return
+		}
+		if !knownPlatform(c) {
+			return
+		}
+		token, refresh, user, err := h.svc.ProviderRegister(c.Request.Context(), provider, services.ProviderRegisterDTO{
+			SignupToken: req.SignupToken,
+			Profile:     registrationProfile(req.RegistrationProfileRequest),
+			Device:      deviceFrom(c, req.Device),
+		})
+		if err != nil {
+			authError(c, err, http.StatusBadRequest)
+			return
+		}
+		base.OK(c, dtov1.AuthResponse{Token: token, RefreshToken: refresh, User: mapper.ToUserResponse(user, h.storageService)})
+	}
+}
+
+// ListSignInMethods godoc
+// @Summary      The account's sign-in methods
+// @Description  Whether it has a password, the Google and Apple accounts connected to it, and the providers that can be connected.
+// @Tags         users
+// @Produce      json
+// @Security     BearerAuth
+// @Success      200  {object}  base.BaseResponse{data=dtov1.SignInMethodsResponse}
+// @Router       /users/sign-in-methods [get]
+func (h *AuthHandler) ListSignInMethods(c *gin.Context) {
+	m, err := h.svc.ListSignInMethods(c.Request.Context(), c.MustGet("userID").(uuid.UUID))
+	if err != nil {
+		authError(c, err, http.StatusInternalServerError)
+		return
+	}
+	base.OK(c, signInMethodsResponse(m))
+}
+
+// LinkSignInMethod godoc
+// @Summary      Connect Google or Apple
+// @Description  Connects the provider account of the ID token, so the user can also sign in with it. Its email must be the account's (409 email_mismatch), except an Apple Hide My Email address. A provider account connected to someone else is refused (409 linked_elsewhere), as is a second account of the same provider (409 already_linked).
+// @Tags         users
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        provider path      string                         true "Provider" Enums(google, apple)
+// @Param        request  body      dtov1.LinkSignInMethodRequest  true "ID token"
+// @Success      200      {object}  base.BaseResponse{data=dtov1.SignInMethodsResponse}
+// @Router       /users/sign-in-methods/{provider} [post]
+func (h *AuthHandler) LinkSignInMethod(c *gin.Context) {
+	provider, ok := identity.Known(c.Param("provider"))
+	if !ok {
+		base.Error(c, http.StatusNotFound, "Unknown sign-in provider", nil)
+		return
+	}
+	var req dtov1.LinkSignInMethodRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		base.Error(c, http.StatusBadRequest, "Invalid request", err.Error())
 		return
 	}
-	if !knownPlatform(c) {
+	m, err := h.svc.LinkSignInProvider(c.Request.Context(), c.MustGet("userID").(uuid.UUID), provider, req.IDToken)
+	if err != nil {
+		authError(c, err, http.StatusInternalServerError)
 		return
 	}
+	base.OK(c, signInMethodsResponse(m))
+}
 
-	var photosDTO *[]services.PhotoDTO
-	if req.Photos != nil {
-		mapped := make([]services.PhotoDTO, len(*req.Photos))
-		for i, p := range *req.Photos {
-			mapped[i] = services.PhotoDTO{MediaID: p.MediaID, IsMain: p.IsMain}
-		}
-		photosDTO = &mapped
+// UnlinkSignInMethod godoc
+// @Summary      Disconnect Google or Apple
+// @Description  The account's only way to sign in cannot be disconnected (409 last_method).
+// @Tags         users
+// @Produce      json
+// @Security     BearerAuth
+// @Param        provider path      string  true "Provider" Enums(google, apple)
+// @Success      200      {object}  base.BaseResponse{data=dtov1.SignInMethodsResponse}
+// @Router       /users/sign-in-methods/{provider} [delete]
+func (h *AuthHandler) UnlinkSignInMethod(c *gin.Context) {
+	provider, ok := identity.Known(c.Param("provider"))
+	if !ok {
+		base.Error(c, http.StatusNotFound, "Unknown sign-in provider", nil)
+		return
 	}
-
-	dto := services.GoogleLoginDTO{
-		ID:              req.ID,
-		Email:           req.Email,
-		GoogleID:        req.GoogleID,
-		FullName:        req.FullName,
-		ProfilePicture:  req.ProfilePicture,
-		DateOfBirth:     req.DateOfBirth,
-		Gender:          req.Gender,
-		HeightCM:        req.HeightCM,
-		Bio:             req.Bio,
-		InterestedIn:    req.InterestedIn,
-		LookingFor:      req.LookingFor,
-		LocationCity:    req.LocationCity,
-		LocationCountry: req.LocationCountry,
-		Latitude:        req.Latitude,
-		Longitude:       req.Longitude,
-		Interests:       req.Interests,
-		Languages:       req.Languages,
-		Photos:          photosDTO,
-		Device:          deviceFrom(c, req.Device),
-	}
-
-	token, refresh, user, err := h.svc.LoginWithGoogle(dto)
+	m, err := h.svc.UnlinkSignInProvider(c.Request.Context(), c.MustGet("userID").(uuid.UUID), provider)
 	if err != nil {
-		if errors.Is(err, services.ErrUserBanned) {
-			base.Error(c, http.StatusForbidden, err.Error(), nil)
+		authError(c, err, http.StatusInternalServerError)
+		return
+	}
+	base.OK(c, signInMethodsResponse(m))
+}
+
+func signInMethodsResponse(m *services.SignInMethods) dtov1.SignInMethodsResponse {
+	out := dtov1.SignInMethodsResponse{Email: m.Email, HasPassword: m.HasPassword, Linked: []dtov1.LinkedSignInMethodResponse{}, Available: []string{}}
+	for _, l := range m.Linked {
+		out.Linked = append(out.Linked, dtov1.LinkedSignInMethodResponse{Provider: l.Provider, Email: l.Email, LinkedAt: l.CreatedAt})
+	}
+	for _, p := range m.Available {
+		out.Available = append(out.Available, string(p))
+	}
+	return out
+}
+
+// signInMethodsCodes names, for the app, why a sign-in or sign-up that the
+// account's methods explain was refused.
+var signInMethodsCodes = map[error]string{
+	services.ErrEmailRegistered:   "email_registered",
+	services.ErrProviderNotLinked: "provider_not_linked",
+	services.ErrPasswordNotSet:    "password_not_set",
+}
+
+// authError answers a refused sign-in, sign-up or sign-in method change.
+// Errors it does not know get fallback.
+func authError(c *gin.Context, err error, fallback int) {
+	var me *services.SignInMethodsError
+	if errors.As(err, &me) {
+		methods := me.Methods
+		if methods == nil {
+			methods = []string{}
+		}
+		base.Error(c, http.StatusConflict, err.Error(), dtov1.SignInMethodsErrorResponse{Code: signInMethodsCodes[me.Err], Methods: methods})
+		return
+	}
+	coded := []struct {
+		err    error
+		status int
+		code   string
+	}{
+		{services.ErrUserBanned, http.StatusForbidden, "banned"},
+		{services.ErrWrongCredentials, http.StatusUnauthorized, "wrong_credentials"},
+		{identity.ErrInvalidToken, http.StatusUnauthorized, "invalid_token"},
+		{services.ErrInvalidSignupToken, http.StatusUnauthorized, "signup_expired"},
+		{identity.ErrNotConfigured, http.StatusServiceUnavailable, "provider_unavailable"},
+		{services.ErrProviderEmailUnverified, http.StatusBadRequest, "email_unverified"},
+		{services.ErrUnknownPlatform, http.StatusBadRequest, "unknown_platform"},
+		{services.ErrProviderEmailMismatch, http.StatusConflict, "email_mismatch"},
+		{services.ErrProviderLinkedElsewhere, http.StatusConflict, "linked_elsewhere"},
+		{services.ErrProviderAlreadyLinked, http.StatusConflict, "already_linked"},
+		{services.ErrLastSignInMethod, http.StatusConflict, "last_method"},
+		{services.ErrSignInMethodNotFound, http.StatusNotFound, "not_linked"},
+	}
+	for _, e := range coded {
+		if errors.Is(err, e.err) {
+			// The message of the known error, not the details wrapped in it.
+			base.Error(c, e.status, e.err.Error(), gin.H{"code": e.code})
 			return
 		}
-		log.Printf("[GoogleLogin Error] %v", err)
-		base.Error(c, http.StatusInternalServerError, err.Error(), nil)
-		return
 	}
+	if fallback >= http.StatusInternalServerError {
+		log.Printf("[AuthHandler] %s %s: %v", c.Request.Method, c.FullPath(), err)
+	}
+	base.Error(c, fallback, err.Error(), nil)
+}
 
-	base.OK(c, dtov1.AuthResponse{Token: token, RefreshToken: refresh, User: mapper.ToUserResponse(user, h.storageService)})
+// registrationProfile is the onboarding profile of a sign-up request.
+func registrationProfile(r dtov1.RegistrationProfileRequest) services.RegistrationProfile {
+	var photos *[]services.PhotoDTO
+	if r.Photos != nil {
+		mapped := make([]services.PhotoDTO, len(*r.Photos))
+		for i, p := range *r.Photos {
+			mapped[i] = services.PhotoDTO{MediaID: p.MediaID, IsMain: p.IsMain}
+		}
+		photos = &mapped
+	}
+	return services.RegistrationProfile{
+		ID:              r.ID,
+		FullName:        r.FullName,
+		DateOfBirth:     r.DateOfBirth,
+		Gender:          r.Gender,
+		HeightCM:        r.HeightCM,
+		Bio:             r.Bio,
+		InterestedIn:    r.InterestedIn,
+		LookingFor:      r.LookingFor,
+		LocationCity:    r.LocationCity,
+		LocationCountry: r.LocationCountry,
+		Latitude:        r.Latitude,
+		Longitude:       r.Longitude,
+		Interests:       r.Interests,
+		Languages:       r.Languages,
+		Photos:          photos,
+	}
 }
 
 // Refresh godoc

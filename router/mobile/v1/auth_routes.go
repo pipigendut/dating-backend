@@ -1,6 +1,9 @@
 package v1
 
-import "github.com/gin-gonic/gin"
+import (
+	"github.com/gin-gonic/gin"
+	"github.com/pipigendut/dating-backend/internal/providers/identity"
+)
 
 func registerAuthRoutes(v1 *gin.RouterGroup, h *Handlers, cfg RouterConfig) {
 	// These routes are open to anyone, so they are limited per client address
@@ -13,7 +16,11 @@ func registerAuthRoutes(v1 *gin.RouterGroup, h *Handlers, cfg RouterConfig) {
 		authGroup.POST("/check-email", limit.For("auth-check-email"), h.Auth.CheckEmail)
 		authGroup.POST("/register", limit.For("auth-register"), h.Auth.Register)
 		authGroup.POST("/login", limit.For("auth-login"), h.Auth.Login)
-		authGroup.POST("/google", limit.For("auth-google"), h.Auth.GoogleLogin)
+		// Google and Apple: sign in, or finish the sign-up a sign-in started.
+		for _, p := range identity.Providers {
+			authGroup.POST("/"+string(p), limit.For("auth-provider"), h.Auth.ProviderSignIn(p))
+			authGroup.POST("/"+string(p)+"/register", limit.For("auth-register"), h.Auth.ProviderRegister(p))
+		}
 		authGroup.POST("/refresh", limit.For("auth-refresh"), h.Auth.Refresh)
 
 		// Logout requires auth

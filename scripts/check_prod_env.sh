@@ -62,6 +62,8 @@ elif [ "${#totp_key}" -lt 32 ]; then
 elif [ "$totp_key" = "$admin_secret" ]; then
     fail "ADMIN_TOTP_KEY must differ from ADMIN_JWT_SECRET"
 fi
+require GOOGLE_CLIENT_IDS "Google sign-in is refused without it"
+[ -n "$(value APPLE_CLIENT_IDS)" ] || warn "APPLE_CLIENT_IDS is empty: Sign in with Apple is refused"
 require BASIC_AUTH_USER
 require BASIC_AUTH_PASS
 [ "$(value BASIC_AUTH_PASS)" = "swipee-secret-2026" ] && warn "BASIC_AUTH_PASS is the public example value from .env.example"

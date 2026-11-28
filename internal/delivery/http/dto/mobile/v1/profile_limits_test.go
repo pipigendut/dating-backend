@@ -50,7 +50,8 @@ var phone = DeviceRequest{DeviceID: "phone-1"}
 
 func TestRegistrationLimits(t *testing.T) {
 	base := func() RegisterEmailRequest {
-		return RegisterEmailRequest{Email: "a@b.co", Password: "password1", FullName: "Ayu", DateOfBirth: "1998-01-01", Device: phone}
+		return RegisterEmailRequest{Email: "a@b.co", Password: "password1", Device: phone,
+			RegistrationProfileRequest: RegistrationProfileRequest{FullName: "Ayu", DateOfBirth: "1998-01-01"}}
 	}
 	ok := base()
 	ok.Interests = interests(4)
@@ -63,12 +64,9 @@ func TestRegistrationLimits(t *testing.T) {
 		t.Fatal("registration with 1 interest accepted")
 	}
 
-	// Signing in with Google sends no profile fields at all.
-	signIn := GoogleLoginRequest{Email: "a@b.co", GoogleID: "123", Device: phone}
-	if err := binding.Validator.ValidateStruct(&signIn); err != nil {
-		t.Fatalf("a Google sign-in was refused: %v", err)
-	}
-	long := GoogleLoginRequest{Email: "a@b.co", GoogleID: "123", Device: phone, Bio: strPtr(strings.Repeat("a", 501))}
+	// A Google or Apple sign-up has the same profile rules.
+	long := ProviderRegisterRequest{SignupToken: "t", Device: phone, RegistrationProfileRequest: RegistrationProfileRequest{
+		FullName: "Ayu", DateOfBirth: "1998-01-01", Bio: strPtr(strings.Repeat("a", 501))}}
 	if binding.Validator.ValidateStruct(&long) == nil {
 		t.Fatal("Google registration with a 501-character bio accepted")
 	}

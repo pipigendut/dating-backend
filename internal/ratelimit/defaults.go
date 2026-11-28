@@ -34,7 +34,7 @@ var Defaults = map[string]Default{
 	"auth-check-email":      ip(30, time.Minute),
 	"auth-register":         ip(10, time.Minute),
 	"auth-login":            ip(20, time.Minute),
-	"auth-google":           ip(20, time.Minute),
+	"auth-provider":         ip(20, time.Minute), // Google and Apple sign-in
 	"auth-refresh":          ip(60, time.Minute),
 	"media-public-upload":   ip(30, time.Minute), // uploads during registration
 	"group-invite-validate": ip(30, time.Minute), // against guessing invite codes
@@ -47,7 +47,8 @@ var Defaults = map[string]Default{
 
 	"profile-update":        user(30, time.Minute),
 	"account-delete":        user(5, time.Hour),
-	"verification":          user(10, time.Hour), // each attempt may run the face matcher
+	"sign-in-methods":       user(10, time.Minute), // connecting and disconnecting Google or Apple
+	"verification":          user(10, time.Hour),   // each attempt may run the face matcher
 	"notification-settings": user(60, time.Minute),
 	"active-status":         user(20, time.Minute), // each switch tells everyone the user chats with
 	// Against guessing promo codes: per user and per address.

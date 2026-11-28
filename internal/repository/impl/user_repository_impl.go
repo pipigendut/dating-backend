@@ -8,6 +8,7 @@ import (
 	"github.com/pipigendut/dating-backend/internal/entities"
 	"github.com/pipigendut/dating-backend/internal/repository"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type userRepo struct {
@@ -145,13 +146,29 @@ func (r *userRepo) GetByProvider(provider, providerUserID string) (*entities.Use
 	return r.GetByID(authProvider.UserID)
 }
 
-func (r *userRepo) LinkProvider(userID uuid.UUID, provider, providerUserID string) error {
+func (r *userRepo) LinkProvider(userID uuid.UUID, provider, providerUserID, email string) error {
 	authProvider := entities.AuthProvider{
 		UserID:         userID,
 		Provider:       provider,
 		ProviderUserID: providerUserID,
+		Email:          email,
 	}
-	return r.db.Create(&authProvider).Error
+	// The service only links a provider account that no active user has, so
+	// a row that already exists belongs to a deleted account: move it.
+	return r.db.Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "provider"}, {Name: "provider_user_id"}},
+		DoUpdates: clause.AssignmentColumns([]string{"user_id", "email", "updated_at"}),
+	}).Create(&authProvider).Error
+}
+
+func (r *userRepo) ListProviders(userID uuid.UUID) ([]entities.AuthProvider, error) {
+	var list []entities.AuthProvider
+	err := r.db.Where("user_id = ?", userID).Order("created_at").Find(&list).Error
+	return list, err
+}
+
+func (r *userRepo) UnlinkProvider(userID uuid.UUID, provider string) error {
+	return r.db.Where("user_id = ? AND provider = ?", userID, provider).Delete(&entities.AuthProvider{}).Error
 }
 
 func (r *userRepo) CreateWithRelations(user *entities.User) error {

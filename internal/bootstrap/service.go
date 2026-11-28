@@ -17,6 +17,7 @@ import (
 	"github.com/pipigendut/dating-backend/internal/payments/revenuecat"
 	"github.com/pipigendut/dating-backend/internal/providers/gif"
 	"github.com/pipigendut/dating-backend/internal/providers/gif/klipy"
+	"github.com/pipigendut/dating-backend/internal/providers/identity"
 	"github.com/pipigendut/dating-backend/internal/ratelimit"
 	"github.com/pipigendut/dating-backend/internal/services"
 	adminsvc "github.com/pipigendut/dating-backend/internal/services/admin"
@@ -102,7 +103,7 @@ func initServices(infra *Infrastructure, repos *Repositories, asynqClient *asynq
 
 	promotionSvc := services.NewPromotionService(infra.DB)
 	userSvc := services.NewUserService(repos.User, repos.Job, repos.Session, asynqClient, mediaSvc, chatHub, repos.Event)
-	authSvc := services.NewAuthService(repos.User, repos.Session, repos.Device, repos.Entity, mediaSvc, promotionSvc)
+	authSvc := services.NewAuthService(repos.User, repos.Session, repos.Device, repos.Entity, mediaSvc, promotionSvc, identity.NewFromEnv())
 	masterSvc := services.NewMasterService(repos.Master)
 
 	verifySvc := services.NewVerificationService(repos.User, repos.Verification, mediaSvc, infra.FaceVerify, infra.Redis, configSvc, notifySvc)

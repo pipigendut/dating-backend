@@ -81,11 +81,17 @@ func (u *User) BeforeSave(tx *gorm.DB) (err error) {
 	return
 }
 
+// AuthProvider is a Google or Apple account the user can sign in with. A
+// user has at most one per provider, and a provider account belongs to one
+// user.
 type AuthProvider struct {
 	BaseModel
-	UserID         uuid.UUID `gorm:"type:uuid;index"`
-	Provider       string    `gorm:"uniqueIndex:idx_provider_user"`
-	ProviderUserID string    `gorm:"uniqueIndex:idx_provider_user"`
+	UserID         uuid.UUID `gorm:"type:uuid;index;uniqueIndex:idx_auth_providers_user_provider"`
+	Provider       string    `gorm:"not null;uniqueIndex:idx_provider_user;uniqueIndex:idx_auth_providers_user_provider"`
+	ProviderUserID string    `gorm:"not null;uniqueIndex:idx_provider_user"`
+	// Email is the provider account's email when it was linked (for Apple,
+	// possibly a Hide My Email address), shown in the app's settings.
+	Email string `gorm:"not null;default:''"`
 }
 
 // Photo is a profile photo: an ordered link from a user to a Media file.
