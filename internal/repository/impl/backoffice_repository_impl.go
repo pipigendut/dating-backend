@@ -194,7 +194,7 @@ func (r *backofficeRepository) DetachMedia(ctx context.Context, mediaID uuid.UUI
 		if err := tx.Model(&entities.Message{}).Where("media_id = ?", mediaID).Update("media_id", nil).Error; err != nil {
 			return err
 		}
-		return tx.Model(&entities.Advertisement{}).Where("media_id = ?", mediaID).Update("media_id", nil).Error
+		return tx.Model(&entities.Announcement{}).Where("media_id = ?", mediaID).Update("media_id", nil).Error
 	})
 }
 

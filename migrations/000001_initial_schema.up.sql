@@ -51,20 +51,6 @@ CREATE TABLE admins (
     totp_last_step bigint
 );
 
-CREATE TABLE advertisements (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    source character varying(50) NOT NULL,
-    placement character varying(50) NOT NULL,
-    image_url text,
-    link text,
-    sponsor character varying(255),
-    is_active boolean DEFAULT true,
-    sort_order integer DEFAULT 0,
-    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
-    updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
-    media_id uuid
-);
-
 CREATE TABLE app_configs (
     id uuid NOT NULL,
     created_at timestamp with time zone,
@@ -652,9 +638,6 @@ ALTER TABLE ONLY admins
 ALTER TABLE ONLY admins
     ADD CONSTRAINT admins_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY advertisements
-    ADD CONSTRAINT advertisements_pkey PRIMARY KEY (id);
-
 ALTER TABLE ONLY app_configs
     ADD CONSTRAINT app_configs_key_key UNIQUE (key);
 
@@ -864,12 +847,6 @@ CREATE INDEX idx_admin_sessions_expires_at ON admin_sessions USING btree (expire
 CREATE INDEX idx_admin_sessions_family_id ON admin_sessions USING btree (family_id);
 
 CREATE INDEX idx_admins_role_id ON admins USING btree (role_id);
-
-CREATE INDEX idx_ads_active_order ON advertisements USING btree (is_active, sort_order);
-
-CREATE INDEX idx_ads_placement_active ON advertisements USING btree (placement, is_active);
-
-CREATE INDEX idx_advertisements_media_id ON advertisements USING btree (media_id);
 
 CREATE INDEX idx_app_configs_created_at ON app_configs USING btree (created_at);
 
@@ -1266,9 +1243,6 @@ ALTER TABLE ONLY admin_sessions
 ALTER TABLE ONLY admins
     ADD CONSTRAINT admins_role_id_fkey FOREIGN KEY (role_id) REFERENCES roles(id);
 
-ALTER TABLE ONLY advertisements
-    ADD CONSTRAINT advertisements_media_id_fkey FOREIGN KEY (media_id) REFERENCES media(id) ON DELETE SET NULL;
-
 ALTER TABLE ONLY auth_providers
     ADD CONSTRAINT auth_providers_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
 
@@ -1643,6 +1617,59 @@ CREATE INDEX idx_promotion_redemptions_user_id ON promotion_redemptions USING bt
 
 ALTER TABLE ONLY user_subscriptions
     ADD CONSTRAINT user_subscriptions_promotion_id_fkey FOREIGN KEY (promotion_id) REFERENCES promotions(id) ON DELETE SET NULL;
+
+-- Announcements: news shown to app users in a popup, and when each user last
+-- saw each one (which decides when it is due again).
+
+CREATE TABLE announcements (
+    id uuid NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL,
+    title character varying(80) NOT NULL,
+    body character varying(500) DEFAULT ''::character varying NOT NULL,
+    media_id uuid,
+    cta_label character varying(30),
+    cta_target text,
+    starts_at timestamp with time zone,
+    ends_at timestamp with time zone,
+    frequency character varying(20) DEFAULT 'once'::character varying NOT NULL,
+    audience character varying(20) DEFAULT 'all'::character varying NOT NULL,
+    priority integer DEFAULT 0 NOT NULL,
+    is_active boolean DEFAULT true NOT NULL,
+    CONSTRAINT announcements_title_check CHECK ((char_length((title)::text) >= 1)),
+    CONSTRAINT announcements_cta_check CHECK (((cta_label IS NULL) = (cta_target IS NULL))),
+    CONSTRAINT announcements_period_check CHECK ((starts_at IS NULL OR ends_at IS NULL OR starts_at < ends_at)),
+    CONSTRAINT announcements_frequency_check CHECK (((frequency)::text = ANY ((ARRAY['once'::character varying, 'daily'::character varying, 'every_open'::character varying])::text[]))),
+    CONSTRAINT announcements_audience_check CHECK (((audience)::text = ANY ((ARRAY['all'::character varying, 'free'::character varying, 'premium'::character varying, 'new_users'::character varying])::text[])))
+);
+
+ALTER TABLE ONLY announcements
+    ADD CONSTRAINT announcements_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY announcements
+    ADD CONSTRAINT announcements_media_id_fkey FOREIGN KEY (media_id) REFERENCES media(id) ON DELETE SET NULL;
+
+-- The app's query: the active ones, highest priority first, then newest.
+CREATE INDEX idx_announcements_active_order ON announcements USING btree (priority DESC, created_at DESC) WHERE is_active;
+
+CREATE INDEX idx_announcements_media_id ON announcements USING btree (media_id);
+
+CREATE TABLE announcement_views (
+    announcement_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    seen_at timestamp with time zone NOT NULL
+);
+
+ALTER TABLE ONLY announcement_views
+    ADD CONSTRAINT announcement_views_pkey PRIMARY KEY (announcement_id, user_id);
+
+ALTER TABLE ONLY announcement_views
+    ADD CONSTRAINT announcement_views_announcement_id_fkey FOREIGN KEY (announcement_id) REFERENCES announcements(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY announcement_views
+    ADD CONSTRAINT announcement_views_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
+
+CREATE INDEX idx_announcement_views_user_id ON announcement_views USING btree (user_id);
 
 -- Blocking, used by discovery, likes and chats (they read the tables above).
 

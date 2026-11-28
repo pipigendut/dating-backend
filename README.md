@@ -171,7 +171,7 @@ The admin dashboard has its own API under `/api/admin`, separate from the mobile
 
 **Audit log.** Every change made through the admin API is recorded in `admin_audit_logs` and can be read at `GET /api/admin/audit-logs`.
 
-**Face verification (KYC).** The app config `face_verification_mode` decides who verifies a selfie: `auto_onnx` (the ONNX face matcher, immediately), `auto_mock` (approves every selfie; development only) or `manual` (an admin, from the dashboard's queue). It can be changed from the dashboard without a restart. The ONNX model is loaded on the first selfie, not at startup: if it is missing, the request fails with 503, the cause is logged, and the attempt is not counted against the daily limit. The app uploads the selfie with purpose `verification_selfie`, submits it at `POST /api/v1/users/verifications` and polls `GET /api/v1/users/verifications/latest`.
+**Face verification (KYC).** The app config `face_verification_mode` decides who verifies a selfie: `auto_onnx` (the ONNX face matcher, immediately), `auto_mock` (approves every selfie) or `manual` (an admin, from the dashboard's queue). It can be changed from the dashboard without a restart. The ONNX model is loaded on the first selfie, not at startup: if it is missing, the request fails with 503, the cause is logged, and the attempt is not counted against the daily limit. The app uploads the selfie with purpose `verification_selfie`, submits it at `POST /api/v1/users/verifications` and polls `GET /api/v1/users/verifications/latest`.
 
 Swagger: `/swagger/index.html`, then pick "Admin" in the definition selector.
 

@@ -26,7 +26,7 @@ type Services struct {
 	User               *services.UserService
 	Auth               *services.AuthService
 	Master             *services.MasterService
-	Ad                 services.AdvertisementService
+	Announcement       *services.AnnouncementService
 	Verify             *services.VerificationService
 	Chat               services.ChatService
 	Presence           services.PresenceService
@@ -99,7 +99,6 @@ func initServices(infra *Infrastructure, repos *Repositories, asynqClient *asynq
 	userSvc := services.NewUserService(repos.User, repos.Job, repos.Session, asynqClient, mediaSvc, chatHub, repos.Event)
 	authSvc := services.NewAuthService(repos.User, repos.Session, repos.Device, repos.Entity, mediaSvc, promotionSvc)
 	masterSvc := services.NewMasterService(repos.Master)
-	adSvc := services.NewAdvertisementService(repos.Ad)
 
 	verifySvc := services.NewVerificationService(repos.User, repos.Verification, mediaSvc, infra.FaceVerify, infra.Redis, configSvc, notifySvc)
 
@@ -136,7 +135,7 @@ func initServices(infra *Infrastructure, repos *Repositories, asynqClient *asynq
 		User:               userSvc,
 		Auth:               authSvc,
 		Master:             masterSvc,
-		Ad:                 adSvc,
+		Announcement:       services.NewAnnouncementService(repos.Announcement),
 		Verify:             verifySvc,
 		Chat:               chatSvc,
 		Presence:           services.NewPresenceService(repos.Presence, repos.Redis, chatSvc),
@@ -173,7 +172,7 @@ func initAdmin(infra *Infrastructure, repos *Repositories, svcs *Services, chatH
 		Configs:       adminsvc.NewConfigService(svcs.Config, func() error { return seeds.SeedMasterData(infra.DB) }, auditor).WithRateLimits(svcs.RateLimiter.Catalog()),
 		Catalog:       adminsvc.NewCatalogService(repos.Catalog, repos.Backoffice, auditor),
 		Promotions:    adminsvc.NewPromotionService(repos.Promotion, repos.Catalog, auditor),
-		Ads:           adminsvc.NewAdService(repos.Ad, svcs.Media, auditor),
+		Announcements: adminsvc.NewAnnouncementService(repos.Announcement, svcs.Media, auditor),
 		Stats:         adminsvc.NewStatsService(repos.Backoffice, svcs.Verify),
 		Auditor:       auditor,
 	})

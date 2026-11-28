@@ -38,8 +38,8 @@ const (
 	EventsView   Permission = "events.view"
 	EventsManage Permission = "events.manage" // create and run events, assign organizers
 
-	AdsView   Permission = "ads.view"
-	AdsManage Permission = "ads.manage"
+	AnnouncementsView   Permission = "announcements.view"
+	AnnouncementsManage Permission = "announcements.manage" // create, edit and delete announcements
 
 	AdminsView   Permission = "admins.view"
 	AdminsManage Permission = "admins.manage"
@@ -86,8 +86,8 @@ var Catalog = []Definition{
 	{EventsView, "Events", "View events, their organizers, participants and invites"},
 	{EventsManage, "Events", "Create and edit events, assign organizers, start, end or cancel them"},
 
-	{AdsView, "Advertisements", "View advertisements"},
-	{AdsManage, "Advertisements", "Create, edit and delete advertisements"},
+	{AnnouncementsView, "Announcements", "View announcements and how many users saw them"},
+	{AnnouncementsManage, "Announcements", "Create, edit and delete announcements"},
 
 	{AdminsView, "Admins", "List admin accounts"},
 	{AdminsManage, "Admins", "Create, edit and deactivate admin accounts"},

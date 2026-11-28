@@ -127,15 +127,3 @@ func (h *Handler) toVerification(v *entities.VerificationRequest, detail bool) a
 	}
 	return resp
 }
-
-func (h *Handler) toAd(a *entities.Advertisement) admindto.AdResponse {
-	resp := admindto.AdResponse{
-		ID: a.ID, Source: a.Source, Placement: a.Placement, ImageURL: h.svc.Ads.ImageURL(a),
-		Link: a.Link, Sponsor: a.Sponsor, IsActive: a.IsActive, SortOrder: a.SortOrder, CreatedAt: a.CreatedAt,
-	}
-	if a.Media != nil {
-		m := h.toMedia(a.Media)
-		resp.Media = &m
-	}
-	return resp
-}

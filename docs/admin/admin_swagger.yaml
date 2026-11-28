@@ -16,29 +16,6 @@ definitions:
     - ban_reason
     - user_id
     type: object
-  admindto.AdResponse:
-    properties:
-      created_at:
-        type: string
-      id:
-        type: string
-      image_url:
-        type: string
-      is_active:
-        type: boolean
-      link:
-        type: string
-      media:
-        $ref: '#/definitions/admindto.MediaResponse'
-      placement:
-        type: string
-      sort_order:
-        type: integer
-      source:
-        type: string
-      sponsor:
-        type: string
-    type: object
   admindto.AdminResponse:
     properties:
       created_at:
@@ -60,6 +37,60 @@ definitions:
           TwoFactorEnabled: 2FA is set up (it is mandatory, so false means the
           admin will be asked to set it up on their next sign-in).
         type: boolean
+    type: object
+  admindto.AnnouncementResponse:
+    properties:
+      audience:
+        enum:
+        - all
+        - free
+        - premium
+        - new_users
+        type: string
+      body:
+        type: string
+      created_at:
+        type: string
+      cta_label:
+        type: string
+      cta_target:
+        type: string
+      ends_at:
+        type: string
+      frequency:
+        enum:
+        - once
+        - daily
+        - every_open
+        type: string
+      id:
+        type: string
+      image_url:
+        type: string
+      is_active:
+        type: boolean
+      media:
+        $ref: '#/definitions/admindto.MediaResponse'
+      priority:
+        type: integer
+      starts_at:
+        type: string
+      status:
+        description: 'Status is derived: paused (not active), scheduled, running or
+          ended.'
+        enum:
+        - paused
+        - scheduled
+        - running
+        - ended
+        type: string
+      title:
+        type: string
+      updated_at:
+        type: string
+      view_count:
+        description: ViewCount is how many users have seen it.
+        type: integer
     type: object
   admindto.AuditLogResponse:
     properties:
@@ -171,7 +202,7 @@ definitions:
         example: image/png
         type: string
       purpose:
-        example: advertisement
+        example: announcement_image
         type: string
       size_bytes:
         type: integer
@@ -465,11 +496,19 @@ definitions:
     type: object
   admindto.MetaResponse:
     properties:
-      ad_placements:
+      announcement_app_targets:
         items:
           type: string
         type: array
-      ad_sources:
+      announcement_audiences:
+        items:
+          type: string
+        type: array
+      announcement_frequencies:
+        description: |-
+          AnnouncementFrequencies and AnnouncementAudiences are the choices of
+          an announcement; AnnouncementAppTargets the in-app destinations of its
+          button ({id} stands for an ID), besides https:// URLs.
         items:
           type: string
         type: array
@@ -487,11 +526,11 @@ definitions:
         type: array
       permissions: {}
     type: object
-  admindto.Paginated-admindto_AdResponse:
+  admindto.Paginated-admindto_AdminResponse:
     properties:
       items:
         items:
-          $ref: '#/definitions/admindto.AdResponse'
+          $ref: '#/definitions/admindto.AdminResponse'
         type: array
       page:
         type: integer
@@ -500,11 +539,11 @@ definitions:
       total:
         type: integer
     type: object
-  admindto.Paginated-admindto_AdminResponse:
+  admindto.Paginated-admindto_AnnouncementResponse:
     properties:
       items:
         items:
-          $ref: '#/definitions/admindto.AdminResponse'
+          $ref: '#/definitions/admindto.AnnouncementResponse'
         type: array
       page:
         type: integer
@@ -1072,27 +1111,43 @@ definitions:
       name:
         type: string
     type: object
-  admindto.SaveAdRequest:
+  admindto.SaveAnnouncementRequest:
     properties:
-      image_url:
+      audience:
+        enum:
+        - all
+        - free
+        - premium
+        - new_users
+        type: string
+      body:
+        example: Join our first event in Jakarta this Saturday.
+        type: string
+      cta_label:
+        example: See events
+        type: string
+      cta_target:
+        example: app://events
+        type: string
+      ends_at:
+        type: string
+      frequency:
+        enum:
+        - once
+        - daily
+        - every_open
         type: string
       is_active:
         type: boolean
-      link:
-        type: string
       media_id:
         type: string
-      placement:
-        type: string
-      sort_order:
+      priority:
         type: integer
-      source:
+      starts_at:
         type: string
-      sponsor:
+      title:
+        example: Speed dating is here
         type: string
-    required:
-    - placement
-    - source
     type: object
   admindto.SaveEventRequest:
     properties:
@@ -1949,13 +2004,9 @@ paths:
       summary: Sign an admin out everywhere
       tags:
       - admin-accounts
-  /ads:
+  /announcements:
     get:
       parameters:
-      - description: Placement
-        in: query
-        name: placement
-        type: string
       - default: 1
         description: Page
         in: query
@@ -1974,21 +2025,21 @@ paths:
             - $ref: '#/definitions/base.BaseResponse'
             - properties:
                 data:
-                  $ref: '#/definitions/admindto.Paginated-admindto_AdResponse'
+                  $ref: '#/definitions/admindto.Paginated-admindto_AnnouncementResponse'
               type: object
       security:
       - AdminBearer: []
-      summary: Advertisements
+      summary: Announcements, newest first, with their status and view counts
       tags:
-      - admin-ads
+      - admin-announcements
     post:
       parameters:
-      - description: Ad
+      - description: Announcement
         in: body
         name: request
         required: true
         schema:
-          $ref: '#/definitions/admindto.SaveAdRequest'
+          $ref: '#/definitions/admindto.SaveAnnouncementRequest'
       responses:
         "201":
           description: Created
@@ -1997,17 +2048,17 @@ paths:
             - $ref: '#/definitions/base.BaseResponse'
             - properties:
                 data:
-                  $ref: '#/definitions/admindto.AdResponse'
+                  $ref: '#/definitions/admindto.AnnouncementResponse'
               type: object
       security:
       - AdminBearer: []
-      summary: Create an advertisement
+      summary: Create an announcement
       tags:
-      - admin-ads
-  /ads/{id}:
+      - admin-announcements
+  /announcements/{id}:
     delete:
       parameters:
-      - description: Ad ID
+      - description: Announcement ID
         in: path
         name: id
         required: true
@@ -2019,12 +2070,12 @@ paths:
             $ref: '#/definitions/base.BaseResponse'
       security:
       - AdminBearer: []
-      summary: Delete an advertisement and its uploaded image
+      summary: Delete an announcement, who saw it, and its uploaded image
       tags:
-      - admin-ads
+      - admin-announcements
     get:
       parameters:
-      - description: Ad ID
+      - description: Announcement ID
         in: path
         name: id
         required: true
@@ -2037,26 +2088,26 @@ paths:
             - $ref: '#/definitions/base.BaseResponse'
             - properties:
                 data:
-                  $ref: '#/definitions/admindto.AdResponse'
+                  $ref: '#/definitions/admindto.AnnouncementResponse'
               type: object
       security:
       - AdminBearer: []
-      summary: One advertisement
+      summary: One announcement with its status and view count
       tags:
-      - admin-ads
+      - admin-announcements
     put:
       parameters:
-      - description: Ad ID
+      - description: Announcement ID
         in: path
         name: id
         required: true
         type: string
-      - description: Ad
+      - description: Announcement
         in: body
         name: request
         required: true
         schema:
-          $ref: '#/definitions/admindto.SaveAdRequest'
+          $ref: '#/definitions/admindto.SaveAnnouncementRequest'
       responses:
         "200":
           description: OK
@@ -2065,13 +2116,13 @@ paths:
             - $ref: '#/definitions/base.BaseResponse'
             - properties:
                 data:
-                  $ref: '#/definitions/admindto.AdResponse'
+                  $ref: '#/definitions/admindto.AnnouncementResponse'
               type: object
       security:
       - AdminBearer: []
-      summary: Update an advertisement
+      summary: Edit an announcement (a replaced or removed image is deleted)
       tags:
-      - admin-ads
+      - admin-announcements
   /audit-logs:
     get:
       parameters:
@@ -2899,7 +2950,8 @@ paths:
   /media:
     get:
       parameters:
-      - description: profile_photo, chat_attachment, verification_selfie or advertisement
+      - description: profile_photo, chat_attachment, verification_selfie, announcement_image
+          or event_cover
         in: query
         name: purpose
         type: string
@@ -2975,7 +3027,8 @@ paths:
               type: object
       security:
       - AdminBearer: []
-      summary: Start an upload of an admin file (an ad image)
+      summary: Start an upload of an admin file (an announcement image or an event
+        cover)
       tags:
       - admin-media
   /media/uploads/{id}/complete:

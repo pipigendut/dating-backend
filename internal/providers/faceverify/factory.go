@@ -15,7 +15,7 @@ const (
 	// EngineONNX runs the ArcFace model locally. It needs the model file and
 	// the ONNX Runtime library, which are only loaded on first use.
 	EngineONNX Engine = "onnx"
-	// EngineMock approves every selfie (score 0.95). For development only.
+	// EngineMock approves every selfie (score 0.95).
 	EngineMock Engine = "mock"
 )
 

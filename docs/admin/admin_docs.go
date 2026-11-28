@@ -357,7 +357,7 @@ const docTemplateadmin = `{
                 }
             }
         },
-        "/ads": {
+        "/announcements": {
             "get": {
                 "security": [
                     {
@@ -365,16 +365,10 @@ const docTemplateadmin = `{
                     }
                 ],
                 "tags": [
-                    "admin-ads"
+                    "admin-announcements"
                 ],
-                "summary": "Advertisements",
+                "summary": "Announcements, newest first, with their status and view counts",
                 "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Placement",
-                        "name": "placement",
-                        "in": "query"
-                    },
                     {
                         "type": "integer",
                         "default": 1,
@@ -402,7 +396,7 @@ const docTemplateadmin = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/admindto.Paginated-admindto_AdResponse"
+                                            "$ref": "#/definitions/admindto.Paginated-admindto_AnnouncementResponse"
                                         }
                                     }
                                 }
@@ -418,17 +412,17 @@ const docTemplateadmin = `{
                     }
                 ],
                 "tags": [
-                    "admin-ads"
+                    "admin-announcements"
                 ],
-                "summary": "Create an advertisement",
+                "summary": "Create an announcement",
                 "parameters": [
                     {
-                        "description": "Ad",
+                        "description": "Announcement",
                         "name": "request",
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/admindto.SaveAdRequest"
+                            "$ref": "#/definitions/admindto.SaveAnnouncementRequest"
                         }
                     }
                 ],
@@ -444,7 +438,7 @@ const docTemplateadmin = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/admindto.AdResponse"
+                                            "$ref": "#/definitions/admindto.AnnouncementResponse"
                                         }
                                     }
                                 }
@@ -454,7 +448,7 @@ const docTemplateadmin = `{
                 }
             }
         },
-        "/ads/{id}": {
+        "/announcements/{id}": {
             "get": {
                 "security": [
                     {
@@ -462,13 +456,13 @@ const docTemplateadmin = `{
                     }
                 ],
                 "tags": [
-                    "admin-ads"
+                    "admin-announcements"
                 ],
-                "summary": "One advertisement",
+                "summary": "One announcement with its status and view count",
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Ad ID",
+                        "description": "Announcement ID",
                         "name": "id",
                         "in": "path",
                         "required": true
@@ -486,7 +480,7 @@ const docTemplateadmin = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/admindto.AdResponse"
+                                            "$ref": "#/definitions/admindto.AnnouncementResponse"
                                         }
                                     }
                                 }
@@ -502,24 +496,24 @@ const docTemplateadmin = `{
                     }
                 ],
                 "tags": [
-                    "admin-ads"
+                    "admin-announcements"
                 ],
-                "summary": "Update an advertisement",
+                "summary": "Edit an announcement (a replaced or removed image is deleted)",
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Ad ID",
+                        "description": "Announcement ID",
                         "name": "id",
                         "in": "path",
                         "required": true
                     },
                     {
-                        "description": "Ad",
+                        "description": "Announcement",
                         "name": "request",
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/admindto.SaveAdRequest"
+                            "$ref": "#/definitions/admindto.SaveAnnouncementRequest"
                         }
                     }
                 ],
@@ -535,7 +529,7 @@ const docTemplateadmin = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/admindto.AdResponse"
+                                            "$ref": "#/definitions/admindto.AnnouncementResponse"
                                         }
                                     }
                                 }
@@ -551,13 +545,13 @@ const docTemplateadmin = `{
                     }
                 ],
                 "tags": [
-                    "admin-ads"
+                    "admin-announcements"
                 ],
-                "summary": "Delete an advertisement and its uploaded image",
+                "summary": "Delete an announcement, who saw it, and its uploaded image",
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Ad ID",
+                        "description": "Announcement ID",
                         "name": "id",
                         "in": "path",
                         "required": true
@@ -2047,7 +2041,7 @@ const docTemplateadmin = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "profile_photo, chat_attachment, verification_selfie or advertisement",
+                        "description": "profile_photo, chat_attachment, verification_selfie, announcement_image or event_cover",
                         "name": "purpose",
                         "in": "query"
                     },
@@ -2110,7 +2104,7 @@ const docTemplateadmin = `{
                 "tags": [
                     "admin-media"
                 ],
-                "summary": "Start an upload of an admin file (an ad image)",
+                "summary": "Start an upload of an admin file (an announcement image or an event cover)",
                 "parameters": [
                     {
                         "description": "File",
@@ -4143,41 +4137,6 @@ const docTemplateadmin = `{
                 }
             }
         },
-        "admindto.AdResponse": {
-            "type": "object",
-            "properties": {
-                "created_at": {
-                    "type": "string"
-                },
-                "id": {
-                    "type": "string"
-                },
-                "image_url": {
-                    "type": "string"
-                },
-                "is_active": {
-                    "type": "boolean"
-                },
-                "link": {
-                    "type": "string"
-                },
-                "media": {
-                    "$ref": "#/definitions/admindto.MediaResponse"
-                },
-                "placement": {
-                    "type": "string"
-                },
-                "sort_order": {
-                    "type": "integer"
-                },
-                "source": {
-                    "type": "string"
-                },
-                "sponsor": {
-                    "type": "string"
-                }
-            }
-        },
         "admindto.AdminResponse": {
             "type": "object",
             "properties": {
@@ -4205,6 +4164,81 @@ const docTemplateadmin = `{
                 "two_factor_enabled": {
                     "description": "TwoFactorEnabled: 2FA is set up (it is mandatory, so false means the\nadmin will be asked to set it up on their next sign-in).",
                     "type": "boolean"
+                }
+            }
+        },
+        "admindto.AnnouncementResponse": {
+            "type": "object",
+            "properties": {
+                "audience": {
+                    "type": "string",
+                    "enum": [
+                        "all",
+                        "free",
+                        "premium",
+                        "new_users"
+                    ]
+                },
+                "body": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "cta_label": {
+                    "type": "string"
+                },
+                "cta_target": {
+                    "type": "string"
+                },
+                "ends_at": {
+                    "type": "string"
+                },
+                "frequency": {
+                    "type": "string",
+                    "enum": [
+                        "once",
+                        "daily",
+                        "every_open"
+                    ]
+                },
+                "id": {
+                    "type": "string"
+                },
+                "image_url": {
+                    "type": "string"
+                },
+                "is_active": {
+                    "type": "boolean"
+                },
+                "media": {
+                    "$ref": "#/definitions/admindto.MediaResponse"
+                },
+                "priority": {
+                    "type": "integer"
+                },
+                "starts_at": {
+                    "type": "string"
+                },
+                "status": {
+                    "description": "Status is derived: paused (not active), scheduled, running or ended.",
+                    "type": "string",
+                    "enum": [
+                        "paused",
+                        "scheduled",
+                        "running",
+                        "ended"
+                    ]
+                },
+                "title": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "view_count": {
+                    "description": "ViewCount is how many users have seen it.",
+                    "type": "integer"
                 }
             }
         },
@@ -4377,7 +4411,7 @@ const docTemplateadmin = `{
                 },
                 "purpose": {
                     "type": "string",
-                    "example": "advertisement"
+                    "example": "announcement_image"
                 },
                 "size_bytes": {
                     "type": "integer"
@@ -4812,13 +4846,20 @@ const docTemplateadmin = `{
         "admindto.MetaResponse": {
             "type": "object",
             "properties": {
-                "ad_placements": {
+                "announcement_app_targets": {
                     "type": "array",
                     "items": {
                         "type": "string"
                     }
                 },
-                "ad_sources": {
+                "announcement_audiences": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "announcement_frequencies": {
+                    "description": "AnnouncementFrequencies and AnnouncementAudiences are the choices of\nan announcement; AnnouncementAppTargets the in-app destinations of its\nbutton ({id} stands for an ID), besides https:// URLs.",
                     "type": "array",
                     "items": {
                         "type": "string"
@@ -4845,13 +4886,13 @@ const docTemplateadmin = `{
                 "permissions": {}
             }
         },
-        "admindto.Paginated-admindto_AdResponse": {
+        "admindto.Paginated-admindto_AdminResponse": {
             "type": "object",
             "properties": {
                 "items": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/admindto.AdResponse"
+                        "$ref": "#/definitions/admindto.AdminResponse"
                     }
                 },
                 "page": {
@@ -4865,13 +4906,13 @@ const docTemplateadmin = `{
                 }
             }
         },
-        "admindto.Paginated-admindto_AdminResponse": {
+        "admindto.Paginated-admindto_AnnouncementResponse": {
             "type": "object",
             "properties": {
                 "items": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/admindto.AdminResponse"
+                        "$ref": "#/definitions/admindto.AnnouncementResponse"
                     }
                 },
                 "page": {
@@ -5716,36 +5757,56 @@ const docTemplateadmin = `{
                 }
             }
         },
-        "admindto.SaveAdRequest": {
+        "admindto.SaveAnnouncementRequest": {
             "type": "object",
-            "required": [
-                "placement",
-                "source"
-            ],
             "properties": {
-                "image_url": {
+                "audience": {
+                    "type": "string",
+                    "enum": [
+                        "all",
+                        "free",
+                        "premium",
+                        "new_users"
+                    ]
+                },
+                "body": {
+                    "type": "string",
+                    "example": "Join our first event in Jakarta this Saturday."
+                },
+                "cta_label": {
+                    "type": "string",
+                    "example": "See events"
+                },
+                "cta_target": {
+                    "type": "string",
+                    "example": "app://events"
+                },
+                "ends_at": {
                     "type": "string"
+                },
+                "frequency": {
+                    "type": "string",
+                    "enum": [
+                        "once",
+                        "daily",
+                        "every_open"
+                    ]
                 },
                 "is_active": {
                     "type": "boolean"
                 },
-                "link": {
-                    "type": "string"
-                },
                 "media_id": {
                     "type": "string"
                 },
-                "placement": {
-                    "type": "string"
-                },
-                "sort_order": {
+                "priority": {
                     "type": "integer"
                 },
-                "source": {
+                "starts_at": {
                     "type": "string"
                 },
-                "sponsor": {
-                    "type": "string"
+                "title": {
+                    "type": "string",
+                    "example": "Speed dating is here"
                 }
             }
         },

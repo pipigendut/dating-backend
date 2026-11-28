@@ -14,6 +14,7 @@ type Handlers struct {
 	Notification *handlerv1.NotificationHandler
 	Presence     *handlerv1.PresenceHandler
 	Promotion    *handlerv1.PromotionHandler
+	Announcement *handlerv1.AnnouncementHandler
 	Master       *handlerv1.MasterHandler
 	Monetization *handlerv1.MonetizationHandler
 	Swipe        *handlerv1.SwipeHandler
@@ -61,4 +62,5 @@ func RegisterRoutes(r *gin.Engine, h *Handlers, cfg RouterConfig) {
 	registerReportRoutes(v1, h, cfg)
 	registerEventRoutes(v1, h, cfg)
 	registerPromotionRoutes(v1, h, cfg)
+	registerAnnouncementRoutes(v1, h, cfg)
 }

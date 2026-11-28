@@ -105,8 +105,8 @@ func Register(r *gin.Engine, cfg Config) {
 	media := secured.Group("/media")
 	media.GET("", can(rbac.MediaView), h.ListMedia)
 	media.DELETE("/:id", can(rbac.MediaDelete), h.DeleteMedia)
-	// Admin uploads: ad images and event covers.
-	uploads := middleware.RequireAnyPermission(rbac.AdsManage, rbac.EventsManage)
+	// Admin uploads: announcement images and event covers.
+	uploads := middleware.RequireAnyPermission(rbac.AnnouncementsManage, rbac.EventsManage)
 	media.POST("/uploads", uploads, h.CreateUpload)
 	media.POST("/uploads/:id/complete", uploads, h.CompleteUpload)
 
@@ -140,12 +140,12 @@ func Register(r *gin.Engine, cfg Config) {
 	promotions.POST("/:id/codes", can(rbac.PromotionsManage), h.CreatePromoCodes)
 	promotions.PATCH("/:id/codes/:codeId", can(rbac.PromotionsManage), h.UpdatePromoCode)
 
-	ads := secured.Group("/ads")
-	ads.GET("", can(rbac.AdsView), h.ListAds)
-	ads.GET("/:id", can(rbac.AdsView), h.GetAd)
-	ads.POST("", can(rbac.AdsManage), h.CreateAd)
-	ads.PUT("/:id", can(rbac.AdsManage), h.UpdateAd)
-	ads.DELETE("/:id", can(rbac.AdsManage), h.DeleteAd)
+	announcements := secured.Group("/announcements")
+	announcements.GET("", can(rbac.AnnouncementsView), h.ListAnnouncements)
+	announcements.GET("/:id", can(rbac.AnnouncementsView), h.GetAnnouncement)
+	announcements.POST("", can(rbac.AnnouncementsManage), h.CreateAnnouncement)
+	announcements.PUT("/:id", can(rbac.AnnouncementsManage), h.UpdateAnnouncement)
+	announcements.DELETE("/:id", can(rbac.AnnouncementsManage), h.DeleteAnnouncement)
 
 	admins := secured.Group("/admins")
 	admins.GET("", can(rbac.AdminsView), h.ListAdmins)

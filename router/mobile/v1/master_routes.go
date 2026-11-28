@@ -11,7 +11,4 @@ func registerMasterRoutes(v1 *gin.RouterGroup, h *Handlers, cfg RouterConfig) {
 		masterGroup.GET("/interests", h.Master.GetInterests)
 		masterGroup.GET("/languages", h.Master.GetLanguages)
 	}
-
-	// Advertisements now require token login (JWT)
-	v1.GET("/advertisements", cfg.AuthMiddleware, h.Master.GetAdvertisements)
 }

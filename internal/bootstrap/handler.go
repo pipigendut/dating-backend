@@ -10,7 +10,7 @@ func initHandlersV1(infra *Infrastructure, repos *Repositories, svcs *Services) 
 	return &v1.Handlers{
 		User:         handlerv1.NewUserHandler(svcs.User, svcs.Media, svcs.Verify, svcs.Entity, svcs.Block),
 		Auth:         handlerv1.NewAuthHandler(svcs.Auth, svcs.Media),
-		Master:       handlerv1.NewMasterHandler(svcs.Master, svcs.Ad, svcs.Media),
+		Master:       handlerv1.NewMasterHandler(svcs.Master),
 		Monetization: handlerv1.NewMonetizationHandler(svcs.Subscription),
 		Swipe:        handlerv1.NewSwipeHandler(svcs.Swipe, svcs.Media),
 		Chat:         handlerv1.NewChatHandler(svcs.Chat, svcs.Presence, svcs.Swipe, svcs.Media),
@@ -22,6 +22,7 @@ func initHandlersV1(infra *Infrastructure, repos *Repositories, svcs *Services) 
 		Notification: handlerv1.NewNotificationHandler(svcs.NotificationConfig),
 		Presence:     handlerv1.NewPresenceHandler(svcs.Presence),
 		Promotion:    handlerv1.NewPromotionHandler(svcs.Promotion),
+		Announcement: handlerv1.NewAnnouncementHandler(svcs.Announcement, svcs.Media),
 		Block:        handlerv1.NewBlockHandler(svcs.Block, svcs.Media),
 		Report:       handlerv1.NewReportHandler(svcs.Report, svcs.Media),
 		Event:        handlerv1.NewEventHandler(svcs.Event, svcs.Media),

@@ -96,7 +96,7 @@ func (s *MediaService) List(ctx context.Context, f repository.MediaFilter) ([]en
 func (s *MediaService) URL(m *entities.Media) string { return s.media.MediaURL(m) }
 
 // Delete removes a file and every reference to it: a profile photo disappears
-// from the profile, a chat attachment shows as unavailable, an ad loses its image.
+// from the profile, a chat attachment shows as unavailable, an announcement loses its image.
 func (s *MediaService) Delete(ctx context.Context, actor Actor, id uuid.UUID) error {
 	m, err := s.media.Get(ctx, id)
 	if errors.Is(err, services.ErrMediaNotFound) {
@@ -121,7 +121,7 @@ func (s *MediaService) Delete(ctx context.Context, actor Actor, id uuid.UUID) er
 	return nil
 }
 
-// CreateUpload starts an upload of an admin-only file (an ad image).
+// CreateUpload starts an upload of an admin-only file (an announcement image, an event cover).
 func (s *MediaService) CreateUpload(ctx context.Context, in services.CreateUploadInput) (*services.UploadTicket, error) {
 	return s.media.CreateAdminUpload(ctx, in)
 }
@@ -149,7 +149,7 @@ type configSpec struct {
 }
 
 var configSpecs = map[string]configSpec{
-	services.ConfigFaceVerificationMode:   {"Who decides face verification requests: the ONNX face matcher (auto_onnx), the mock matcher that approves everyone, for development only (auto_mock), or an admin (manual)", services.FaceVerificationModes, "string"},
+	services.ConfigFaceVerificationMode:   {"Who decides face verification requests: the ONNX face matcher (auto_onnx), the mock matcher that approves every selfie (auto_mock), or an admin (manual)", services.FaceVerificationModes, "string"},
 	"max_limit_face_verification_per_day": {"Verification attempts a user may make per day", nil, "int"},
 	"max_limit_likes_free":                {"Likes a user may send within like_limit_window_minutes when their plan has no unlimited_likes (passes are not limited; crushes do not count)", nil, "int"},
 	"like_limit_window_minutes":           {"The window of max_limit_likes_free, rolling: 60 = per hour, 1440 = per day, 10080 = per week", nil, "int"},
@@ -518,126 +518,6 @@ func (s *CatalogService) savePackage(ctx context.Context, actor Actor, pkg *enti
 
 func (s *CatalogService) ListUserSubscriptions(ctx context.Context, activeOnly bool, page repository.Page) ([]entities.UserSubscription, int64, error) {
 	return s.backoffice.ListUserSubscriptions(ctx, activeOnly, page)
-}
-
-// ---- advertisements ---------------------------------------------------------
-
-type SaveAdInput struct {
-	Source    string
-	Placement string
-	ImageURL  string
-	MediaID   *uuid.UUID
-	Link      string
-	Sponsor   string
-	IsActive  bool
-	SortOrder int
-}
-
-var (
-	AdSources    = []string{"internal", "sponsor", "admob"}
-	AdPlacements = []string{"carousel", "card_deck", "popup_modal", "interstitial"}
-)
-
-// AdService manages advertisements.
-type AdService struct {
-	ads     repository.AdvertisementRepository
-	media   mediaStore
-	auditor *Auditor
-}
-
-func NewAdService(ads repository.AdvertisementRepository, media mediaStore, auditor *Auditor) *AdService {
-	return &AdService{ads: ads, media: media, auditor: auditor}
-}
-
-func (s *AdService) List(ctx context.Context, placement string, page repository.Page) ([]entities.Advertisement, int64, error) {
-	return s.ads.List(ctx, placement, page)
-}
-
-func (s *AdService) Get(ctx context.Context, id uuid.UUID) (*entities.Advertisement, error) {
-	ad, err := s.ads.GetByID(ctx, id)
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, fmt.Errorf("%w: advertisement", ErrNotFound)
-	}
-	return ad, err
-}
-
-// ImageURL is the URL the app should show for an ad.
-func (s *AdService) ImageURL(ad *entities.Advertisement) string {
-	if ad.Media != nil {
-		return s.media.MediaURL(ad.Media)
-	}
-	return ad.ImageURL
-}
-
-func (s *AdService) Create(ctx context.Context, actor Actor, in SaveAdInput) (*entities.Advertisement, error) {
-	ad := &entities.Advertisement{}
-	ad.ID = uuid.New()
-	return s.save(ctx, actor, ad, in)
-}
-
-func (s *AdService) Update(ctx context.Context, actor Actor, id uuid.UUID, in SaveAdInput) (*entities.Advertisement, error) {
-	ad, err := s.Get(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	return s.save(ctx, actor, ad, in)
-}
-
-func (s *AdService) Delete(ctx context.Context, actor Actor, id uuid.UUID) error {
-	ad, err := s.Get(ctx, id)
-	if err != nil {
-		return err
-	}
-	if err := s.ads.Delete(ctx, id); err != nil {
-		return err
-	}
-	if ad.Media != nil {
-		_ = s.media.Delete(ctx, ad.Media)
-	}
-	s.auditor.Record(ctx, actor, ActionAdDelete, "ad", id.String(), map[string]any{"placement": ad.Placement})
-	return nil
-}
-
-func (s *AdService) save(ctx context.Context, actor Actor, ad *entities.Advertisement, in SaveAdInput) (*entities.Advertisement, error) {
-	source := strings.ToLower(strings.TrimSpace(in.Source))
-	placement := strings.ToLower(strings.TrimSpace(in.Placement))
-	if !contains(AdSources, source) {
-		return nil, fmt.Errorf("%w: source must be one of %v", ErrValidation, AdSources)
-	}
-	if !contains(AdPlacements, placement) {
-		return nil, fmt.Errorf("%w: placement must be one of %v", ErrValidation, AdPlacements)
-	}
-	imageURL := strings.TrimSpace(in.ImageURL)
-	if in.MediaID == nil && imageURL == "" && source != "admob" {
-		return nil, fmt.Errorf("%w: upload an image or give an image_url", ErrValidation)
-	}
-	if imageURL != "" && !strings.HasPrefix(imageURL, "https://") && !strings.HasPrefix(imageURL, "http://") {
-		return nil, fmt.Errorf("%w: image_url must be an absolute URL", ErrValidation)
-	}
-
-	previousMedia := ad.Media
-	if in.MediaID != nil && (ad.MediaID == nil || *ad.MediaID != *in.MediaID) {
-		m, err := s.media.AttachForAdmin(ctx, *in.MediaID, entities.MediaPurposeAdvertisement)
-		if err != nil {
-			return nil, err
-		}
-		ad.MediaID = &m.ID
-	} else if in.MediaID == nil {
-		ad.MediaID = nil
-	}
-
-	ad.Source, ad.Placement, ad.ImageURL = source, placement, imageURL
-	ad.Link, ad.Sponsor = strings.TrimSpace(in.Link), strings.TrimSpace(in.Sponsor)
-	ad.IsActive, ad.SortOrder = in.IsActive, in.SortOrder
-	if err := s.ads.Save(ctx, ad); err != nil {
-		return nil, err
-	}
-	// An image replaced by another one is no longer used anywhere.
-	if previousMedia != nil && (ad.MediaID == nil || *ad.MediaID != previousMedia.ID) {
-		_ = s.media.Delete(ctx, previousMedia)
-	}
-	s.auditor.Record(ctx, actor, ActionAdSave, "ad", ad.ID.String(), map[string]any{"placement": placement, "is_active": ad.IsActive})
-	return s.Get(ctx, ad.ID)
 }
 
 // ---- overview ----------------------------------------------------------------

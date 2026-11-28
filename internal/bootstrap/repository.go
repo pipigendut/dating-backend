@@ -18,7 +18,7 @@ type Repositories struct {
 	Group        repository.GroupRepository
 	Device       repository.DeviceRepository
 	Notification repository.NotificationRepository
-	Ad           repository.AdvertisementRepository
+	Announcement repository.AnnouncementRepository
 	Config       repository.ConfigRepository
 	Chat         repository.ChatRepository
 	Presence     repository.PresenceRepository
@@ -54,7 +54,7 @@ func initRepositories(infra *Infrastructure) *Repositories {
 		Group:        impl.NewGroupRepository(infra.DB),
 		Device:       impl.NewDeviceRepository(infra.DB),
 		Notification: impl.NewNotificationRepository(infra.DB),
-		Ad:           impl.NewAdvertisementRepository(infra.DB),
+		Announcement: impl.NewAnnouncementRepository(infra.DB),
 		Config:       impl.NewConfigRepository(infra.DB),
 		Chat:         impl.NewChatRepository(infra.DB),
 		Presence:     impl.NewPresenceRepository(infra.DB),

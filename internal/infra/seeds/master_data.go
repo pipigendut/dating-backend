@@ -236,24 +236,6 @@ func SeedMasterData(db *gorm.DB) error {
 			}
 		}
 
-		// 11. Seed Modular Advertisements
-		ads := []entities.Advertisement{
-			{
-				BaseModel: entities.BaseModel{ID: uuid.New()},
-				Source:    "internal",
-				Placement: "popup_modal",
-				ImageURL:  "https://drive.google.com/uc?export=view&id=1em0wqLnzUO2jNTuRPkhb72Hbt507l8Og",
-				IsActive:  true,
-				SortOrder: 1,
-			},
-		}
-
-		for _, b := range ads {
-			if err := tx.Table("advertisements").Where("source = ? AND placement = ? AND image_url = ?", b.Source, b.Placement, b.ImageURL).FirstOrCreate(&b).Error; err != nil {
-				return err
-			}
-		}
-
 		return nil
 	})
 }

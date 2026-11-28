@@ -27,7 +27,6 @@ const (
 	// FaceVerificationAutoONNX: the ONNX face matcher decides immediately.
 	FaceVerificationAutoONNX = "auto_onnx"
 	// FaceVerificationAutoMock: the mock matcher approves every selfie.
-	// For development only.
 	FaceVerificationAutoMock = "auto_mock"
 	// FaceVerificationManual: an admin decides from the dashboard.
 	FaceVerificationManual = "manual"

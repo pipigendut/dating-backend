@@ -31,8 +31,8 @@ var appConfigs = []entities.AppConfig{
 	{Key: "like_limit_window_minutes", Value: "1440"}, // 1 day
 	// Verification, boosts, sign-up.
 	// face_verification_mode: "auto_onnx" (the ONNX face matcher decides),
-	// "auto_mock" (every selfie is approved, development only) or "manual" (an
-	// admin reviews each request).
+	// "auto_mock" (every selfie is approved) or "manual" (an admin reviews each
+	// request).
 	{Key: "face_verification_mode", Value: `"manual"`},
 	{Key: "max_limit_face_verification_per_day", Value: "5"},
 	{Key: "boost_duration_minutes", Value: "60"},

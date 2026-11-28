@@ -54,6 +54,9 @@ var Defaults = map[string]Default{
 	"device":          user(20, time.Minute),
 	"media-upload":    user(60, time.Minute),
 
+	"announcements":     user(60, time.Minute), // asked on each app open
+	"announcement-seen": user(120, time.Minute),
+
 	"swipe":        user(60, time.Minute), // faster than a person can swipe: a script
 	"unmatch":      user(30, time.Minute), // unmatch and unlike
 	"swipe-rewind": user(30, time.Minute), // subscribers taking back their last pass

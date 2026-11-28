@@ -51,7 +51,7 @@ var mediaPolicies = map[entities.MediaPurpose]MediaPolicy{
 		MaxBytes:   10 * megabyte,
 		MimeTypes:  imageMimeTypes,
 	},
-	entities.MediaPurposeAdvertisement: {
+	entities.MediaPurposeAnnouncementImage: {
 		Visibility: entities.MediaVisibilityPublic,
 		MaxBytes:   5 * megabyte,
 		MimeTypes:  append(append([]string{}, imageMimeTypes...), "image/gif"),

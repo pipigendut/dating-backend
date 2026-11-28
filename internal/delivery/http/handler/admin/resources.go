@@ -393,7 +393,7 @@ func (h *Handler) DeleteVerificationSelfie(c *gin.Context) {
 // @Summary  Uploaded files, newest first
 // @Tags     admin-media
 // @Security AdminBearer
-// @Param    purpose query string false "profile_photo, chat_attachment, verification_selfie or advertisement"
+// @Param    purpose query string false "profile_photo, chat_attachment, verification_selfie, announcement_image or event_cover"
 // @Param    kind query string false "image, gif or video"
 // @Param    owner_id query string false "User ID"
 // @Param    page query int false "Page" default(1)
@@ -434,7 +434,7 @@ func (h *Handler) DeleteMedia(c *gin.Context) {
 }
 
 // CreateUpload godoc
-// @Summary  Start an upload of an admin file (an ad image)
+// @Summary  Start an upload of an admin file (an announcement image or an event cover)
 // @Tags     admin-media
 // @Security AdminBearer
 // @Param    request body admindto.CreateUploadRequest true "File"
@@ -761,116 +761,4 @@ func (h *Handler) ListUserSubscriptions(c *gin.Context) {
 		}
 		return item
 	}), p, total))
-}
-
-// ---- advertisements ------------------------------------------------------------
-
-func adInput(req admindto.SaveAdRequest) adminsvc.SaveAdInput {
-	return adminsvc.SaveAdInput{
-		Source: req.Source, Placement: req.Placement, ImageURL: req.ImageURL, MediaID: req.MediaID,
-		Link: req.Link, Sponsor: req.Sponsor, IsActive: req.IsActive, SortOrder: req.SortOrder,
-	}
-}
-
-// ListAds godoc
-// @Summary  Advertisements
-// @Tags     admin-ads
-// @Security AdminBearer
-// @Param    placement query string false "Placement"
-// @Param    page query int false "Page" default(1)
-// @Param    page_size query int false "Page size" default(20)
-// @Success  200 {object} base.BaseResponse{data=admindto.Paginated[admindto.AdResponse]}
-// @Router   /ads [get]
-func (h *Handler) ListAds(c *gin.Context) {
-	p := page(c)
-	ads, total, err := h.svc.Ads.List(c.Request.Context(), c.Query("placement"), p)
-	if err != nil {
-		fail(c, err)
-		return
-	}
-	base.OK(c, paginated(mapEach(ads, h.toAd), p, total))
-}
-
-// GetAd godoc
-// @Summary  One advertisement
-// @Tags     admin-ads
-// @Security AdminBearer
-// @Param    id path string true "Ad ID"
-// @Success  200 {object} base.BaseResponse{data=admindto.AdResponse}
-// @Router   /ads/{id} [get]
-func (h *Handler) GetAd(c *gin.Context) {
-	id, ok := pathID(c, "id")
-	if !ok {
-		return
-	}
-	ad, err := h.svc.Ads.Get(c.Request.Context(), id)
-	if err != nil {
-		fail(c, err)
-		return
-	}
-	base.OK(c, h.toAd(ad))
-}
-
-// CreateAd godoc
-// @Summary  Create an advertisement
-// @Tags     admin-ads
-// @Security AdminBearer
-// @Param    request body admindto.SaveAdRequest true "Ad"
-// @Success  201 {object} base.BaseResponse{data=admindto.AdResponse}
-// @Router   /ads [post]
-func (h *Handler) CreateAd(c *gin.Context) {
-	var req admindto.SaveAdRequest
-	if !bind(c, &req) {
-		return
-	}
-	ad, err := h.svc.Ads.Create(c.Request.Context(), actor(c), adInput(req))
-	if err != nil {
-		fail(c, err)
-		return
-	}
-	base.Created(c, h.toAd(ad))
-}
-
-// UpdateAd godoc
-// @Summary  Update an advertisement
-// @Tags     admin-ads
-// @Security AdminBearer
-// @Param    id path string true "Ad ID"
-// @Param    request body admindto.SaveAdRequest true "Ad"
-// @Success  200 {object} base.BaseResponse{data=admindto.AdResponse}
-// @Router   /ads/{id} [put]
-func (h *Handler) UpdateAd(c *gin.Context) {
-	id, ok := pathID(c, "id")
-	if !ok {
-		return
-	}
-	var req admindto.SaveAdRequest
-	if !bind(c, &req) {
-		return
-	}
-	ad, err := h.svc.Ads.Update(c.Request.Context(), actor(c), id, adInput(req))
-	if err != nil {
-		fail(c, err)
-		return
-	}
-	base.OK(c, h.toAd(ad))
-}
-
-// DeleteAd godoc
-// @Summary  Delete an advertisement and its uploaded image
-// @Tags     admin-ads
-// @Security AdminBearer
-// @Param    id path string true "Ad ID"
-// @Success  200 {object} base.BaseResponse
-// @Router   /ads/{id} [delete]
-func (h *Handler) DeleteAd(c *gin.Context) {
-	id, ok := pathID(c, "id")
-	if !ok {
-		return
-	}
-	if err := h.svc.Ads.Delete(c.Request.Context(), actor(c), id); err != nil {
-		fail(c, err)
-		return
-	}
-	base.OK(c, nil)
 }

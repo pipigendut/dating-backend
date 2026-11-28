@@ -201,14 +201,15 @@ func (h *Handler) DeleteRole(c *gin.Context) {
 // @Router   /meta [get]
 func (h *Handler) Meta(c *gin.Context) {
 	base.OK(c, admindto.MetaResponse{
-		Permissions:     rbac.Catalog,
-		ConsumableTypes: adminsvc.ConsumableTypes,
-		DurationTypes:   adminsvc.DurationTypes,
-		AdSources:       adminsvc.AdSources,
-		AdPlacements:    adminsvc.AdPlacements,
+		Permissions:             rbac.Catalog,
+		ConsumableTypes:         adminsvc.ConsumableTypes,
+		DurationTypes:           adminsvc.DurationTypes,
+		AnnouncementFrequencies: adminsvc.AnnouncementFrequencies,
+		AnnouncementAudiences:   adminsvc.AnnouncementAudiences,
+		AnnouncementAppTargets:  adminsvc.AnnouncementAppTargets,
 		MediaPurposes: []string{
 			string(entities.MediaPurposeProfilePhoto), string(entities.MediaPurposeChatAttachment),
-			string(entities.MediaPurposeVerificationSelfie), string(entities.MediaPurposeAdvertisement),
+			string(entities.MediaPurposeVerificationSelfie), string(entities.MediaPurposeAnnouncementImage),
 			string(entities.MediaPurposeEventCover),
 		},
 	})

@@ -24,32 +24,21 @@ const docTemplate = `{
     "host": "{{.Host}}",
     "basePath": "{{.BasePath}}",
     "paths": {
-        "/advertisements": {
+        "/announcements": {
             "get": {
                 "security": [
                     {
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns a list of active ads filtered by placement.",
-                "consumes": [
-                    "application/json"
-                ],
+                "description": "The announcements due for the user: running, for their audience, and not yet seen as often as their frequency allows (once: never seen; daily: not seen in the last 24 hours; every_open: always). Highest priority first, then newest. Report each one shown with POST /announcements/{id}/seen.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
-                    "advertisements"
+                    "announcements"
                 ],
-                "summary": "Get active advertisements",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Placement filter (carousel, popup_modal, etc)",
-                        "name": "placement",
-                        "in": "query"
-                    }
-                ],
+                "summary": "Announcements to show now",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -64,7 +53,7 @@ const docTemplate = `{
                                         "data": {
                                             "type": "array",
                                             "items": {
-                                                "$ref": "#/definitions/dtov1.AdResponse"
+                                                "$ref": "#/definitions/dtov1.AnnouncementResponse"
                                             }
                                         }
                                     }
@@ -74,6 +63,46 @@ const docTemplate = `{
                     },
                     "500": {
                         "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/announcements/{id}/seen": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Call it when an announcement is shown; it decides when the announcement is due again. Repeating it is harmless.",
+                "tags": [
+                    "announcements"
+                ],
+                "summary": "Report an announcement as shown",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Announcement ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Recorded"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/base.BaseResponse"
                         }
@@ -3984,45 +4013,6 @@ const docTemplate = `{
                 }
             }
         },
-        "dtov1.AdResponse": {
-            "type": "object",
-            "properties": {
-                "active": {
-                    "type": "boolean",
-                    "example": true
-                },
-                "id": {
-                    "type": "string",
-                    "example": "uuid"
-                },
-                "image_url": {
-                    "type": "string",
-                    "example": "https://example.com/banner.jpg"
-                },
-                "link": {
-                    "type": "string",
-                    "example": "https://example.com/promo"
-                },
-                "order": {
-                    "type": "integer",
-                    "example": 1
-                },
-                "placement": {
-                    "description": "carousel, card_deck, popup_modal, interstitial",
-                    "type": "string",
-                    "example": "carousel"
-                },
-                "source": {
-                    "description": "internal, sponsor, admob",
-                    "type": "string",
-                    "example": "internal"
-                },
-                "sponsor": {
-                    "type": "string",
-                    "example": "Brand Name"
-                }
-            }
-        },
         "dtov1.AddEventCommentRequest": {
             "type": "object",
             "required": [
@@ -4035,6 +4025,35 @@ const docTemplate = `{
                 "parent_id": {
                     "description": "ParentID replies to a comment (a reply to a reply goes under the same\ntop-level comment).",
                     "type": "string"
+                }
+            }
+        },
+        "dtov1.AnnouncementResponse": {
+            "type": "object",
+            "properties": {
+                "body": {
+                    "type": "string",
+                    "example": "Join our first event in Jakarta this Saturday."
+                },
+                "cta_label": {
+                    "type": "string",
+                    "example": "See events"
+                },
+                "cta_target": {
+                    "type": "string",
+                    "example": "app://events"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "uuid"
+                },
+                "image_url": {
+                    "type": "string",
+                    "example": "https://cdn.example.com/announcement.jpg"
+                },
+                "title": {
+                    "type": "string",
+                    "example": "Speed dating is here"
                 }
             }
         },

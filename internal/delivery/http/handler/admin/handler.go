@@ -28,7 +28,7 @@ type Services struct {
 	Configs       *adminsvc.ConfigService
 	Catalog       *adminsvc.CatalogService
 	Promotions    *adminsvc.PromotionService
-	Ads           *adminsvc.AdService
+	Announcements *adminsvc.AnnouncementService
 	Stats         *adminsvc.StatsService
 	Auditor       *adminsvc.Auditor
 }

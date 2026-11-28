@@ -37,35 +37,6 @@ definitions:
       show_active:
         type: boolean
     type: object
-  dtov1.AdResponse:
-    properties:
-      active:
-        example: true
-        type: boolean
-      id:
-        example: uuid
-        type: string
-      image_url:
-        example: https://example.com/banner.jpg
-        type: string
-      link:
-        example: https://example.com/promo
-        type: string
-      order:
-        example: 1
-        type: integer
-      placement:
-        description: carousel, card_deck, popup_modal, interstitial
-        example: carousel
-        type: string
-      source:
-        description: internal, sponsor, admob
-        example: internal
-        type: string
-      sponsor:
-        example: Brand Name
-        type: string
-    type: object
   dtov1.AddEventCommentRequest:
     properties:
       body:
@@ -77,6 +48,27 @@ definitions:
         type: string
     required:
     - body
+    type: object
+  dtov1.AnnouncementResponse:
+    properties:
+      body:
+        example: Join our first event in Jakarta this Saturday.
+        type: string
+      cta_label:
+        example: See events
+        type: string
+      cta_target:
+        example: app://events
+        type: string
+      id:
+        example: uuid
+        type: string
+      image_url:
+        example: https://cdn.example.com/announcement.jpg
+        type: string
+      title:
+        example: Speed dating is here
+        type: string
     type: object
   dtov1.AuthResponse:
     properties:
@@ -1208,16 +1200,12 @@ info:
   title: Dating App API
   version: "1.0"
 paths:
-  /advertisements:
+  /announcements:
     get:
-      consumes:
-      - application/json
-      description: Returns a list of active ads filtered by placement.
-      parameters:
-      - description: Placement filter (carousel, popup_modal, etc)
-        in: query
-        name: placement
-        type: string
+      description: 'The announcements due for the user: running, for their audience,
+        and not yet seen as often as their frequency allows (once: never seen; daily:
+        not seen in the last 24 hours; every_open: always). Highest priority first,
+        then newest. Report each one shown with POST /announcements/{id}/seen.'
       produces:
       - application/json
       responses:
@@ -1229,7 +1217,7 @@ paths:
             - properties:
                 data:
                   items:
-                    $ref: '#/definitions/dtov1.AdResponse'
+                    $ref: '#/definitions/dtov1.AnnouncementResponse'
                   type: array
               type: object
         "500":
@@ -1238,9 +1226,35 @@ paths:
             $ref: '#/definitions/base.BaseResponse'
       security:
       - BearerAuth: []
-      summary: Get active advertisements
+      summary: Announcements to show now
       tags:
-      - advertisements
+      - announcements
+  /announcements/{id}/seen:
+    post:
+      description: Call it when an announcement is shown; it decides when the announcement
+        is due again. Repeating it is harmless.
+      parameters:
+      - description: Announcement ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: Recorded
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - BearerAuth: []
+      summary: Report an announcement as shown
+      tags:
+      - announcements
   /auth/check-email:
     post:
       consumes:

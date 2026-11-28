@@ -137,7 +137,7 @@ type BackofficeRepository interface {
 
 	ListMedia(ctx context.Context, filter MediaFilter) ([]entities.Media, int64, error)
 	// DetachMedia removes every reference to a media file (profile photo,
-	// message attachment, advertisement image) ahead of deleting it.
+	// message attachment, announcement image) ahead of deleting it.
 	DetachMedia(ctx context.Context, mediaID uuid.UUID) error
 
 	// UserBlocks returns who a user blocked, and who blocked them (directly or

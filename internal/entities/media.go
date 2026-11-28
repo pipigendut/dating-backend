@@ -26,7 +26,7 @@ const (
 	MediaPurposeProfilePhoto       MediaPurpose = "profile_photo"
 	MediaPurposeChatAttachment     MediaPurpose = "chat_attachment"
 	MediaPurposeVerificationSelfie MediaPurpose = "verification_selfie"
-	MediaPurposeAdvertisement      MediaPurpose = "advertisement"
+	MediaPurposeAnnouncementImage  MediaPurpose = "announcement_image"
 	MediaPurposeEventCover         MediaPurpose = "event_cover"
 )
 
@@ -54,7 +54,7 @@ const (
 const MediaStorageExternal = "external"
 
 // Media is the single record of a file for every feature. Feature tables
-// (photos, and later messages, ads, ...) reference it by ID instead of keeping
+// (photos, messages, announcements, ...) reference it by ID instead of keeping
 // their own URL columns.
 type Media struct {
 	BaseModel
