@@ -172,6 +172,7 @@ func initAdmin(infra *Infrastructure, repos *Repositories, svcs *Services, chatH
 		Media:         adminsvc.NewMediaService(repos.Backoffice, svcs.Media, auditor),
 		Configs:       adminsvc.NewConfigService(svcs.Config, func() error { return seeds.SeedMasterData(infra.DB) }, auditor).WithRateLimits(svcs.RateLimiter.Catalog()),
 		Catalog:       adminsvc.NewCatalogService(repos.Catalog, repos.Backoffice, auditor),
+		Promotions:    adminsvc.NewPromotionService(repos.Promotion, repos.Catalog, auditor),
 		Ads:           adminsvc.NewAdService(repos.Ad, svcs.Media, auditor),
 		Stats:         adminsvc.NewStatsService(repos.Backoffice, svcs.Verify),
 		Auditor:       auditor,

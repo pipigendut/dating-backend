@@ -34,6 +34,7 @@ type Repositories struct {
 	Audit      repository.AuditRepository
 	Backoffice repository.BackofficeRepository
 	Catalog    repository.CatalogRepository
+	Promotion  repository.PromotionRepository
 }
 
 // initRepositories initializes all repository implementations
@@ -64,5 +65,6 @@ func initRepositories(infra *Infrastructure) *Repositories {
 		Audit:        impl.NewAuditRepository(infra.DB),
 		Backoffice:   impl.NewBackofficeRepository(infra.DB),
 		Catalog:      impl.NewCatalogRepository(infra.DB),
+		Promotion:    impl.NewPromotionRepository(infra.DB),
 	}
 }

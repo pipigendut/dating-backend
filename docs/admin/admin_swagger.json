@@ -2618,6 +2618,362 @@
                 }
             }
         },
+        "/promotions": {
+            "get": {
+                "security": [
+                    {
+                        "AdminBearer": []
+                    }
+                ],
+                "tags": [
+                    "admin-promotions"
+                ],
+                "summary": "Promotions, newest first",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "default": 1,
+                        "description": "Page",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Page size",
+                        "name": "page_size",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/admindto.Paginated-admindto_PromotionResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "AdminBearer": []
+                    }
+                ],
+                "tags": [
+                    "admin-promotions"
+                ],
+                "summary": "Create a promotion",
+                "parameters": [
+                    {
+                        "description": "Promotion",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/admindto.SavePromotionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/admindto.PromotionDetailResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/promotions/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "AdminBearer": []
+                    }
+                ],
+                "tags": [
+                    "admin-promotions"
+                ],
+                "summary": "One promotion with its rewards, codes and redemption count",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Promotion ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/admindto.PromotionDetailResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "AdminBearer": []
+                    }
+                ],
+                "tags": [
+                    "admin-promotions"
+                ],
+                "summary": "Edit a promotion, replacing its rewards (the trigger cannot change; past redemptions keep what they gave)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Promotion ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Promotion",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/admindto.SavePromotionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/admindto.PromotionDetailResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/promotions/{id}/codes": {
+            "post": {
+                "security": [
+                    {
+                        "AdminBearer": []
+                    }
+                ],
+                "tags": [
+                    "admin-promotions"
+                ],
+                "summary": "Add one custom code, or generate a number of random ones, to a code promotion",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Promotion ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "A code, or how many to generate",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/admindto.CreatePromoCodesRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/admindto.PromoCodeResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "409": {
+                        "description": "The code is already used",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/promotions/{id}/codes/{codeId}": {
+            "patch": {
+                "security": [
+                    {
+                        "AdminBearer": []
+                    }
+                ],
+                "tags": [
+                    "admin-promotions"
+                ],
+                "summary": "Turn a code on or off and set its own redemption limit",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Promotion ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Code ID",
+                        "name": "codeId",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Code",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/admindto.UpdatePromoCodeRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/admindto.PromoCodeResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/promotions/{id}/redemptions": {
+            "get": {
+                "security": [
+                    {
+                        "AdminBearer": []
+                    }
+                ],
+                "tags": [
+                    "admin-promotions"
+                ],
+                "summary": "Who redeemed the promotion and what they were given, newest first",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Promotion ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "default": 1,
+                        "description": "Page",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Page size",
+                        "name": "page_size",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/admindto.Paginated-admindto_PromotionRedemptionResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
         "/reports": {
             "get": {
                 "security": [
@@ -3976,6 +4332,30 @@
                 }
             }
         },
+        "admindto.CreatePromoCodesRequest": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "example": "SUMMER25"
+                },
+                "count": {
+                    "type": "integer",
+                    "example": 100
+                },
+                "length": {
+                    "type": "integer",
+                    "example": 8
+                },
+                "max_redemptions": {
+                    "type": "integer"
+                },
+                "prefix": {
+                    "type": "string",
+                    "example": "SUMMER-"
+                }
+            }
+        },
         "admindto.CreateUploadRequest": {
             "type": "object",
             "required": [
@@ -4638,6 +5018,46 @@
                 }
             }
         },
+        "admindto.Paginated-admindto_PromotionRedemptionResponse": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/admindto.PromotionRedemptionResponse"
+                    }
+                },
+                "page": {
+                    "type": "integer"
+                },
+                "page_size": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "admindto.Paginated-admindto_PromotionResponse": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/admindto.PromotionResponse"
+                    }
+                },
+                "page": {
+                    "type": "integer"
+                },
+                "page_size": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
         "admindto.Paginated-admindto_ReportResponse": {
             "type": "object",
             "properties": {
@@ -4752,6 +5172,221 @@
                 },
                 "price": {
                     "type": "number"
+                }
+            }
+        },
+        "admindto.PromoCodeResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "is_active": {
+                    "type": "boolean"
+                },
+                "max_redemptions": {
+                    "type": "integer"
+                },
+                "redemption_count": {
+                    "type": "integer"
+                }
+            }
+        },
+        "admindto.PromotionDetailResponse": {
+            "type": "object",
+            "properties": {
+                "code_count": {
+                    "type": "integer"
+                },
+                "codes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/admindto.PromoCodeResponse"
+                    }
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "ends_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "is_active": {
+                    "type": "boolean"
+                },
+                "max_per_user": {
+                    "type": "integer"
+                },
+                "max_total": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "redemption_count": {
+                    "type": "integer"
+                },
+                "rewards": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/admindto.PromotionRewardResponse"
+                    }
+                },
+                "starts_at": {
+                    "type": "string"
+                },
+                "status": {
+                    "description": "Status is derived: paused (not active), scheduled, running or ended.",
+                    "type": "string",
+                    "enum": [
+                        "paused",
+                        "scheduled",
+                        "running",
+                        "ended"
+                    ]
+                },
+                "trigger": {
+                    "type": "string"
+                }
+            }
+        },
+        "admindto.PromotionRedemptionResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "rewards": {
+                    "description": "Rewards is what the user was given at the time.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/entities.GrantedReward"
+                    }
+                },
+                "user_id": {
+                    "type": "string"
+                },
+                "user_name": {
+                    "type": "string"
+                }
+            }
+        },
+        "admindto.PromotionResponse": {
+            "type": "object",
+            "properties": {
+                "code_count": {
+                    "type": "integer"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "ends_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "is_active": {
+                    "type": "boolean"
+                },
+                "max_per_user": {
+                    "type": "integer"
+                },
+                "max_total": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "redemption_count": {
+                    "type": "integer"
+                },
+                "starts_at": {
+                    "type": "string"
+                },
+                "status": {
+                    "description": "Status is derived: paused (not active), scheduled, running or ended.",
+                    "type": "string",
+                    "enum": [
+                        "paused",
+                        "scheduled",
+                        "running",
+                        "ended"
+                    ]
+                },
+                "trigger": {
+                    "type": "string"
+                }
+            }
+        },
+        "admindto.PromotionRewardRequest": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "type": "integer"
+                },
+                "days": {
+                    "type": "integer"
+                },
+                "item_type": {
+                    "type": "string",
+                    "enum": [
+                        "boost",
+                        "crush"
+                    ]
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "subscription",
+                        "consumable"
+                    ]
+                },
+                "plan_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "admindto.PromotionRewardResponse": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "type": "integer"
+                },
+                "days": {
+                    "type": "integer"
+                },
+                "item_type": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "plan_id": {
+                    "type": "string"
+                },
+                "plan_name": {
+                    "type": "string"
                 }
             }
         },
@@ -5208,6 +5843,45 @@
                 }
             }
         },
+        "admindto.SavePromotionRequest": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string"
+                },
+                "ends_at": {
+                    "type": "string"
+                },
+                "is_active": {
+                    "type": "boolean"
+                },
+                "max_per_user": {
+                    "type": "integer"
+                },
+                "max_total": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "rewards": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/admindto.PromotionRewardRequest"
+                    }
+                },
+                "starts_at": {
+                    "type": "string"
+                },
+                "trigger": {
+                    "type": "string",
+                    "enum": [
+                        "code",
+                        "registration"
+                    ]
+                }
+            }
+        },
         "admindto.SaveRoleRequest": {
             "type": "object",
             "required": [
@@ -5416,6 +6090,20 @@
             "properties": {
                 "value": {
                     "type": "object"
+                }
+            }
+        },
+        "admindto.UpdatePromoCodeRequest": {
+            "type": "object",
+            "required": [
+                "is_active"
+            ],
+            "properties": {
+                "is_active": {
+                    "type": "boolean"
+                },
+                "max_redemptions": {
+                    "type": "integer"
                 }
             }
         },
@@ -5822,6 +6510,42 @@
                     "type": "string"
                 }
             }
+        },
+        "entities.GrantedReward": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "type": "integer"
+                },
+                "days": {
+                    "type": "integer"
+                },
+                "item_type": {
+                    "description": "A consumable: how many of which item.",
+                    "type": "string"
+                },
+                "kind": {
+                    "$ref": "#/definitions/entities.RewardKind"
+                },
+                "plan": {
+                    "description": "A subscription: the plan, the days added, and until when it now runs.",
+                    "type": "string"
+                },
+                "until": {
+                    "type": "string"
+                }
+            }
+        },
+        "entities.RewardKind": {
+            "type": "string",
+            "enum": [
+                "subscription",
+                "consumable"
+            ],
+            "x-enum-varnames": [
+                "RewardSubscription",
+                "RewardConsumable"
+            ]
         },
         "entities.SubscriptionPlan": {
             "type": "object",

@@ -32,6 +32,9 @@ const (
 	SubscriptionsView   Permission = "subscriptions.view"
 	SubscriptionsManage Permission = "subscriptions.manage"
 
+	PromotionsView   Permission = "promotions.view"
+	PromotionsManage Permission = "promotions.manage" // create and edit promotions and their codes
+
 	EventsView   Permission = "events.view"
 	EventsManage Permission = "events.manage" // create and run events, assign organizers
 
@@ -76,6 +79,9 @@ var Catalog = []Definition{
 
 	{SubscriptionsView, "Subscriptions", "View plans, packages and user subscriptions"},
 	{SubscriptionsManage, "Subscriptions", "Create and edit plans and packages"},
+
+	{PromotionsView, "Promotions", "View promotions, their codes and who redeemed them"},
+	{PromotionsManage, "Promotions", "Create, edit and pause promotions, add and turn off their codes"},
 
 	{EventsView, "Events", "View events, their organizers, participants and invites"},
 	{EventsManage, "Events", "Create and edit events, assign organizers, start, end or cancel them"},

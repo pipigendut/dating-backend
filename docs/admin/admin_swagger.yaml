@@ -148,6 +148,23 @@ definitions:
     - password
     - role_id
     type: object
+  admindto.CreatePromoCodesRequest:
+    properties:
+      code:
+        example: SUMMER25
+        type: string
+      count:
+        example: 100
+        type: integer
+      length:
+        example: 8
+        type: integer
+      max_redemptions:
+        type: integer
+      prefix:
+        example: SUMMER-
+        type: string
+    type: object
   admindto.CreateUploadRequest:
     properties:
       mime_type:
@@ -587,6 +604,32 @@ definitions:
       total:
         type: integer
     type: object
+  admindto.Paginated-admindto_PromotionRedemptionResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/admindto.PromotionRedemptionResponse'
+        type: array
+      page:
+        type: integer
+      page_size:
+        type: integer
+      total:
+        type: integer
+    type: object
+  admindto.Paginated-admindto_PromotionResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/admindto.PromotionResponse'
+        type: array
+      page:
+        type: integer
+      page_size:
+        type: integer
+      total:
+        type: integer
+    type: object
   admindto.Paginated-admindto_ReportResponse:
     properties:
       items:
@@ -663,6 +706,153 @@ definitions:
     required:
     - duration_type
     - external_slug
+    type: object
+  admindto.PromoCodeResponse:
+    properties:
+      code:
+        type: string
+      created_at:
+        type: string
+      id:
+        type: string
+      is_active:
+        type: boolean
+      max_redemptions:
+        type: integer
+      redemption_count:
+        type: integer
+    type: object
+  admindto.PromotionDetailResponse:
+    properties:
+      code_count:
+        type: integer
+      codes:
+        items:
+          $ref: '#/definitions/admindto.PromoCodeResponse'
+        type: array
+      created_at:
+        type: string
+      description:
+        type: string
+      ends_at:
+        type: string
+      id:
+        type: string
+      is_active:
+        type: boolean
+      max_per_user:
+        type: integer
+      max_total:
+        type: integer
+      name:
+        type: string
+      redemption_count:
+        type: integer
+      rewards:
+        items:
+          $ref: '#/definitions/admindto.PromotionRewardResponse'
+        type: array
+      starts_at:
+        type: string
+      status:
+        description: 'Status is derived: paused (not active), scheduled, running or
+          ended.'
+        enum:
+        - paused
+        - scheduled
+        - running
+        - ended
+        type: string
+      trigger:
+        type: string
+    type: object
+  admindto.PromotionRedemptionResponse:
+    properties:
+      code:
+        type: string
+      created_at:
+        type: string
+      id:
+        type: string
+      rewards:
+        description: Rewards is what the user was given at the time.
+        items:
+          $ref: '#/definitions/entities.GrantedReward'
+        type: array
+      user_id:
+        type: string
+      user_name:
+        type: string
+    type: object
+  admindto.PromotionResponse:
+    properties:
+      code_count:
+        type: integer
+      created_at:
+        type: string
+      description:
+        type: string
+      ends_at:
+        type: string
+      id:
+        type: string
+      is_active:
+        type: boolean
+      max_per_user:
+        type: integer
+      max_total:
+        type: integer
+      name:
+        type: string
+      redemption_count:
+        type: integer
+      starts_at:
+        type: string
+      status:
+        description: 'Status is derived: paused (not active), scheduled, running or
+          ended.'
+        enum:
+        - paused
+        - scheduled
+        - running
+        - ended
+        type: string
+      trigger:
+        type: string
+    type: object
+  admindto.PromotionRewardRequest:
+    properties:
+      amount:
+        type: integer
+      days:
+        type: integer
+      item_type:
+        enum:
+        - boost
+        - crush
+        type: string
+      kind:
+        enum:
+        - subscription
+        - consumable
+        type: string
+      plan_id:
+        type: string
+    type: object
+  admindto.PromotionRewardResponse:
+    properties:
+      amount:
+        type: integer
+      days:
+        type: integer
+      item_type:
+        type: string
+      kind:
+        type: string
+      plan_id:
+        type: string
+      plan_name:
+        type: string
     type: object
   admindto.RecoveryCodesRequest:
     properties:
@@ -975,6 +1165,32 @@ definitions:
     required:
     - name
     type: object
+  admindto.SavePromotionRequest:
+    properties:
+      description:
+        type: string
+      ends_at:
+        type: string
+      is_active:
+        type: boolean
+      max_per_user:
+        type: integer
+      max_total:
+        type: integer
+      name:
+        type: string
+      rewards:
+        items:
+          $ref: '#/definitions/admindto.PromotionRewardRequest'
+        type: array
+      starts_at:
+        type: string
+      trigger:
+        enum:
+        - code
+        - registration
+        type: string
+    type: object
   admindto.SaveRoleRequest:
     properties:
       description:
@@ -1113,6 +1329,15 @@ definitions:
         type: object
     required:
     - value
+    type: object
+  admindto.UpdatePromoCodeRequest:
+    properties:
+      is_active:
+        type: boolean
+      max_redemptions:
+        type: integer
+    required:
+    - is_active
     type: object
   admindto.UploadTicketResponse:
     properties:
@@ -1385,6 +1610,32 @@ definitions:
       updated_at:
         type: string
     type: object
+  entities.GrantedReward:
+    properties:
+      amount:
+        type: integer
+      days:
+        type: integer
+      item_type:
+        description: 'A consumable: how many of which item.'
+        type: string
+      kind:
+        $ref: '#/definitions/entities.RewardKind'
+      plan:
+        description: 'A subscription: the plan, the days added, and until when it
+          now runs.'
+        type: string
+      until:
+        type: string
+    type: object
+  entities.RewardKind:
+    enum:
+    - subscription
+    - consumable
+    type: string
+    x-enum-varnames:
+    - RewardSubscription
+    - RewardConsumable
   entities.SubscriptionPlan:
     properties:
       created_at:
@@ -2976,6 +3227,212 @@ paths:
       summary: Update a plan, replacing its prices and features
       tags:
       - admin-subscriptions
+  /promotions:
+    get:
+      parameters:
+      - default: 1
+        description: Page
+        in: query
+        name: page
+        type: integer
+      - default: 20
+        description: Page size
+        in: query
+        name: page_size
+        type: integer
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.Paginated-admindto_PromotionResponse'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Promotions, newest first
+      tags:
+      - admin-promotions
+    post:
+      parameters:
+      - description: Promotion
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/admindto.SavePromotionRequest'
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.PromotionDetailResponse'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Create a promotion
+      tags:
+      - admin-promotions
+  /promotions/{id}:
+    get:
+      parameters:
+      - description: Promotion ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.PromotionDetailResponse'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: One promotion with its rewards, codes and redemption count
+      tags:
+      - admin-promotions
+    put:
+      parameters:
+      - description: Promotion ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Promotion
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/admindto.SavePromotionRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.PromotionDetailResponse'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Edit a promotion, replacing its rewards (the trigger cannot change;
+        past redemptions keep what they gave)
+      tags:
+      - admin-promotions
+  /promotions/{id}/codes:
+    post:
+      parameters:
+      - description: Promotion ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: A code, or how many to generate
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/admindto.CreatePromoCodesRequest'
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/admindto.PromoCodeResponse'
+                  type: array
+              type: object
+        "409":
+          description: The code is already used
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - AdminBearer: []
+      summary: Add one custom code, or generate a number of random ones, to a code
+        promotion
+      tags:
+      - admin-promotions
+  /promotions/{id}/codes/{codeId}:
+    patch:
+      parameters:
+      - description: Promotion ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Code ID
+        in: path
+        name: codeId
+        required: true
+        type: string
+      - description: Code
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/admindto.UpdatePromoCodeRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.PromoCodeResponse'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Turn a code on or off and set its own redemption limit
+      tags:
+      - admin-promotions
+  /promotions/{id}/redemptions:
+    get:
+      parameters:
+      - description: Promotion ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - default: 1
+        description: Page
+        in: query
+        name: page
+        type: integer
+      - default: 20
+        description: Page size
+        in: query
+        name: page_size
+        type: integer
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.Paginated-admindto_PromotionRedemptionResponse'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Who redeemed the promotion and what they were given, newest first
+      tags:
+      - admin-promotions
   /reports:
     get:
       parameters:

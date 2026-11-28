@@ -131,6 +131,15 @@ func Register(r *gin.Engine, cfg Config) {
 
 	secured.GET("/subscriptions", can(rbac.SubscriptionsView), h.ListUserSubscriptions)
 
+	promotions := secured.Group("/promotions")
+	promotions.GET("", can(rbac.PromotionsView), h.ListPromotions)
+	promotions.GET("/:id", can(rbac.PromotionsView), h.GetPromotion)
+	promotions.GET("/:id/redemptions", can(rbac.PromotionsView), h.ListPromotionRedemptions)
+	promotions.POST("", can(rbac.PromotionsManage), h.CreatePromotion)
+	promotions.PUT("/:id", can(rbac.PromotionsManage), h.UpdatePromotion)
+	promotions.POST("/:id/codes", can(rbac.PromotionsManage), h.CreatePromoCodes)
+	promotions.PATCH("/:id/codes/:codeId", can(rbac.PromotionsManage), h.UpdatePromoCode)
+
 	ads := secured.Group("/ads")
 	ads.GET("", can(rbac.AdsView), h.ListAds)
 	ads.GET("/:id", can(rbac.AdsView), h.GetAd)
