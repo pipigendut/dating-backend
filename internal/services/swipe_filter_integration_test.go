@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/pipigendut/dating-backend/internal/entities"
@@ -107,4 +108,31 @@ func TestCandidatesSearchCenterNeedsPassport(t *testing.T) {
 			t.Fatal("the location in the filter was not used with passport_mode")
 		}
 	})
+}
+
+// The age filter works from the date of birth: whole years on today's date.
+func TestCandidatesAge(t *testing.T) {
+	f := newSwipeFixture(t)
+	alice := f.user("alice")
+	born := func(u *entities.User, years int, days int) {
+		t.Helper()
+		today := time.Now()
+		dob := time.Date(today.Year()-years, today.Month(), today.Day(), 0, 0, 0, 0, time.UTC).AddDate(0, 0, days)
+		if err := f.db.Model(&entities.User{}).Where("id = ?", u.ID).Update("date_of_birth", dob).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	turns25Today, turns25Tomorrow, is30, turns31Today := f.user("a"), f.user("b"), f.user("c"), f.user("d")
+	born(turns25Today, 25, 0)
+	born(turns25Tomorrow, 25, 1)
+	born(is30, 30, -100)
+	born(turns31Today, 31, 0)
+
+	min, max := 25, 30
+	got := f.candidatesFor(alice, SwipeFilter{MinAge: &min, MaxAge: &max})
+	for u, want := range map[*entities.User]bool{turns25Today: true, turns25Tomorrow: false, is30: true, turns31Today: false} {
+		if shown := indexOf(got, u.EntityID) >= 0; shown != want {
+			t.Errorf("%s shown %v, want %v", u.FullName, shown, want)
+		}
+	}
 }

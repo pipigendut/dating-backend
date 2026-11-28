@@ -2,6 +2,7 @@ package v1
 
 import (
 	"net/http"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -14,7 +15,7 @@ import (
 )
 
 func (h *EventHandler) card(p *repository.EventPersonRow) dtov1.EventPersonCard {
-	out := dtov1.EventPersonCard{EntityID: p.EntityID, UserID: p.UserID, Name: p.Name, Age: p.Age, IsVerified: p.VerifiedAt != nil}
+	out := dtov1.EventPersonCard{EntityID: p.EntityID, UserID: p.UserID, Name: p.Name, Age: entities.AgeOf(p.DateOfBirth, time.Now()), IsVerified: p.VerifiedAt != nil}
 	if p.Photo != nil {
 		out.PhotoURL = h.storage.MediaURL(p.Photo)
 	}

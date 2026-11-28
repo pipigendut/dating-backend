@@ -182,6 +182,7 @@ func candidateOrder(strict bool, distanceKm int) string {
 // GetSwipeUserCandidates returns only User-type candidates for a user swiper.
 // Clean implementation without any group-swiper logic.
 func (s *swipeService) GetSwipeUserCandidates(ctx context.Context, userID uuid.UUID, filter SwipeFilter, limit int) ([]SwipeCandidate, error) {
+	now := time.Now()
 	if filter.SwiperEntityID == uuid.Nil {
 		return nil, errors.New("swiper_entity_id is required")
 	}
@@ -288,12 +289,12 @@ func (s *swipeService) GetSwipeUserCandidates(ctx context.Context, userID uuid.U
 
 	// Profile filters
 	if filter.MinAge != nil {
-		query += " AND u.age >= ? "
-		args = append(args, *filter.MinAge)
+		query += " AND u.date_of_birth <= ? "
+		args = append(args, entities.BornBy(*filter.MinAge, now))
 	}
 	if filter.MaxAge != nil {
-		query += " AND u.age <= ? "
-		args = append(args, *filter.MaxAge)
+		query += " AND u.date_of_birth > ? "
+		args = append(args, entities.BornBy(*filter.MaxAge+1, now))
 	}
 	if len(filter.Genders) > 0 {
 		query += " AND u.gender_id IN (?) "
@@ -391,6 +392,7 @@ func (s *swipeService) GetSwipeUserCandidates(ctx context.Context, userID uuid.U
 // GetSwipeGroupCandidates returns candidates (users and/or groups) for a group swiper.
 // Includes full group-member exclusion logic.
 func (s *swipeService) GetSwipeGroupCandidates(ctx context.Context, userID uuid.UUID, filter SwipeFilter, limit int) ([]SwipeCandidate, error) {
+	now := time.Now()
 	if filter.SwiperEntityID == uuid.Nil {
 		return nil, errors.New("swiper_entity_id is required")
 	}
@@ -527,12 +529,12 @@ func (s *swipeService) GetSwipeGroupCandidates(ctx context.Context, userID uuid.
 
 	// Profile filters
 	if filter.MinAge != nil {
-		query += " AND COALESCE(u.age, uo.age) >= ? "
-		args = append(args, *filter.MinAge)
+		query += " AND COALESCE(u.date_of_birth, uo.date_of_birth) <= ? "
+		args = append(args, entities.BornBy(*filter.MinAge, now))
 	}
 	if filter.MaxAge != nil {
-		query += " AND COALESCE(u.age, uo.age) <= ? "
-		args = append(args, *filter.MaxAge)
+		query += " AND COALESCE(u.date_of_birth, uo.date_of_birth) > ? "
+		args = append(args, entities.BornBy(*filter.MaxAge+1, now))
 	}
 	if len(filter.Genders) > 0 {
 		query += " AND COALESCE(u.gender_id, uo.gender_id) IN (?) "

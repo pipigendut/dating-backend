@@ -105,7 +105,6 @@ func TestPublicProfileAgeAndDistance(t *testing.T) {
 	u := fullUser()
 	today := time.Now()
 	u.DateOfBirth = time.Date(today.Year()-30, today.Month(), today.Day(), 0, 0, 0, 0, time.UTC)
-	u.Age = 99 // the stored column is not what is shown
 	if got := ToPublicProfileResponse(u, Viewer{}, nil); got.Age != 30 || got.DistanceKm != nil {
 		t.Fatalf("age %d distance %v; want 30 and no distance without the viewer's location", got.Age, got.DistanceKm)
 	}

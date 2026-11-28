@@ -1,6 +1,8 @@
 package adminhandler
 
 import (
+	"time"
+
 	admindto "github.com/pipigendut/dating-backend/internal/delivery/http/dto/admin"
 	"github.com/pipigendut/dating-backend/internal/entities"
 	adminsvc "github.com/pipigendut/dating-backend/internal/services/admin"
@@ -53,7 +55,7 @@ func (h *Handler) toUserItem(u *entities.User) admindto.UserListItem {
 		// Only the running subscription is loaded.
 		IsPremium:  len(u.Subscriptions) > 0,
 		VerifiedAt: u.VerifiedAt, BannedAt: u.BannedAt, CreatedAt: u.CreatedAt,
-		LastActive: u.LastActiveAt, Age: u.Age, LocationCity: u.LocationCity,
+		LastActive: u.LastActiveAt, Age: entities.AgeOf(&u.DateOfBirth, time.Now()), LocationCity: u.LocationCity,
 	}
 	if u.Email != nil {
 		item.Email = *u.Email

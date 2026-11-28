@@ -237,15 +237,13 @@ func (r *userRepo) Anonymize(id uuid.UUID) ([]uuid.UUID, error) {
 				return err
 			}
 		}
-		// UpdateColumns: no hooks (BeforeSave would recompute the age) and
-		// NULLs written as such.
+		// UpdateColumns: no hooks, and NULLs written as such.
 		return tx.Model(&entities.User{}).Where("id = ?", id).UpdateColumns(map[string]any{
 			"email":                nil,
 			"password_hash":        nil,
 			"full_name":            DeletedUserName,
 			"bio":                  "",
 			"date_of_birth":        nil,
-			"age":                  nil,
 			"height_cm":            0,
 			"gender_id":            nil,
 			"relationship_type_id": nil,

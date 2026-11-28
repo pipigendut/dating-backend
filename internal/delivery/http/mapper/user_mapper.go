@@ -101,10 +101,7 @@ func ToPublicProfileLiteResponse(u *entities.User, viewer Viewer, storage Storag
 }
 
 func age(u *entities.User) int {
-	if u.DateOfBirth.IsZero() {
-		return 0
-	}
-	return entities.AgeOn(u.DateOfBirth, time.Now())
+	return entities.AgeOf(&u.DateOfBirth, time.Now())
 }
 
 func gender(u *entities.User) *dtov1.MasterItemResponse {

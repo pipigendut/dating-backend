@@ -177,7 +177,7 @@ func (h *EventHandler) ListParticipants(c *gin.Context) {
 	items := make([]dtov1.EventParticipantResponse, 0, len(rows))
 	for _, r := range rows {
 		item := dtov1.EventParticipantResponse{
-			EntityID: r.EntityID, Type: r.EntityType, UserID: r.UserID, Name: r.Name, Age: r.Age,
+			EntityID: r.EntityID, Type: r.EntityType, UserID: r.UserID, Name: r.Name, Age: entities.AgeOf(r.DateOfBirth, time.Now()),
 			IsVerified: r.VerifiedAt != nil, JoinedAt: r.JoinedAt, LikedByMe: list.LikedByMe[r.EntityID],
 		}
 		if r.Photo != nil {

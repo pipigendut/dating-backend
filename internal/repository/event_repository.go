@@ -113,12 +113,12 @@ type UnlikeResult struct {
 
 // EventPersonRow is someone in an event, with what lists show.
 type EventPersonRow struct {
-	EntityID   uuid.UUID
-	UserID     *uuid.UUID
-	Name       string
-	Age        int
-	VerifiedAt *time.Time
-	Photo      *entities.Media `gorm:"-"`
+	EntityID    uuid.UUID
+	UserID      *uuid.UUID
+	Name        string
+	DateOfBirth *time.Time
+	VerifiedAt  *time.Time
+	Photo       *entities.Media `gorm:"-"`
 }
 
 type EventMatchRow struct {
@@ -181,13 +181,13 @@ type ParticipantFilter struct {
 
 // EventParticipantRow is a participant with what the list shows.
 type EventParticipantRow struct {
-	EntityID   uuid.UUID
-	EntityType string
-	UserID     *uuid.UUID
-	Name       string
-	Age        int
-	VerifiedAt *time.Time
-	JoinedAt   time.Time
+	EntityID    uuid.UUID
+	EntityType  string
+	UserID      *uuid.UUID
+	Name        string
+	DateOfBirth *time.Time
+	VerifiedAt  *time.Time
+	JoinedAt    time.Time
 	// Photo is the user's main photo, when there is one.
 	Photo *entities.Media `gorm:"-"`
 }

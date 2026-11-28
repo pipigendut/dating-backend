@@ -236,7 +236,7 @@ func (r *eventRepository) LikedBy(ctx context.Context, eventID, liker uuid.UUID,
 const matchRowSelect = `
 	SELECT m.id AS match_id, m.created_at AS matched_at,
 	       other.id AS entity_id, u.id AS user_id, COALESCE(u.full_name, '') AS name,
-	       COALESCE(u.age, 0) AS age, u.verified_at,
+	       u.date_of_birth, u.verified_at,
 	       c.id AS conversation_id, COALESCE(lm.content, '') AS last_message, lm.created_at AS last_message_at
 	FROM event_matches m
 	JOIN entities other ON other.id = CASE WHEN m.entity1_id = @me THEN m.entity2_id ELSE m.entity1_id END
@@ -391,7 +391,7 @@ func (r *eventRepository) DeleteComment(ctx context.Context, id uuid.UUID, byUse
 
 const resultRowSelect = `
 	SELECT r.entity_id, r.likes, r.rank, r.reached_at, u.id AS user_id, COALESCE(u.full_name, '') AS name,
-	       COALESCE(u.age, 0) AS age, u.verified_at
+	       u.date_of_birth, u.verified_at
 	FROM event_results r
 	LEFT JOIN users u ON u.entity_id = r.entity_id`
 

@@ -591,7 +591,6 @@ CREATE TABLE users (
     last_active_at timestamp with time zone,
     show_active boolean DEFAULT true NOT NULL,
     status text,
-    age integer,
     verified_at timestamp with time zone,
     banned_at timestamp with time zone,
     ban_reason text DEFAULT ''::text NOT NULL
@@ -1168,7 +1167,6 @@ CREATE INDEX idx_user_subscriptions_updated_at ON user_subscriptions USING btree
 
 CREATE INDEX idx_user_subscriptions_user_id ON user_subscriptions USING btree (user_id);
 
-CREATE INDEX idx_users_age ON users USING btree (age);
 
 CREATE INDEX idx_users_created_at ON users USING btree (created_at);
 

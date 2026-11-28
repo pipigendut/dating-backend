@@ -4,7 +4,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"gorm.io/gorm"
 )
 
 type UserStatus string
@@ -35,7 +34,6 @@ type User struct {
 	// were last active; when off, this user does not see theirs either.
 	ShowActive bool       `gorm:"not null;default:true"`
 	Status     UserStatus `gorm:"index"`
-	Age        int        `gorm:"index"`
 	VerifiedAt *time.Time `gorm:"index"`
 	BannedAt   *time.Time
 	BanReason  string
@@ -67,13 +65,6 @@ func (u *User) GetMainPhotoProfile() *Photo {
 		}
 	}
 	return &u.Photos[0]
-}
-
-func (u *User) BeforeSave(tx *gorm.DB) (err error) {
-	if !u.DateOfBirth.IsZero() {
-		u.Age = AgeOn(u.DateOfBirth, time.Now())
-	}
-	return
 }
 
 // AuthProvider is a Google or Apple account the user can sign in with. A

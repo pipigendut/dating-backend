@@ -236,7 +236,7 @@ func (h *Handler) ListEventParticipants(c *gin.Context) {
 	}
 	base.OK(c, paginated(mapEach(rows, func(r *repository.EventParticipantRow) admindto.EventParticipantResponse {
 		out := admindto.EventParticipantResponse{
-			EntityID: r.EntityID, Type: r.EntityType, UserID: r.UserID, Name: r.Name, Age: r.Age,
+			EntityID: r.EntityID, Type: r.EntityType, UserID: r.UserID, Name: r.Name, Age: entities.AgeOf(r.DateOfBirth, time.Now()),
 			IsVerified: r.VerifiedAt != nil, JoinedAt: r.JoinedAt,
 		}
 		if r.Photo != nil {

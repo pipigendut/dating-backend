@@ -167,7 +167,7 @@ func (r *eventRepository) ListParticipants(ctx context.Context, filter repositor
 	var rows []repository.EventParticipantRow
 	err := db.Raw(`
 		SELECT p.entity_id, e.type AS entity_type, u.id AS user_id, COALESCE(u.full_name, '') AS name,
-		       COALESCE(u.age, 0) AS age, u.verified_at, p.joined_at`+from+`
+		       u.date_of_birth, u.verified_at, p.joined_at`+from+`
 		ORDER BY p.joined_at DESC, p.entity_id
 		LIMIT @limit OFFSET @offset`, args).Scan(&rows).Error
 	if err != nil || len(rows) == 0 {
