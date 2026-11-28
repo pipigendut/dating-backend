@@ -185,6 +185,33 @@ func (s *Service) SetMethodIcon(ctx context.Context, id uuid.UUID, mediaID *uuid
 	return &m, previous, nil
 }
 
+// buyer loads who placed an order, as the dashboard names them.
+func buyer(db *gorm.DB) *gorm.DB {
+	return db.Unscoped().Select("id", "full_name", "email")
+}
+
+// SetProviderFee sets what a provider charges for a method: a flat amount
+// plus a percentage of the order. It is the estimate recorded on orders
+// whose provider does not report its fee.
+func (s *Service) SetProviderFee(ctx context.Context, methodID, providerID uuid.UUID, flat, percent float64) (*entities.ProviderMethod, error) {
+	if flat < 0 || flat >= 1e12 || percent < 0 || percent >= 100 {
+		return nil, ErrInvalidFee
+	}
+	var pm entities.ProviderMethod
+	err := s.db.WithContext(ctx).Preload("Provider").Where("method_id = ? AND provider_id = ?", methodID, providerID).First(&pm).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	pm.FeeFlat, pm.FeePercent = entities.RoundMoney(flat), percent
+	err = s.db.WithContext(ctx).Model(&entities.ProviderMethod{}).
+		Where("method_id = ? AND provider_id = ?", methodID, providerID).
+		UpdateColumns(map[string]any{"fee_flat": pm.FeeFlat, "fee_percent": pm.FeePercent}).Error
+	return &pm, err
+}
+
 // OrderFilter narrows the admin's list of orders. Empty fields match all;
 // the dates bound created_at, To exclusive.
 type OrderFilter struct {
@@ -240,7 +267,7 @@ func (s *Service) AdminOrders(ctx context.Context, f OrderFilter, page repositor
 		return nil, 0, err
 	}
 	var orders []entities.Order
-	err := q.Preload("Method").Preload("Provider").Order("orders.created_at DESC").Offset(page.Offset()).Limit(page.Size).Find(&orders).Error
+	err := q.Preload("Method").Preload("Provider").Preload("User", buyer).Order("orders.created_at DESC").Offset(page.Offset()).Limit(page.Size).Find(&orders).Error
 	return orders, total, err
 }
 
@@ -250,7 +277,7 @@ func (s *Service) EachOrder(ctx context.Context, f OrderFilter, fn func(*entitie
 	const batch = 500
 	for offset := 0; ; offset += batch {
 		var orders []entities.Order
-		err := f.apply(s.db.WithContext(ctx).Model(&entities.Order{})).Preload("Method").Preload("Provider").
+		err := f.apply(s.db.WithContext(ctx).Model(&entities.Order{})).Preload("Method").Preload("Provider").Preload("User", buyer).
 			Order("orders.created_at DESC, orders.id").Offset(offset).Limit(batch).Find(&orders).Error
 		if err != nil {
 			return err
@@ -269,7 +296,7 @@ func (s *Service) EachOrder(ctx context.Context, f OrderFilter, fn func(*entitie
 // AdminOrder is one order with every notification about it, oldest first.
 func (s *Service) AdminOrder(ctx context.Context, id uuid.UUID) (*entities.Order, []entities.PaymentEvent, error) {
 	var order entities.Order
-	err := s.db.WithContext(ctx).Preload("Method").Preload("Provider").First(&order, "id = ?", id).Error
+	err := s.db.WithContext(ctx).Preload("Method").Preload("Provider").Preload("User", buyer).First(&order, "id = ?", id).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil, ErrNotFound
 	}

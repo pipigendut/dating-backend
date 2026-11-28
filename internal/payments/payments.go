@@ -147,4 +147,5 @@ var (
 	ErrProviderInUse       = errors.New("active payment methods use this provider; switch them to another provider or off first")
 	ErrProviderRequired    = errors.New("an active method needs a provider")
 	ErrNotFound            = errors.New("not found")
+	ErrInvalidFee          = errors.New("a fee is a flat amount of zero or more and a percentage from 0 to below 100")
 )

@@ -220,6 +220,7 @@ type Order struct {
 
 	Method   *PaymentMethod   `gorm:"foreignKey:MethodID"`
 	Provider *PaymentProvider `gorm:"foreignKey:ProviderID"`
+	User     *User            `gorm:"foreignKey:UserID"`
 }
 
 // PaymentEvent is a notification a provider sent, as received, and what came

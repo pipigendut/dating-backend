@@ -54,6 +54,13 @@ type PaymentMethodResponse struct {
 	UpdatedAt  time.Time               `json:"updated_at"`
 }
 
+// SetProviderFeeRequest is what a provider charges for a method: a flat
+// amount plus a percentage of the order (0 to below 100).
+type SetProviderFeeRequest struct {
+	FeeFlat    *float64 `json:"fee_flat" binding:"required" example:"4000"`
+	FeePercent *float64 `json:"fee_percent" binding:"required" example:"0.7"`
+}
+
 // SetPaymentMethodIconRequest sets a method's icon: the id of a completed
 // admin upload with purpose payment_method_icon, or null to remove it.
 type SetPaymentMethodIconRequest struct {
@@ -72,6 +79,8 @@ type OrderResponse struct {
 	ID               uuid.UUID                `json:"id"`
 	Number           string                   `json:"number" example:"SWP-20261128-K7Q2MX"`
 	UserID           uuid.UUID                `json:"user_id"`
+	UserName         string                   `json:"user_name"`
+	UserEmail        *string                  `json:"user_email"`
 	ProductID        uuid.UUID                `json:"product_id"`
 	Product          entities.ProductSnapshot `json:"product"`
 	Amount           float64                  `json:"amount"`

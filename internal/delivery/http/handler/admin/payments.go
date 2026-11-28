@@ -264,6 +264,38 @@ func (h *Handler) UpdatePaymentMethod(c *gin.Context) {
 	h.ListPaymentMethods(c)
 }
 
+// UpdateProviderFee godoc
+// @Summary      Set what a provider charges for a payment method
+// @Description  A flat amount plus a percentage of the order. It is the fee recorded on orders whose provider does not report one.
+// @Tags         admin-payments
+// @Security     AdminBearer
+// @Param        id path string true "Method ID"
+// @Param        provider_id path string true "Provider ID"
+// @Param        request body admindto.SetProviderFeeRequest true "Fee"
+// @Success      200 {object} base.BaseResponse{data=[]admindto.PaymentMethodResponse}
+// @Failure      400 {object} base.BaseResponse "A negative amount, or a percentage outside 0 to below 100"
+// @Failure      404 {object} base.BaseResponse "The provider does not support the method"
+// @Router       /payments/methods/{id}/providers/{provider_id}/fee [put]
+func (h *Handler) UpdateProviderFee(c *gin.Context) {
+	id, ok := pathID(c, "id")
+	if !ok {
+		return
+	}
+	providerID, ok := pathID(c, "provider_id")
+	if !ok {
+		return
+	}
+	var req admindto.SetProviderFeeRequest
+	if !bind(c, &req) {
+		return
+	}
+	if err := h.svc.Payments.SetProviderFee(c.Request.Context(), actor(c), id, providerID, *req.FeeFlat, *req.FeePercent); err != nil {
+		fail(c, err)
+		return
+	}
+	h.ListPaymentMethods(c)
+}
+
 // UpdatePaymentMethodIcon godoc
 // @Summary      Set or remove a payment method's icon
 // @Description  media_id is a completed admin upload with purpose payment_method_icon (PNG, JPEG or WebP, up to 1 MB); null removes the icon. The replaced icon is deleted.
@@ -305,6 +337,9 @@ func toOrder(o *entities.Order) admindto.OrderResponse {
 	}
 	if o.Provider != nil {
 		out.Provider = o.Provider.Code
+	}
+	if o.User != nil {
+		out.UserName, out.UserEmail = o.User.FullName, o.User.Email
 	}
 	return out
 }
@@ -420,7 +455,7 @@ func (h *Handler) ExportOrders(c *gin.Context) {
 	c.Header("Content-Disposition", fmt.Sprintf(`attachment; filename="orders-%s.csv"`, time.Now().UTC().Format("20060102-150405")))
 	w := csv.NewWriter(c.Writer)
 	_ = w.Write([]string{
-		"number", "created_at", "status", "user_id", "product", "kind", "amount", "currency", "fee", "net",
+		"number", "created_at", "status", "user_id", "user_name", "user_email", "product", "kind", "amount", "currency", "fee", "net",
 		"method", "provider", "platform", "provider_ref", "store_original_ref", "is_renewal", "environment", "paid_at", "refunded_at", "failure_reason",
 	})
 	money := func(v *float64) string {
@@ -444,7 +479,7 @@ func (h *Handler) ExportOrders(c *gin.Context) {
 	err := h.svc.Payments.EachOrder(c.Request.Context(), f, func(o *entities.Order) error {
 		r := toOrder(o)
 		return w.Write([]string{
-			o.Number, o.CreatedAt.UTC().Format(time.RFC3339), r.Status, o.UserID.String(), o.Product.Code, string(o.Product.Kind),
+			o.Number, o.CreatedAt.UTC().Format(time.RFC3339), r.Status, o.UserID.String(), r.UserName, str(r.UserEmail), o.Product.Code, string(o.Product.Kind),
 			money(&o.Amount), o.Currency, money(o.Fee), money(o.Net), r.Method, r.Provider, r.Platform,
 			str(o.ProviderRef), str(o.StoreOriginalRef), strconv.FormatBool(o.IsRenewal), r.Environment,
 			at(o.PaidAt), at(o.RefundedAt), str(o.FailureReason),

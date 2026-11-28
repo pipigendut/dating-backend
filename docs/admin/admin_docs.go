@@ -2457,6 +2457,80 @@ const docTemplateadmin = `{
                 }
             }
         },
+        "/payments/methods/{id}/providers/{provider_id}/fee": {
+            "put": {
+                "security": [
+                    {
+                        "AdminBearer": []
+                    }
+                ],
+                "description": "A flat amount plus a percentage of the order. It is the fee recorded on orders whose provider does not report one.",
+                "tags": [
+                    "admin-payments"
+                ],
+                "summary": "Set what a provider charges for a payment method",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Method ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Provider ID",
+                        "name": "provider_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Fee",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/admindto.SetProviderFeeRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/admindto.PaymentMethodResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "A negative amount, or a percentage outside 0 to below 100",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "The provider does not support the method",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/payments/orders": {
             "get": {
                 "security": [
@@ -5637,7 +5711,13 @@ const docTemplateadmin = `{
                 "store_original_ref": {
                     "type": "string"
                 },
+                "user_email": {
+                    "type": "string"
+                },
                 "user_id": {
+                    "type": "string"
+                },
+                "user_name": {
                     "type": "string"
                 }
             }
@@ -5726,7 +5806,13 @@ const docTemplateadmin = `{
                 "store_original_ref": {
                     "type": "string"
                 },
+                "user_email": {
+                    "type": "string"
+                },
                 "user_id": {
+                    "type": "string"
+                },
+                "user_name": {
                     "type": "string"
                 }
             }
@@ -7076,6 +7162,23 @@ const docTemplateadmin = `{
             "properties": {
                 "is_active": {
                     "type": "boolean"
+                }
+            }
+        },
+        "admindto.SetProviderFeeRequest": {
+            "type": "object",
+            "required": [
+                "fee_flat",
+                "fee_percent"
+            ],
+            "properties": {
+                "fee_flat": {
+                    "type": "number",
+                    "example": 4000
+                },
+                "fee_percent": {
+                    "type": "number",
+                    "example": 0.7
                 }
             }
         },

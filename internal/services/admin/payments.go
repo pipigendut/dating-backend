@@ -33,7 +33,8 @@ func adminError(err error) error {
 	case errors.Is(err, payments.ErrNotConfigured), errors.Is(err, payments.ErrProviderInactive),
 		errors.Is(err, payments.ErrProviderInUse):
 		return fmt.Errorf("%w: %w", ErrConflict, err)
-	case errors.Is(err, payments.ErrProviderUnsupported), errors.Is(err, payments.ErrProviderRequired):
+	case errors.Is(err, payments.ErrProviderUnsupported), errors.Is(err, payments.ErrProviderRequired),
+		errors.Is(err, payments.ErrInvalidFee):
 		return fmt.Errorf("%w: %w", ErrValidation, err)
 	}
 	return err
@@ -110,6 +111,18 @@ func (s *PaymentService) SetMethod(ctx context.Context, actor Actor, id uuid.UUI
 	}
 	s.auditor.Record(ctx, actor, ActionPaymentMethodUpdate, "payment_method", id.String(), details)
 	return m, nil
+}
+
+// SetProviderFee sets what a provider charges for a method.
+func (s *PaymentService) SetProviderFee(ctx context.Context, actor Actor, methodID, providerID uuid.UUID, flat, percent float64) error {
+	pm, err := s.payments.SetProviderFee(ctx, methodID, providerID, flat, percent)
+	if err != nil {
+		return adminError(err)
+	}
+	s.auditor.Record(ctx, actor, ActionPaymentMethodUpdate, "payment_method", methodID.String(), map[string]any{
+		"provider": pm.Provider.Code, "fee_flat": pm.FeeFlat, "fee_percent": pm.FeePercent,
+	})
+	return nil
 }
 
 func (s *PaymentService) Orders(ctx context.Context, f payments.OrderFilter, page repository.Page) ([]entities.Order, int64, error) {

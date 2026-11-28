@@ -628,7 +628,11 @@ definitions:
         type: string
       store_original_ref:
         type: string
+      user_email:
+        type: string
       user_id:
+        type: string
+      user_name:
         type: string
     type: object
   admindto.OrderResponse:
@@ -690,7 +694,11 @@ definitions:
         type: string
       store_original_ref:
         type: string
+      user_email:
+        type: string
       user_id:
+        type: string
+      user_name:
         type: string
     type: object
   admindto.Paginated-admindto_AdminResponse:
@@ -1605,6 +1613,18 @@ definitions:
         type: boolean
     required:
     - is_active
+    type: object
+  admindto.SetProviderFeeRequest:
+    properties:
+      fee_flat:
+        example: 4000
+        type: number
+      fee_percent:
+        example: 0.7
+        type: number
+    required:
+    - fee_flat
+    - fee_percent
     type: object
   admindto.SubscriptionResponse:
     properties:
@@ -3579,6 +3599,52 @@ paths:
       security:
       - AdminBearer: []
       summary: Set or remove a payment method's icon
+      tags:
+      - admin-payments
+  /payments/methods/{id}/providers/{provider_id}/fee:
+    put:
+      description: A flat amount plus a percentage of the order. It is the fee recorded
+        on orders whose provider does not report one.
+      parameters:
+      - description: Method ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Provider ID
+        in: path
+        name: provider_id
+        required: true
+        type: string
+      - description: Fee
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/admindto.SetProviderFeeRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/admindto.PaymentMethodResponse'
+                  type: array
+              type: object
+        "400":
+          description: A negative amount, or a percentage outside 0 to below 100
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+        "404":
+          description: The provider does not support the method
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - AdminBearer: []
+      summary: Set what a provider charges for a payment method
       tags:
       - admin-payments
   /payments/orders:

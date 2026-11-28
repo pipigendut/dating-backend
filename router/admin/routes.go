@@ -138,6 +138,7 @@ func Register(r *gin.Engine, cfg Config) {
 	payments.GET("/methods", can(rbac.PaymentsView), h.ListPaymentMethods)
 	payments.PUT("/methods/:id", can(rbac.PaymentsManage), h.UpdatePaymentMethod)
 	payments.PUT("/methods/:id/icon", can(rbac.PaymentsManage), h.UpdatePaymentMethodIcon)
+	payments.PUT("/methods/:id/providers/:provider_id/fee", can(rbac.PaymentsManage), h.UpdateProviderFee)
 	payments.GET("/orders", can(rbac.PaymentsView), h.ListOrders)
 	payments.GET("/orders/export.csv", can(rbac.PaymentsView), h.ExportOrders)
 	payments.GET("/orders/:id", can(rbac.PaymentsView), h.GetOrder)

@@ -12,6 +12,7 @@ import (
 	"github.com/pipigendut/dating-backend/internal/entities"
 	"github.com/pipigendut/dating-backend/internal/payments"
 	"github.com/pipigendut/dating-backend/internal/rbac"
+	"github.com/pipigendut/dating-backend/internal/repository"
 	"github.com/pipigendut/dating-backend/internal/repository/impl"
 )
 
@@ -188,11 +189,20 @@ func TestAdminProducts(t *testing.T) {
 		t.Fatalf("a duplicate code: %v", err)
 	}
 
-	// Turned into a consumable: the subscription fields go.
+	// Its price and name change; its code and kind stay as created.
 	in := valid()
-	in.Kind, in.PlanID, in.Days, in.ItemType, in.Amount = entities.ProductConsumable, nil, 0, "crush", 15
-	if p, err = svc.UpdateProduct(ctx, admin, p.ID, in); err != nil || p.PlanID != nil || *p.Amount != 15 {
+	in.Name, in.Price, in.Days = "Premium, 31 days", 21000, 31
+	if p, err = svc.UpdateProduct(ctx, admin, p.ID, in); err != nil || p.Price != 21000 || *p.Days != 31 {
 		t.Fatalf("update: %v %+v", err, p)
+	}
+	recode := valid()
+	recode.Code = "premium_new_" + sfx
+	rekind := valid()
+	rekind.Kind, rekind.PlanID, rekind.Days, rekind.ItemType, rekind.Amount = entities.ProductConsumable, nil, 0, "crush", 15
+	for name, in := range map[string]SaveProductInput{"a new code": recode, "a new kind": rekind} {
+		if _, err := svc.UpdateProduct(ctx, admin, p.ID, in); !errors.Is(err, ErrValidation) {
+			t.Errorf("%s: %v, want a validation error", name, err)
+		}
 	}
 
 	// Bought once, it stays in the ledger: switched off, not deleted.
@@ -215,6 +225,11 @@ func TestAdminProducts(t *testing.T) {
 	}
 	if err := svc.DeleteProduct(ctx, admin, p.ID); !errors.Is(err, ErrConflict) {
 		t.Fatalf("deleting a product with orders: %v", err)
+	}
+	// The order list names the buyer.
+	listed, _, err := payments.NewService(f.db, payments.NewRegistry()).AdminOrders(ctx, payments.OrderFilter{UserID: &user.ID}, repository.Page{Number: 1, Size: 10})
+	if err != nil || len(listed) != 1 || listed[0].User == nil || listed[0].User.FullName != "buyer" {
+		t.Fatalf("orders of the buyer: %v %+v", err, listed)
 	}
 	f.db.Delete(order)
 	if err := svc.DeleteProduct(ctx, admin, p.ID); err != nil {
@@ -289,5 +304,49 @@ func TestAdminPaymentMethodIcon(t *testing.T) {
 	}
 	if n := f.auditCount(ActionPaymentMethodUpdate, bca.ID.String()); n != 3 {
 		t.Fatalf("audited %d icon changes, want 3", n)
+	}
+}
+
+// Admins set what a provider charges for a method it supports.
+func TestAdminProviderFee(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	sfx := strings.ReplaceAll(uuid.NewString(), "-", "")[:8]
+	svc := NewPaymentService(payments.NewService(f.db, payments.NewRegistry()), &fakeMediaStore{f: f, deleted: map[uuid.UUID]bool{}}, NewAuditor(impl.NewAuditRepository(f.db)))
+	admin := f.actorFor(f.admin(f.role(false, rbac.PaymentsView, rbac.PaymentsManage)))
+	prov := &entities.PaymentProvider{Code: "fee_" + sfx, Name: "Fee", Kind: entities.ProviderGateway}
+	other := &entities.PaymentProvider{Code: "other_" + sfx, Name: "Other", Kind: entities.ProviderGateway}
+	va := &entities.PaymentMethod{Code: "va_" + sfx, Name: "VA", MethodGroup: entities.MethodGroupVA, Platforms: entities.Platforms{entities.PlatformWeb}}
+	for _, row := range []any{prov, other, va} {
+		if err := f.db.Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := f.db.Create(&entities.ProviderMethod{ProviderID: prov.ID, MethodID: va.ID, ProviderChannel: "bca"}).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	if err := svc.SetProviderFee(ctx, admin, va.ID, prov.ID, 4000, 0.7); err != nil {
+		t.Fatal(err)
+	}
+	views, err := svc.Methods(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range views {
+		if v.ID == va.ID && (len(v.Supports) != 1 || v.Supports[0].FeeFlat != 4000 || v.Supports[0].FeePercent != 0.7) {
+			t.Fatalf("supports = %+v", v.Supports)
+		}
+	}
+	for name, fee := range map[string][2]float64{"a negative amount": {-1, 0}, "100%": {0, 100}, "a negative percentage": {0, -0.5}} {
+		if err := svc.SetProviderFee(ctx, admin, va.ID, prov.ID, fee[0], fee[1]); !errors.Is(err, ErrValidation) {
+			t.Errorf("%s: %v, want a validation error", name, err)
+		}
+	}
+	if err := svc.SetProviderFee(ctx, admin, va.ID, other.ID, 1, 1); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("a provider that does not support the method: %v", err)
+	}
+	if n := f.auditCount(ActionPaymentMethodUpdate, va.ID.String()); n != 1 {
+		t.Errorf("%d audit entries, want 1", n)
 	}
 }

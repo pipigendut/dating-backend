@@ -457,10 +457,15 @@ func (s *CatalogService) CreateProduct(ctx context.Context, actor Actor, in Save
 	return s.saveProduct(ctx, actor, p, in)
 }
 
+// UpdateProduct edits a product. Its code and kind stay as created: orders
+// and reports know a product by them.
 func (s *CatalogService) UpdateProduct(ctx context.Context, actor Actor, id uuid.UUID, in SaveProductInput) (*entities.Product, error) {
 	p, err := s.GetProduct(ctx, id)
 	if err != nil {
 		return nil, err
+	}
+	if strings.ToLower(strings.TrimSpace(in.Code)) != p.Code || in.Kind != p.Kind {
+		return nil, fmt.Errorf("%w: a product's code and kind cannot change; create a new product instead", ErrValidation)
 	}
 	return s.saveProduct(ctx, actor, p, in)
 }
