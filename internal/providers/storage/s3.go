@@ -146,3 +146,46 @@ func isNotFound(err error) bool {
 	}
 	return false
 }
+
+func (d *s3Driver) CORS(ctx context.Context) ([]CORSRule, error) {
+	out, err := d.client.GetBucketCors(ctx, &s3.GetBucketCorsInput{Bucket: aws.String(d.bucket)})
+	if err != nil {
+		var apiErr smithy.APIError
+		if errors.As(err, &apiErr) && apiErr.ErrorCode() == "NoSuchCORSConfiguration" {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("read bucket CORS: %w", err)
+	}
+	rules := make([]CORSRule, 0, len(out.CORSRules))
+	for _, r := range out.CORSRules {
+		rules = append(rules, CORSRule{
+			Origins: r.AllowedOrigins,
+			Methods: r.AllowedMethods,
+			Headers: r.AllowedHeaders,
+			Expose:  r.ExposeHeaders,
+			MaxAge:  time.Duration(aws.ToInt32(r.MaxAgeSeconds)) * time.Second,
+		})
+	}
+	return rules, nil
+}
+
+func (d *s3Driver) SetCORS(ctx context.Context, rules []CORSRule) error {
+	s3Rules := make([]types.CORSRule, 0, len(rules))
+	for _, r := range rules {
+		s3Rules = append(s3Rules, types.CORSRule{
+			AllowedOrigins: r.Origins,
+			AllowedMethods: r.Methods,
+			AllowedHeaders: r.Headers,
+			ExposeHeaders:  r.Expose,
+			MaxAgeSeconds:  aws.Int32(int32(r.MaxAge / time.Second)),
+		})
+	}
+	_, err := d.client.PutBucketCors(ctx, &s3.PutBucketCorsInput{
+		Bucket:            aws.String(d.bucket),
+		CORSConfiguration: &types.CORSConfiguration{CORSRules: s3Rules},
+	})
+	if err != nil {
+		return fmt.Errorf("write bucket CORS: %w", err)
+	}
+	return nil
+}

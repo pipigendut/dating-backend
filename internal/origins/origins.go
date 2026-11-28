@@ -23,15 +23,25 @@ func Allowed(origin, host string) bool {
 	if strings.EqualFold(u.Host, host) {
 		return true
 	}
-	list := strings.TrimSpace(os.Getenv(Env))
-	if list == "" {
+	list := List()
+	if len(list) == 0 {
 		return os.Getenv("APP_ENV") != "production"
 	}
-	for _, a := range strings.Split(list, ",") {
-		a = strings.TrimSpace(a)
+	for _, a := range list {
 		if a == "*" || strings.EqualFold(a, origin) {
 			return true
 		}
 	}
 	return false
+}
+
+// List returns the origins in ALLOWED_ORIGINS, without blanks.
+func List() []string {
+	var list []string
+	for _, a := range strings.Split(os.Getenv(Env), ",") {
+		if a = strings.TrimSpace(a); a != "" {
+			list = append(list, a)
+		}
+	}
+	return list
 }

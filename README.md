@@ -211,6 +211,8 @@ Storages are named and configured in `.env` (see `.env.example`): `STORAGES=main
 
 The `s3` driver covers AWS S3, Oracle Object Storage, Cloudflare R2, MinIO and Google Cloud Storage (interoperability HMAC keys). A provider with a different API needs a new driver: implement `storage.Driver` and register it in `internal/providers/storage/config.go`.
 
+The web app sends files to signed upload URLs from the browser, so each bucket needs CORS rules for the web app's origins (phones need none). `go run ./cmd/storage-cors` shows each storage's current rules and the wanted ones, built from `ALLOWED_ORIGINS`. Add `-apply` to write them; this replaces the bucket's existing rules. Run it again after changing `ALLOWED_ORIGINS`. The `.env` keys must be allowed to change bucket settings. For a provider that does not offer CORS through its S3 API, set the same rules in its console.
+
 ## 🚦 Rate Limits
 
 Counted in Redis (fixed windows, shared by every instance), in `internal/delivery/http/middleware/ratelimit.go`. Without Redis, or when Redis fails, requests are let through.

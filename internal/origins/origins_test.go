@@ -31,3 +31,16 @@ func TestAllowed(t *testing.T) {
 		})
 	}
 }
+
+func TestList(t *testing.T) {
+	t.Setenv(Env, " https://app.example.com, ,http://localhost:8081 ,")
+	got := List()
+	want := []string{"https://app.example.com", "http://localhost:8081"}
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("List() = %q, want %q", got, want)
+	}
+	t.Setenv(Env, "")
+	if got := List(); len(got) != 0 {
+		t.Fatalf("List() of an empty variable = %q, want none", got)
+	}
+}
