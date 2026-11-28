@@ -454,7 +454,7 @@ const docTemplate = `{
         },
         "/auth/refresh": {
             "post": {
-                "description": "Allows the client to get a new access token using a valid refresh token and device ID.",
+                "description": "A new access token (and refresh token: they rotate) for a valid refresh token and device ID. The phones send refresh_token in the body and get the new one back in it; the web app (X-Client-Platform: web) sends and gets it as the httpOnly cookie swipee_refresh, and the body has none.",
                 "consumes": [
                     "application/json"
                 ],
@@ -6266,14 +6266,14 @@ const docTemplate = `{
         "dtov1.RefreshTokenRequest": {
             "type": "object",
             "required": [
-                "device_id",
-                "refresh_token"
+                "device_id"
             ],
             "properties": {
                 "device_id": {
                     "type": "string"
                 },
                 "refresh_token": {
+                    "description": "RefreshToken is the phones'; the web app's is the swipee_refresh cookie.",
                     "type": "string"
                 }
             }

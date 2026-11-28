@@ -18,8 +18,8 @@ import (
 	"gorm.io/gorm"
 )
 
-// getRefreshTokenExpiry reads JWT_REFRESH_TOKEN_EXPIRY_DAYS from env (default: 30)
-func getRefreshTokenExpiry() time.Duration {
+// RefreshTokenExpiry is how long a refresh token lasts: JWT_REFRESH_TOKEN_EXPIRY_DAYS (default 30).
+func RefreshTokenExpiry() time.Duration {
 	if v := os.Getenv("JWT_REFRESH_TOKEN_EXPIRY_DAYS"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 {
 			return time.Duration(n) * 24 * time.Hour
@@ -221,7 +221,7 @@ func (u *AuthService) issueTokens(userID, deviceRowID uuid.UUID) (string, string
 		UserID:    userID,
 		DeviceID:  deviceRowID,
 		TokenHash: auth.HashToken(refreshToken),
-		ExpiresAt: time.Now().Add(getRefreshTokenExpiry()),
+		ExpiresAt: time.Now().Add(RefreshTokenExpiry()),
 	}); err != nil {
 		return "", "", err
 	}

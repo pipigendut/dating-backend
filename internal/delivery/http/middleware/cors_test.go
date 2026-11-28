@@ -50,8 +50,9 @@ func TestCORS(t *testing.T) {
 			t.Errorf("preflight does not allow %s", h)
 		}
 	}
-	if w.Header().Get("Access-Control-Allow-Credentials") != "" {
-		t.Error("credentials are allowed; the API uses tokens, not cookies")
+	// The web app's refresh token is a cookie.
+	if w.Header().Get("Access-Control-Allow-Credentials") != "true" {
+		t.Error("credentials are not allowed for the web app")
 	}
 
 	// The request itself goes through, with the origin allowed.
@@ -64,7 +65,8 @@ func TestCORS(t *testing.T) {
 	if w = send(r, http.MethodOptions, "https://evil.example", http.MethodPost); w.Code != http.StatusForbidden {
 		t.Fatalf("foreign preflight: %d, want 403", w.Code)
 	}
-	if w = send(r, http.MethodPost, "https://evil.example", ""); w.Header().Get("Access-Control-Allow-Origin") != "" {
+	if w = send(r, http.MethodPost, "https://evil.example", ""); w.Header().Get("Access-Control-Allow-Origin") != "" ||
+		w.Header().Get("Access-Control-Allow-Credentials") != "" {
 		t.Fatal("a foreign origin got CORS headers")
 	}
 

@@ -99,7 +99,8 @@ type LinkSignInMethodRequest struct {
 }
 
 type RefreshTokenRequest struct {
-	RefreshToken string `json:"refresh_token" binding:"required"`
+	// RefreshToken is the phones'; the web app's is the swipee_refresh cookie.
+	RefreshToken string `json:"refresh_token"`
 	DeviceID     string `json:"device_id" binding:"required"`
 }
 

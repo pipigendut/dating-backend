@@ -18,8 +18,8 @@ var corsHeaders = strings.Join([]string{
 
 // CORS lets the web app, served from another origin, call the API. Only
 // origins allowed by package origins get the CORS headers; for others the
-// browser blocks the response, and a preflight is refused outright. The API
-// authenticates with tokens, not cookies, so credentials are not allowed.
+// browser blocks the response, and a preflight is refused outright. Those
+// origins may send credentials: the web app's refresh token is a cookie.
 func CORS() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		origin := c.GetHeader("Origin")
@@ -36,6 +36,7 @@ func CORS() gin.HandlerFunc {
 			return
 		}
 		h.Set("Access-Control-Allow-Origin", origin)
+		h.Set("Access-Control-Allow-Credentials", "true")
 		// Rate-limited responses say when to try again.
 		h.Set("Access-Control-Expose-Headers", "Retry-After")
 		if preflight {

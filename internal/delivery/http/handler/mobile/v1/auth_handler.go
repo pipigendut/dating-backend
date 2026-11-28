@@ -90,7 +90,7 @@ func (h *AuthHandler) Register(c *gin.Context) {
 		return
 	}
 
-	base.OK(c, dtov1.AuthResponse{Token: token, RefreshToken: refresh, User: mapper.ToUserResponse(user, h.storageService)})
+	base.OK(c, dtov1.AuthResponse{Token: token, RefreshToken: sessionRefresh(c, refresh), User: mapper.ToUserResponse(user, h.storageService)})
 }
 
 // Login godoc
@@ -125,7 +125,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		return
 	}
 
-	base.OK(c, dtov1.AuthResponse{Token: token, RefreshToken: refresh, User: mapper.ToUserResponse(user, h.storageService)})
+	base.OK(c, dtov1.AuthResponse{Token: token, RefreshToken: sessionRefresh(c, refresh), User: mapper.ToUserResponse(user, h.storageService)})
 }
 
 // RequestEmailCode godoc
@@ -235,7 +235,7 @@ func (h *AuthHandler) ProviderSignIn(provider identity.Provider) gin.HandlerFunc
 			return
 		}
 		user := mapper.ToUserResponse(res.User, h.storageService)
-		base.OK(c, dtov1.ProviderSignInResponse{Status: "signed_in", Token: res.Token, RefreshToken: res.RefreshToken, User: &user})
+		base.OK(c, dtov1.ProviderSignInResponse{Status: "signed_in", Token: res.Token, RefreshToken: sessionRefresh(c, res.RefreshToken), User: &user})
 	}
 }
 
@@ -270,7 +270,7 @@ func (h *AuthHandler) ProviderRegister(provider identity.Provider) gin.HandlerFu
 			authError(c, err, http.StatusBadRequest)
 			return
 		}
-		base.OK(c, dtov1.AuthResponse{Token: token, RefreshToken: refresh, User: mapper.ToUserResponse(user, h.storageService)})
+		base.OK(c, dtov1.AuthResponse{Token: token, RefreshToken: sessionRefresh(c, refresh), User: mapper.ToUserResponse(user, h.storageService)})
 	}
 }
 
@@ -448,7 +448,7 @@ func registrationProfile(r dtov1.RegistrationProfileRequest) services.Registrati
 
 // Refresh godoc
 // @Summary      Refresh Access Token
-// @Description  Allows the client to get a new access token using a valid refresh token and device ID.
+// @Description  A new access token (and refresh token: they rotate) for a valid refresh token and device ID. The phones send refresh_token in the body and get the new one back in it; the web app (X-Client-Platform: web) sends and gets it as the httpOnly cookie swipee_refresh, and the body has none.
 // @Tags         auth
 // @Accept       json
 // @Produce      json
@@ -463,8 +463,22 @@ func (h *AuthHandler) Refresh(c *gin.Context) {
 		return
 	}
 
+	refreshToken := req.RefreshToken
+	if isWeb(c) {
+		cookie, err := c.Cookie(refreshCookie)
+		if err != nil {
+			base.Error(c, http.StatusUnauthorized, services.ErrInvalidSession.Error(), nil)
+			return
+		}
+		refreshToken = cookie
+	}
+	if refreshToken == "" {
+		base.Error(c, http.StatusBadRequest, "Invalid request", "refresh_token is required")
+		return
+	}
+
 	client := clientinfo.From(c)
-	token, refresh, err := h.svc.RefreshToken(req.RefreshToken, services.DeviceDTO{
+	token, refresh, err := h.svc.RefreshToken(refreshToken, services.DeviceDTO{
 		DeviceID:   req.DeviceID,
 		Platform:   client.Platform,
 		AppVersion: client.AppVersion,
@@ -476,11 +490,12 @@ func (h *AuthHandler) Refresh(c *gin.Context) {
 		return
 	}
 	if err != nil {
+		clearRefreshCookie(c)
 		base.Error(c, http.StatusUnauthorized, services.ErrInvalidSession.Error(), nil)
 		return
 	}
 
-	base.OK(c, dtov1.TokenResponse{Token: token, RefreshToken: refresh})
+	base.OK(c, dtov1.TokenResponse{Token: token, RefreshToken: sessionRefresh(c, refresh)})
 }
 
 // Logout godoc
@@ -500,6 +515,8 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 		base.Error(c, http.StatusBadRequest, "Invalid request", err.Error())
 		return
 	}
+	// The browser forgets the session even when the server could not end it.
+	clearRefreshCookie(c)
 	if err := h.svc.Logout(c.MustGet("userID").(uuid.UUID), req.DeviceID); err != nil {
 		base.Error(c, http.StatusInternalServerError, "Failed to log out", err.Error())
 		return
@@ -517,6 +534,8 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 // @Failure      401      {object}  base.BaseResponse
 // @Router       /auth/logout-all [post]
 func (h *AuthHandler) LogoutAll(c *gin.Context) {
+	// The browser forgets the session even when the server could not end it.
+	clearRefreshCookie(c)
 	if err := h.svc.LogoutAll(c.MustGet("userID").(uuid.UUID)); err != nil {
 		base.Error(c, http.StatusInternalServerError, "Failed to log out", err.Error())
 		return
