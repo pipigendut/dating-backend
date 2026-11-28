@@ -37,3 +37,7 @@ func EventInvite(token string) string { return page("/event-invite/" + url.PathE
 
 // GroupInvite opens a group invite.
 func GroupInvite(token string) string { return page("/invite/" + url.PathEscape(token)) }
+
+// Order is where a gateway sends the user back after paying: the order's
+// page, which follows its status.
+func Order(id string) string { return page("/payments/" + url.PathEscape(id)) }

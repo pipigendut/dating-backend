@@ -10,8 +10,11 @@ import (
 	"github.com/hibiken/asynq"
 	adminhandler "github.com/pipigendut/dating-backend/internal/delivery/http/handler/admin"
 	"github.com/pipigendut/dating-backend/internal/delivery/http/middleware"
+	"github.com/pipigendut/dating-backend/internal/entities"
 	"github.com/pipigendut/dating-backend/internal/infra/seeds"
 	"github.com/pipigendut/dating-backend/internal/payments"
+	"github.com/pipigendut/dating-backend/internal/payments/midtrans"
+	"github.com/pipigendut/dating-backend/internal/payments/revenuecat"
 	"github.com/pipigendut/dating-backend/internal/providers/gif"
 	"github.com/pipigendut/dating-backend/internal/providers/gif/klipy"
 	"github.com/pipigendut/dating-backend/internal/ratelimit"
@@ -162,7 +165,23 @@ func initServices(infra *Infrastructure, repos *Repositories, asynqClient *asynq
 // credentials are set in the environment. Providers without one stay listed
 // in the dashboard as not configured and cannot be switched on.
 func initPaymentProviders() *payments.Registry {
-	return payments.NewRegistry()
+	registry := payments.NewRegistry()
+	if key := os.Getenv("MIDTRANS_SERVER_KEY"); key != "" {
+		env := entities.PaymentEnvironment(os.Getenv("MIDTRANS_ENVIRONMENT"))
+		gateway, err := midtrans.New(midtrans.Config{ServerKey: key, Environment: env})
+		if err != nil {
+			log.Fatalf("Refusing to start: %v", err)
+		}
+		registry.AddGateway(gateway, env)
+	}
+	if auth := os.Getenv("REVENUECAT_WEBHOOK_AUTH"); auth != "" {
+		store, err := revenuecat.New(auth)
+		if err != nil {
+			log.Fatalf("Refusing to start: %v", err)
+		}
+		registry.AddStore(store)
+	}
+	return registry
 }
 
 // initAdmin builds the admin dashboard API: its services and handler.

@@ -213,6 +213,19 @@ The `s3` driver covers AWS S3, Oracle Object Storage, Cloudflare R2, MinIO and G
 
 The web app sends files to signed upload URLs from the browser, so each bucket needs CORS rules for the web app's origins (phones need none). `go run ./cmd/storage-cors` shows each storage's current rules and the wanted ones, built from `ALLOWED_ORIGINS`. Add `-apply` to write them; this replaces the bucket's existing rules. Run it again after changing `ALLOWED_ORIGINS`. The `.env` keys must be allowed to change bucket settings. For a provider that does not offer CORS through its S3 API, set the same rules in its console.
 
+## 💳 Payments
+
+Every purchase is an order in one ledger (`orders`), whatever the channel: web payments through a gateway, and App Store / Google Play purchases and renewals reported by a store. `payment_events` keeps every notification a provider sent. Products (`products`) are what is sold; plans say what a subscription gives.
+
+Each payment method (QRIS, a bank's virtual account, the App Store…) is handled by exactly one provider, picked per method in the dashboard among the providers supporting it (`provider_methods`). A provider is usable once its credentials are in `.env` (see `.env.example`); the dashboard shows the others as not configured.
+
+| Provider | Kind | Handles | Setup |
+|---|---|---|---|
+| Midtrans | gateway | QRIS, GoPay, ShopeePay, BCA/BNI/BRI/Permata VA, Mandiri Bill (Core API); cards (Snap) | `MIDTRANS_SERVER_KEY`, `MIDTRANS_ENVIRONMENT`; notification URL `<BASE_URL>/api/v1/payments/webhooks/midtrans` |
+| RevenueCat | store | App Store, Google Play | `REVENUECAT_WEBHOOK_AUTH`; webhook URL `<BASE_URL>/api/v1/payments/webhooks/revenuecat` with that Authorization value |
+
+Adapters live in `internal/payments/<provider>` and implement `payments.Gateway` or `payments.Store`; `initPaymentProviders` in `internal/bootstrap/service.go` registers those whose credentials are set. Adding a provider is an adapter, a row in `payment_providers` and its `provider_methods`; switching a method to it is a dashboard change.
+
 ## 🚦 Rate Limits
 
 Counted in Redis (fixed windows, shared by every instance), in `internal/delivery/http/middleware/ratelimit.go`. Without Redis, or when Redis fails, requests are let through.
