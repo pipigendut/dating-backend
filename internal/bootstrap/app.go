@@ -47,12 +47,17 @@ func NewApp() *App {
 
 	// Background worker setup
 	mediaSvc := initMediaService(infra, repos)
-	asynqClient, asynqServer := initWorkers(infra, repos, mediaSvc)
+	asynqClient, asynqServer, jobRouter := initWorkers(infra, repos, mediaSvc)
 	go purgeAbandonedMedia(mediaSvc)
 	go purgeEndedChats(repos.Chat)
 
 	// Services and Handlers
 	svcs := initServices(infra, repos, asynqClient, chatHub, mediaSvc)
+	if jobRouter != nil {
+		// Registered once the service exists; the queue already runs, and a
+		// task that came first is retried.
+		jobRouter.Mux().HandleFunc(services.TaskTypeEmailSend, svcs.Mail.HandleSendTask)
+	}
 	handlersV1 := initHandlersV1(infra, repos, svcs)
 	go expirePendingOrders(svcs.Payments)
 

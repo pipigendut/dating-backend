@@ -45,6 +45,7 @@ type Services struct {
 	Media              *services.MediaService
 	Notification       services.NotificationService
 	Config             services.ConfigService
+	Mail               *services.MailService
 	Block              *services.BlockService
 	Report             *services.ReportService
 	Event              *services.EventService
@@ -103,7 +104,9 @@ func initServices(infra *Infrastructure, repos *Repositories, asynqClient *asynq
 
 	promotionSvc := services.NewPromotionService(infra.DB)
 	userSvc := services.NewUserService(repos.User, repos.Job, repos.Session, asynqClient, mediaSvc, chatHub, repos.Event)
-	authSvc := services.NewAuthService(repos.User, repos.Session, repos.Device, repos.Entity, mediaSvc, promotionSvc, identity.NewFromEnv())
+	mailSvc := services.NewMailService(initEmailProviders(infra.AppEnv), configSvc, asynqClient)
+	authSvc := services.NewAuthService(repos.User, repos.Session, repos.Device, repos.Entity, mediaSvc, promotionSvc, identity.NewFromEnv()).
+		WithEmailCodes(repos.EmailCode, mailSvc)
 	masterSvc := services.NewMasterService(repos.Master)
 
 	verifySvc := services.NewVerificationService(repos.User, repos.Verification, mediaSvc, infra.FaceVerify, infra.Redis, configSvc, notifySvc)
@@ -155,6 +158,7 @@ func initServices(infra *Infrastructure, repos *Repositories, asynqClient *asynq
 		Media:              mediaSvc,
 		Notification:       notifySvc,
 		Config:             configSvc,
+		Mail:               mailSvc,
 		Block:              blockSvc,
 		Report:             reportSvc,
 		Event:              services.NewEventService(repos.Event, repos.User, repos.Block, reportSvc, notifySvc),
@@ -199,7 +203,7 @@ func initAdmin(infra *Infrastructure, repos *Repositories, svcs *Services, chatH
 		Reports:       adminsvc.NewReportService(repos.Report, usersSvc, svcs.Notification, auditor),
 		Verifications: adminsvc.NewVerificationService(svcs.Verify, auditor),
 		Media:         adminsvc.NewMediaService(repos.Backoffice, svcs.Media, auditor),
-		Configs:       adminsvc.NewConfigService(svcs.Config, func() error { return seeds.SeedMasterData(infra.DB) }, auditor).WithRateLimits(svcs.RateLimiter.Catalog()),
+		Configs:       adminsvc.NewConfigService(svcs.Config, func() error { return seeds.SeedMasterData(infra.DB) }, auditor).WithRateLimits(svcs.RateLimiter.Catalog()).WithEmail(svcs.Mail),
 		Catalog:       adminsvc.NewCatalogService(repos.Catalog, repos.Backoffice, auditor),
 		Payments:      adminsvc.NewPaymentService(svcs.Payments, svcs.Media, auditor),
 		Promotions:    adminsvc.NewPromotionService(repos.Promotion, repos.Catalog, auditor),

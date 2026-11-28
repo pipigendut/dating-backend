@@ -32,6 +32,7 @@ const (
 	ActionConfigUpdate             = "config.update"
 	ActionConfigReload             = "config.reload"
 	ActionConfigReset              = "config.reset"
+	ActionConfigEmailTest          = "config.email_test"
 	ActionPlanSave                 = "plan.save"
 	ActionProductSave              = "product.save"
 	ActionProductDelete            = "product.delete"

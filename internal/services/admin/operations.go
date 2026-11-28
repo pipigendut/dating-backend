@@ -6,12 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/pipigendut/dating-backend/internal/entities"
+	"github.com/pipigendut/dating-backend/internal/providers/email"
 	"github.com/pipigendut/dating-backend/internal/ratelimit"
 	"github.com/pipigendut/dating-backend/internal/repository"
 	"github.com/pipigendut/dating-backend/internal/services"
@@ -168,6 +170,16 @@ var configSpecs = map[string]configSpec{
 	"score_weight":                        {"Weight of the ranking score in the deck order (0-1)", nil, "number"},
 	"random_weight":                       {"Weight of randomness in the deck order (0-1)", nil, "number"},
 	ratelimit.ConfigKey:                   {"Rate limit overrides by scope; scopes not listed keep their default. Edit them under Rate limits.", nil, "json"},
+	// The options are the providers with credentials on the server (see
+	// WithEmail); these are every provider the server knows.
+	services.ConfigEmailProvider:         {"The provider that sends emails (codes, password resets). Only providers whose API key is set on the server are offered.", email.Codes, "string"},
+	services.ConfigEmailFallbackProvider: {"The provider that sends when the main one fails, or none", append([]string{services.EmailFallbackNone}, email.Codes...), "string"},
+}
+
+// emailSender is what the dashboard needs from the email service.
+type emailSender interface {
+	Configured() []string
+	SendTest(ctx context.Context, to, provider string) (string, string, error)
 }
 
 type configStore interface {
@@ -190,6 +202,50 @@ type ConfigService struct {
 	reseed  func() error
 	auditor *Auditor
 	limits  rateLimitCatalog // nil: rate limits are not checked by scope
+	mail    emailSender      // nil: email providers are not checked
+}
+
+// WithEmail lets the service offer only the email providers that are
+// configured, refuse the others, and send test emails.
+func (s *ConfigService) WithEmail(mail emailSender) *ConfigService {
+	s.mail = mail
+	return s
+}
+
+// options are the values the dashboard offers for key.
+func (s *ConfigService) options(key string) []string {
+	spec := configSpecs[key]
+	if s.mail == nil || (key != services.ConfigEmailProvider && key != services.ConfigEmailFallbackProvider) {
+		return spec.options
+	}
+	configured := map[string]bool{services.EmailFallbackNone: key == services.ConfigEmailFallbackProvider}
+	for _, code := range s.mail.Configured() {
+		configured[code] = true
+	}
+	out := []string{}
+	for _, o := range spec.options {
+		if configured[o] {
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
+// SendTestEmail sends a test email through provider ("" for the selected
+// one), so an admin can check a provider before or after switching to it.
+func (s *ConfigService) SendTestEmail(ctx context.Context, actor Actor, to, provider string) (string, string, error) {
+	if s.mail == nil {
+		return "", "", fmt.Errorf("%w: email is not set up", ErrValidation)
+	}
+	used, id, err := s.mail.SendTest(ctx, to, provider)
+	s.auditor.Record(ctx, actor, ActionConfigEmailTest, "config", services.ConfigEmailProvider, map[string]any{"provider": used, "ok": err == nil})
+	if errors.Is(err, services.ErrNoEmailProvider) {
+		return "", "", fmt.Errorf("%w: %v", ErrValidation, err)
+	}
+	if err != nil {
+		return used, "", fmt.Errorf("%w: %s could not send: %v", ErrValidation, used, err)
+	}
+	return used, id, nil
 }
 
 // WithRateLimits lets the service list rate limits and check rate_limits
@@ -224,7 +280,7 @@ func (s *ConfigService) List(ctx context.Context) ([]ConfigEntry, error) {
 			// Stored values should be JSON; show anything else as a string.
 			raw, _ = json.Marshal(value)
 		}
-		entries = append(entries, ConfigEntry{Key: key, Value: raw, Description: spec.description, Options: spec.options})
+		entries = append(entries, ConfigEntry{Key: key, Value: raw, Description: spec.description, Options: s.options(key)})
 	}
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Key < entries[j].Key })
 	return entries, nil
@@ -239,6 +295,14 @@ func (s *ConfigService) Update(ctx context.Context, actor Actor, key string, val
 	}
 	if err := validateConfigValue(key, value); err != nil {
 		return err
+	}
+	if opts := s.options(key); len(opts) < len(configSpecs[key].options) {
+		// A known provider without credentials on this server cannot send.
+		var chosen string
+		_ = json.Unmarshal(value, &chosen)
+		if !slices.Contains(opts, chosen) {
+			return fmt.Errorf("%w: %s %q is not configured on the server (configured: %s)", ErrValidation, key, chosen, strings.Join(opts, ", "))
+		}
 	}
 	if key == ratelimit.ConfigKey {
 		var known func(string) bool

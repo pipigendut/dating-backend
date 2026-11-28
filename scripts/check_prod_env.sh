@@ -63,6 +63,10 @@ elif [ "$totp_key" = "$admin_secret" ]; then
     fail "ADMIN_TOTP_KEY must differ from ADMIN_JWT_SECRET"
 fi
 require GOOGLE_CLIENT_IDS "Google sign-in is refused without it"
+require EMAIL_FROM_ADDRESS "no email can be sent without it"
+if [ -z "$(value RESEND_API_KEY)$(value ZEPTOMAIL_API_KEY)$(value BREVO_API_KEY)" ]; then
+    fail "no email provider has an API key (RESEND_API_KEY, ZEPTOMAIL_API_KEY or BREVO_API_KEY)"
+fi
 [ -n "$(value APPLE_CLIENT_IDS)" ] || warn "APPLE_CLIENT_IDS is empty: Sign in with Apple is refused"
 require BASIC_AUTH_USER
 require BASIC_AUTH_PASS

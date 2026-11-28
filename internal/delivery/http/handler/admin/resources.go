@@ -559,6 +559,27 @@ func (h *Handler) ResetConfigs(c *gin.Context) {
 	h.ListConfigs(c)
 }
 
+// SendTestEmail godoc
+// @Summary  Send a test email through an email provider
+// @Description Sends right away, without the queue, through the provider given or the selected email_provider, so a provider can be checked before switching to it. A provider that refuses answers 400 with its reason.
+// @Tags     admin-configs
+// @Security AdminBearer
+// @Param    request body admindto.TestEmailRequest true "Recipient and provider"
+// @Success  200 {object} base.BaseResponse{data=admindto.TestEmailResponse}
+// @Router   /configs/email/test [post]
+func (h *Handler) SendTestEmail(c *gin.Context) {
+	var req admindto.TestEmailRequest
+	if !bind(c, &req) {
+		return
+	}
+	provider, id, err := h.svc.Configs.SendTestEmail(c.Request.Context(), actor(c), req.To, req.Provider)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	base.OK(c, admindto.TestEmailResponse{Provider: provider, MessageID: id})
+}
+
 // ---- catalog -------------------------------------------------------------------
 
 func planInput(req admindto.SavePlanRequest) adminsvc.SavePlanInput {

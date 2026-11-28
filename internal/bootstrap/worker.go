@@ -11,10 +11,11 @@ import (
 	"github.com/pipigendut/dating-backend/internal/services"
 )
 
-// initWorkers initializes the Asynq client, server, and task handlers
-func initWorkers(infra *Infrastructure, repos *Repositories, mediaSvc *services.MediaService) (*asynq.Client, *asynq.Server) {
+// initWorkers initializes the Asynq client, server, and task handlers. The
+// router it returns takes the handlers of services built after it (email).
+func initWorkers(infra *Infrastructure, repos *Repositories, mediaSvc *services.MediaService) (*asynq.Client, *asynq.Server, *background.JobRouter) {
 	if infra.Redis == nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 
 	redisOpt := asynq.RedisClientOpt{
@@ -56,5 +57,5 @@ func initWorkers(infra *Infrastructure, repos *Repositories, mediaSvc *services.
 		}
 	}()
 
-	return asynqClient, asynqServer
+	return asynqClient, asynqServer, jobRouter
 }

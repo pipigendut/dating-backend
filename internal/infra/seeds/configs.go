@@ -38,6 +38,11 @@ var appConfigs = []entities.AppConfig{
 	{Key: "boost_duration_minutes", Value: "60"},
 	// Rate limit overrides by scope; empty: every limit keeps its default.
 	{Key: "rate_limits", Value: "{}"},
+	// Email: the provider that sends, and the one that takes over when it
+	// fails ("none" for no fallback). Each must have its credentials set on the
+	// server (RESEND_API_KEY, ZEPTOMAIL_API_KEY, BREVO_API_KEY).
+	{Key: "email_provider", Value: `"resend"`},
+	{Key: "email_fallback_provider", Value: `"none"`},
 }
 
 // devConfigs are the values development uses instead, to try things out
@@ -51,6 +56,8 @@ var devConfigs = map[string]string{
 	"incoming_like_delay_premium":       "0",
 	"pass_recycle_minutes":              "1",
 	"like_expiry_hours":                 "1",
+	// Emails (and their codes) go to the server log.
+	"email_provider": `"log"`,
 }
 
 // AppConfigs returns the app configs with their starting values; development

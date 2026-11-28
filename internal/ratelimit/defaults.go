@@ -31,13 +31,15 @@ func ip(max int, window time.Duration) Default   { return Default{PerIP, Limit{m
 // share a scope share one count.
 var Defaults = map[string]Default{
 	// ---- app, without login (per address) ----
-	"auth-check-email":      ip(30, time.Minute),
-	"auth-register":         ip(10, time.Minute),
-	"auth-login":            ip(20, time.Minute),
-	"auth-provider":         ip(20, time.Minute), // Google and Apple sign-in
-	"auth-refresh":          ip(60, time.Minute),
-	"media-public-upload":   ip(30, time.Minute), // uploads during registration
-	"group-invite-validate": ip(30, time.Minute), // against guessing invite codes
+	"auth-check-email":       ip(30, time.Minute),
+	"auth-register":          ip(10, time.Minute),
+	"auth-login":             ip(20, time.Minute),
+	"auth-provider":          ip(20, time.Minute), // Google and Apple sign-in
+	"auth-email-code":        ip(20, time.Hour),   // each one sends an email; one per minute per address too
+	"auth-email-code-verify": ip(30, time.Minute), // a code also stops after 5 wrong guesses
+	"auth-refresh":           ip(60, time.Minute),
+	"media-public-upload":    ip(30, time.Minute), // uploads during registration
+	"group-invite-validate":  ip(30, time.Minute), // against guessing invite codes
 	// Payment providers' notifications: few senders, bursts after an outage.
 	"payment-webhook": ip(600, time.Minute),
 
@@ -86,11 +88,12 @@ var Defaults = map[string]Default{
 	"event-manage":          user(60, time.Minute), // organizer actions
 
 	// ---- admin dashboard (per address) ----
-	"admin-login":   ip(10, time.Minute), // the account also locks after failures
-	"admin-refresh": ip(60, time.Minute),
-	"admin-2fa":     ip(30, time.Minute),
-	"admin-api":     ip(600, time.Minute),
-	"admin-reauth":  ip(10, time.Hour), // password change, recovery codes
+	"admin-login":      ip(10, time.Minute), // the account also locks after failures
+	"admin-refresh":    ip(60, time.Minute),
+	"admin-2fa":        ip(30, time.Minute),
+	"admin-api":        ip(600, time.Minute),
+	"admin-reauth":     ip(10, time.Hour), // password change, recovery codes
+	"admin-email-test": ip(20, time.Hour), // each one sends a real email
 }
 
 // NewDefaultCatalog is a catalog with every limit in Defaults declared, so the

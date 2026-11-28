@@ -1,0 +1,1 @@
+{{.AppName}} test email via {{.Data.Provider}}

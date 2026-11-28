@@ -1639,6 +1639,26 @@ definitions:
       started_at:
         type: string
     type: object
+  admindto.TestEmailRequest:
+    properties:
+      provider:
+        description: Provider is the one to test; empty for the selected email_provider.
+        example: resend
+        type: string
+      to:
+        example: admin@swipee.app
+        type: string
+    required:
+    - to
+    type: object
+  admindto.TestEmailResponse:
+    properties:
+      message_id:
+        type: string
+      provider:
+        example: resend
+        type: string
+    type: object
   admindto.TokenResponse:
     properties:
       access_expires_at:
@@ -2901,6 +2921,33 @@ paths:
       security:
       - AdminBearer: []
       summary: Set an app config (JSON value)
+      tags:
+      - admin-configs
+  /configs/email/test:
+    post:
+      description: Sends right away, without the queue, through the provider given
+        or the selected email_provider, so a provider can be checked before switching
+        to it. A provider that refuses answers 400 with its reason.
+      parameters:
+      - description: Recipient and provider
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/admindto.TestEmailRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/admindto.TestEmailResponse'
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Send a test email through an email provider
       tags:
       - admin-configs
   /configs/rate-limits:

@@ -1167,6 +1167,51 @@
                 }
             }
         },
+        "/configs/email/test": {
+            "post": {
+                "security": [
+                    {
+                        "AdminBearer": []
+                    }
+                ],
+                "description": "Sends right away, without the queue, through the provider given or the selected email_provider, so a provider can be checked before switching to it. A provider that refuses answers 400 with its reason.",
+                "tags": [
+                    "admin-configs"
+                ],
+                "summary": "Send a test email through an email provider",
+                "parameters": [
+                    {
+                        "description": "Recipient and provider",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/admindto.TestEmailRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/admindto.TestEmailResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
         "/configs/rate-limits": {
             "get": {
                 "security": [
@@ -7192,6 +7237,35 @@
                 },
                 "started_at": {
                     "type": "string"
+                }
+            }
+        },
+        "admindto.TestEmailRequest": {
+            "type": "object",
+            "required": [
+                "to"
+            ],
+            "properties": {
+                "provider": {
+                    "description": "Provider is the one to test; empty for the selected email_provider.",
+                    "type": "string",
+                    "example": "resend"
+                },
+                "to": {
+                    "type": "string",
+                    "example": "admin@swipee.app"
+                }
+            }
+        },
+        "admindto.TestEmailResponse": {
+            "type": "object",
+            "properties": {
+                "message_id": {
+                    "type": "string"
+                },
+                "provider": {
+                    "type": "string",
+                    "example": "resend"
                 }
             }
         },

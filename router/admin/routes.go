@@ -116,6 +116,7 @@ func Register(r *gin.Engine, cfg Config) {
 	configs.PUT("/:key", can(rbac.ConfigsManage), h.UpdateConfig)
 	configs.POST("/reload", can(rbac.ConfigsManage), h.ReloadConfigs)
 	configs.POST("/reset", can(rbac.ConfigsManage), h.ResetConfigs)
+	configs.POST("/email/test", can(rbac.ConfigsManage), limit.For("admin-email-test"), h.SendTestEmail)
 
 	plans := secured.Group("/plans")
 	plans.GET("", can(rbac.SubscriptionsView), h.ListPlans)

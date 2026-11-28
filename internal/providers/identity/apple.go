@@ -121,7 +121,7 @@ func (a *appleVerifier) fetchKeys(ctx context.Context) (map[string]*rsa.PublicKe
 	if err != nil {
 		return nil, fmt.Errorf("fetching Apple keys: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("fetching Apple keys: status %d", resp.StatusCode)
 	}
