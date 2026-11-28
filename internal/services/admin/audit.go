@@ -13,6 +13,7 @@ const (
 	ActionLogin                    = "auth.login"
 	ActionUserBan                  = "user.ban"
 	ActionUserUnban                = "user.unban"
+	ActionUserDeviceSignOut        = "user.device_sign_out"
 	ActionUserGrantSub             = "user.grant_subscription"
 	ActionUserGrantItem            = "user.grant_consumable"
 	ActionVerificationApprove      = "verification.approve"

@@ -47,7 +47,7 @@ func TestUserBlocksForModeration(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
 	blocks := impl.NewBlockRepository(f.db)
-	users := NewUserService(impl.NewBackofficeRepository(f.db), nil, nil, nil, nil)
+	users := NewUserService(impl.NewBackofficeRepository(f.db), nil, nil, nil, nil, nil)
 
 	alice, bob, carol, dave := f.appUser("Alice"), f.appUser("Bob"), f.appUser("Carol"), f.appUser("Dave")
 	daveGroup := f.appGroup("Dave & Carol", dave, carol)

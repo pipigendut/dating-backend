@@ -32,6 +32,9 @@ type DeviceRepository interface {
 	SignOut(ctx context.Context, userID uuid.UUID, deviceID string, at time.Time) error
 	// SignOutAll signs out every device of a user.
 	SignOutAll(ctx context.Context, userID uuid.UUID, at time.Time) error
+	// ForUser lists all of a user's devices: signed-in ones first, then by
+	// when they were last seen.
+	ForUser(ctx context.Context, userID uuid.UUID) ([]entities.Device, error)
 	// PushDevices are a user's signed-in devices that receive push notifications.
 	PushDevices(ctx context.Context, userID uuid.UUID) ([]entities.Device, error)
 }

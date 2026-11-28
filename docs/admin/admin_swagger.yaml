@@ -1189,6 +1189,41 @@ definitions:
       verified_at:
         type: string
     type: object
+  admindto.UserDevice:
+    properties:
+      app_version:
+        type: string
+      device_id:
+        type: string
+      device_model:
+        type: string
+      device_name:
+        type: string
+      first_seen_at:
+        type: string
+      id:
+        type: string
+      last_ip:
+        type: string
+      last_login_at:
+        type: string
+      last_seen_at:
+        type: string
+      os_version:
+        type: string
+      platform:
+        enum:
+        - ios
+        - android
+        - web
+        type: string
+      push:
+        type: boolean
+      signed_out_at:
+        type: string
+      user_agent:
+        type: string
+    type: object
   admindto.UserListItem:
     properties:
       age:
@@ -3324,6 +3359,63 @@ paths:
       security:
       - AdminBearer: []
       summary: Add (or with a negative amount, remove) boosts or crushes
+      tags:
+      - admin-users
+  /users/{id}/devices:
+    get:
+      parameters:
+      - description: User ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/admindto.UserDevice'
+                  type: array
+              type: object
+      security:
+      - AdminBearer: []
+      summary: The devices a user signed in on, signed in or not
+      tags:
+      - admin-users
+  /users/{id}/devices/{deviceId}/sign-out:
+    post:
+      description: 'E.g. a phone they lost: its sessions end and it gets no more push
+        notifications; their other devices stay signed in.'
+      parameters:
+      - description: User ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Device ID (the id in the device list)
+        in: path
+        name: deviceId
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/admindto.UserDevice'
+                  type: array
+              type: object
+      security:
+      - AdminBearer: []
+      summary: Sign a user out on one device
       tags:
       - admin-users
   /users/{id}/subscription:

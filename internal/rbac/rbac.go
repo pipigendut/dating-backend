@@ -14,7 +14,7 @@ const (
 	DashboardView Permission = "dashboard.view"
 
 	UsersView   Permission = "users.view"
-	UsersManage Permission = "users.manage" // ban and unban
+	UsersManage Permission = "users.manage" // ban and unban, sign out a device
 	UsersGrant  Permission = "users.grant"  // give subscriptions, boosts and crushes
 
 	VerificationsView   Permission = "verifications.view"
@@ -59,7 +59,7 @@ var Catalog = []Definition{
 	{DashboardView, "Dashboard", "View the overview statistics"},
 
 	{UsersView, "Users", "List and view users"},
-	{UsersManage, "Users", "Ban and unban users"},
+	{UsersManage, "Users", "Ban and unban users, sign them out on a device"},
 	{UsersGrant, "Users", "Give users subscriptions, boosts and crushes"},
 
 	{VerificationsView, "Verifications", "View face verification requests"},

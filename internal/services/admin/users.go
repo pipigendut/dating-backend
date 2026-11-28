@@ -17,6 +17,14 @@ import (
 // sessionRevoker ends an app user's sessions.
 type sessionRevoker interface {
 	RevokeAllUserTokens(userID uuid.UUID) error
+	RevokeDeviceTokens(deviceID uuid.UUID) error
+}
+
+// userDevices are the installs an app user signed in on.
+type userDevices interface {
+	ForUser(ctx context.Context, userID uuid.UUID) ([]entities.Device, error)
+	SignOut(ctx context.Context, userID uuid.UUID, deviceID string, at time.Time) error
+	SignOutAll(ctx context.Context, userID uuid.UUID, at time.Time) error
 }
 
 // socketDisconnecter closes an app user's live connections.
@@ -29,13 +37,14 @@ type UserService struct {
 	backoffice repository.BackofficeRepository
 	catalog    repository.CatalogRepository
 	sessions   sessionRevoker
+	devices    userDevices
 	sockets    socketDisconnecter
 	auditor    *Auditor
 	now        func() time.Time
 }
 
-func NewUserService(backoffice repository.BackofficeRepository, catalog repository.CatalogRepository, sessions sessionRevoker, sockets socketDisconnecter, auditor *Auditor) *UserService {
-	return &UserService{backoffice: backoffice, catalog: catalog, sessions: sessions, sockets: sockets, auditor: auditor, now: time.Now}
+func NewUserService(backoffice repository.BackofficeRepository, catalog repository.CatalogRepository, sessions sessionRevoker, devices userDevices, sockets socketDisconnecter, auditor *Auditor) *UserService {
+	return &UserService{backoffice: backoffice, catalog: catalog, sessions: sessions, devices: devices, sockets: sockets, auditor: auditor, now: time.Now}
 }
 
 func (s *UserService) List(ctx context.Context, filter repository.AdminUserFilter) ([]entities.User, int64, error) {
@@ -59,6 +68,47 @@ func (s *UserService) Blocks(ctx context.Context, id uuid.UUID) (repository.User
 	return s.backoffice.UserBlocks(ctx, id)
 }
 
+// Devices lists the installs a user signed in on, signed in or not.
+func (s *UserService) Devices(ctx context.Context, id uuid.UUID) ([]entities.Device, error) {
+	if _, err := s.Get(ctx, id); err != nil {
+		return nil, err
+	}
+	return s.devices.ForUser(ctx, id)
+}
+
+// SignOutDevice signs a user out on one device (e.g. a phone they lost): its
+// sessions end and it gets no more push notifications. Their other devices
+// stay signed in. An access token it already has works until it expires (at
+// most 15 minutes) but cannot be renewed.
+func (s *UserService) SignOutDevice(ctx context.Context, actor Actor, userID, deviceRowID uuid.UUID) error {
+	devices, err := s.Devices(ctx, userID)
+	if err != nil {
+		return err
+	}
+	var device *entities.Device
+	for i := range devices {
+		if devices[i].ID == deviceRowID {
+			device = &devices[i]
+		}
+	}
+	if device == nil {
+		return fmt.Errorf("%w: device", ErrNotFound)
+	}
+	if device.SignedOutAt != nil {
+		return nil
+	}
+	if err := s.sessions.RevokeDeviceTokens(device.ID); err != nil {
+		return err
+	}
+	if err := s.devices.SignOut(ctx, userID, device.DeviceID, s.now()); err != nil {
+		return err
+	}
+	s.auditor.Record(ctx, actor, ActionUserDeviceSignOut, "user", userID.String(), map[string]any{
+		"device": device.DeviceID, "platform": device.Platform, "name": device.DeviceName,
+	})
+	return nil
+}
+
 // Ban blocks a user: their sessions are revoked, live sockets closed, and they
 // cannot sign in again until unbanned. An access token already issued stays
 // valid until it expires (at most 15 minutes) but cannot be renewed.
@@ -72,6 +122,9 @@ func (s *UserService) Ban(ctx context.Context, actor Actor, id uuid.UUID, reason
 	}
 	if err := s.sessions.RevokeAllUserTokens(id); err != nil {
 		log.Printf("[Admin] failed to revoke sessions of banned user %s: %v", id, err)
+	}
+	if err := s.devices.SignOutAll(ctx, id, s.now()); err != nil {
+		log.Printf("[Admin] failed to sign out the devices of banned user %s: %v", id, err)
 	}
 	if s.sockets != nil {
 		s.sockets.DisconnectUser(id)

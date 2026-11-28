@@ -158,7 +158,7 @@ func initServices(infra *Infrastructure, repos *Repositories, asynqClient *asynq
 func initAdmin(infra *Infrastructure, repos *Repositories, svcs *Services, chatHub *wshub.Hub) (*adminhandler.Handler, *adminsvc.AuthService) {
 	auditor := adminsvc.NewAuditor(repos.Audit)
 	authSvc := adminsvc.NewAuthService(repos.Admin, auditor)
-	usersSvc := adminsvc.NewUserService(repos.Backoffice, repos.Catalog, repos.Session, chatHub, auditor)
+	usersSvc := adminsvc.NewUserService(repos.Backoffice, repos.Catalog, repos.Session, repos.Device, chatHub, auditor)
 
 	handler := adminhandler.New(adminhandler.Services{
 		Auth:          authSvc,

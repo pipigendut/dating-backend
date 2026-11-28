@@ -28,7 +28,7 @@ func (f *fixture) reportService() *ReportService {
 
 func (f *fixture) reportServiceNotifying() (*ReportService, *notified) {
 	auditor := NewAuditor(impl.NewAuditRepository(f.db))
-	users := NewUserService(impl.NewBackofficeRepository(f.db), impl.NewCatalogRepository(f.db), impl.NewSessionRepo(f.db), nil, auditor)
+	users := NewUserService(impl.NewBackofficeRepository(f.db), impl.NewCatalogRepository(f.db), impl.NewSessionRepo(f.db), impl.NewDeviceRepository(f.db), nil, auditor)
 	n := &notified{}
 	return NewReportService(impl.NewReportRepository(f.db), users, n, auditor), n
 }

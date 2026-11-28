@@ -77,6 +77,14 @@ func (r *deviceRepo) SignOutAll(ctx context.Context, userID uuid.UUID, at time.T
 		Updates(map[string]any{"signed_out_at": at, "fcm_token": nil}).Error
 }
 
+func (r *deviceRepo) ForUser(ctx context.Context, userID uuid.UUID) ([]entities.Device, error) {
+	devices := []entities.Device{}
+	err := r.db.WithContext(ctx).Where("user_id = ?", userID).
+		Order("signed_out_at IS NOT NULL, last_seen_at DESC").
+		Find(&devices).Error
+	return devices, err
+}
+
 func (r *deviceRepo) PushDevices(ctx context.Context, userID uuid.UUID) ([]entities.Device, error) {
 	devices := []entities.Device{}
 	// Only accounts that are still here and not banned.

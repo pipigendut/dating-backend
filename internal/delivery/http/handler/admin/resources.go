@@ -121,6 +121,60 @@ func (h *Handler) GetUserBlocks(c *gin.Context) {
 	base.OK(c, resp)
 }
 
+// GetUserDevices godoc
+// @Summary  The devices a user signed in on, signed in or not
+// @Tags     admin-users
+// @Security AdminBearer
+// @Param    id path string true "User ID"
+// @Success  200 {object} base.BaseResponse{data=[]admindto.UserDevice}
+// @Router   /users/{id}/devices [get]
+func (h *Handler) GetUserDevices(c *gin.Context) {
+	id, ok := pathID(c, "id")
+	if !ok {
+		return
+	}
+	devices, err := h.svc.Users.Devices(c.Request.Context(), id)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	resp := make([]admindto.UserDevice, 0, len(devices))
+	for _, d := range devices {
+		resp = append(resp, admindto.UserDevice{
+			ID: d.ID, DeviceID: d.DeviceID, Platform: string(d.Platform),
+			DeviceName: d.DeviceName, DeviceModel: d.DeviceModel, OSVersion: d.OSVersion, AppVersion: d.AppVersion,
+			UserAgent: d.UserAgent, LastIP: d.LastIP, Push: d.FCMToken != nil && *d.FCMToken != "",
+			FirstSeenAt: d.CreatedAt, LastLoginAt: d.LastLoginAt, LastSeenAt: d.LastSeenAt, SignedOutAt: d.SignedOutAt,
+		})
+	}
+	base.OK(c, resp)
+}
+
+// SignOutUserDevice godoc
+// @Summary  Sign a user out on one device
+// @Description  E.g. a phone they lost: its sessions end and it gets no more push notifications; their other devices stay signed in.
+// @Tags     admin-users
+// @Security AdminBearer
+// @Param    id       path string true "User ID"
+// @Param    deviceId path string true "Device ID (the id in the device list)"
+// @Success  200 {object} base.BaseResponse{data=[]admindto.UserDevice}
+// @Router   /users/{id}/devices/{deviceId}/sign-out [post]
+func (h *Handler) SignOutUserDevice(c *gin.Context) {
+	id, ok := pathID(c, "id")
+	if !ok {
+		return
+	}
+	deviceID, ok := pathID(c, "deviceId")
+	if !ok {
+		return
+	}
+	if err := h.svc.Users.SignOutDevice(c.Request.Context(), actor(c), id, deviceID); err != nil {
+		fail(c, err)
+		return
+	}
+	h.GetUserDevices(c)
+}
+
 // BanUser godoc
 // @Summary  Ban a user (signs them out and blocks sign-in)
 // @Tags     admin-users
