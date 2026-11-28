@@ -31,15 +31,13 @@ func ip(max int, window time.Duration) Default   { return Default{PerIP, Limit{m
 // share a scope share one count.
 var Defaults = map[string]Default{
 	// ---- app, without login (per address) ----
-	"auth-check-email":       ip(30, time.Minute),
-	"auth-register":          ip(10, time.Minute),
-	"auth-login":             ip(20, time.Minute),
-	"auth-provider":          ip(20, time.Minute), // Google and Apple sign-in
-	"auth-email-code":        ip(20, time.Hour),   // each one sends an email; one per minute per address too
-	"auth-email-code-verify": ip(30, time.Minute), // a code also stops after 5 wrong guesses
-	"auth-refresh":           ip(60, time.Minute),
-	"media-public-upload":    ip(30, time.Minute), // uploads during registration
-	"group-invite-validate":  ip(30, time.Minute), // against guessing invite codes
+	"auth-check-email":      ip(30, time.Minute),
+	"auth-register":         ip(10, time.Minute),
+	"auth-login":            ip(20, time.Minute),
+	"auth-provider":         ip(20, time.Minute), // Google and Apple sign-in
+	"auth-refresh":          ip(60, time.Minute),
+	"media-public-upload":   ip(30, time.Minute), // uploads during registration
+	"group-invite-validate": ip(30, time.Minute), // against guessing invite codes
 	// Payment providers' notifications: few senders, bursts after an outage.
 	"payment-webhook": ip(600, time.Minute),
 
