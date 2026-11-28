@@ -50,7 +50,7 @@ var phone = DeviceRequest{DeviceID: "phone-1"}
 
 func TestRegistrationLimits(t *testing.T) {
 	base := func() RegisterEmailRequest {
-		return RegisterEmailRequest{Email: "a@b.co", Password: "password1", Device: phone,
+		return RegisterEmailRequest{Email: "a@b.co", Password: "password1", EmailToken: "t", Device: phone,
 			RegistrationProfileRequest: RegistrationProfileRequest{FullName: "Ayu", DateOfBirth: "1998-01-01"}}
 	}
 	ok := base()

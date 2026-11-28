@@ -21,6 +21,8 @@ type UserRepository interface {
 	LinkProvider(userID uuid.UUID, provider, providerUserID, email string) error
 	ListProviders(userID uuid.UUID) ([]entities.AuthProvider, error)
 	UnlinkProvider(userID uuid.UUID, provider string) error
+	// SetPassword replaces the user's password hash.
+	SetPassword(userID uuid.UUID, hash string) error
 	CreateWithRelations(user *entities.User) error
 	// MarkActive records that the user used the app at `at`.
 	MarkActive(userID uuid.UUID, at time.Time) error

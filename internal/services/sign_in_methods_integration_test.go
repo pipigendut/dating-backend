@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/pipigendut/dating-backend/internal/entities"
 	"github.com/pipigendut/dating-backend/internal/providers/identity"
+	"github.com/pipigendut/dating-backend/pkg/auth"
 )
 
 // googleToken registers an ID token for a verified Google account.
@@ -27,9 +29,19 @@ func profile() RegistrationProfile {
 	return RegistrationProfile{FullName: "Ana", DateOfBirth: "1995-01-01"}
 }
 
+// emailToken is what verifying a sign-up code gives for email.
+func emailToken(t *testing.T, email string) string {
+	t.Helper()
+	token, _, err := auth.GenerateEmailToken(normalizeEmail(email), string(entities.EmailCodeSignUp), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return token
+}
+
 func (f *sessionFixture) registerWithPassword(email string) *entities.User {
 	f.t.Helper()
-	_, _, u, err := f.auth.RegisterEmail(RegisterEmailDTO{Email: email, Password: "password123", Profile: profile(), Device: phone("p-" + email)})
+	_, _, u, err := f.auth.RegisterEmail(RegisterEmailDTO{Email: email, Password: "password123", EmailToken: emailToken(f.t, email), Profile: profile(), Device: phone("p-" + email)})
 	if err != nil {
 		f.t.Fatalf("register %s: %v", email, err)
 	}
@@ -97,7 +109,7 @@ func TestOneAccountPerEmail(t *testing.T) {
 		email := uniqueEmail("google-first")
 		f.registerWithGoogle("g-1", email)
 
-		_, _, _, err := f.auth.RegisterEmail(RegisterEmailDTO{Email: email, Password: "password123", Profile: profile(), Device: phone("p")})
+		_, _, _, err := f.auth.RegisterEmail(RegisterEmailDTO{Email: email, Password: "password123", EmailToken: emailToken(t, email), Profile: profile(), Device: phone("p")})
 		if got := methodsOf(t, err, ErrEmailRegistered); !reflect.DeepEqual(got, []string{"google"}) {
 			t.Fatalf("methods = %v", got)
 		}

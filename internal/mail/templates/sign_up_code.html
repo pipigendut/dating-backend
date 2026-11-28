@@ -1,0 +1,6 @@
+{{define "content"}}
+<p style="margin:0 0 16px;">Enter this code in the app to confirm your email:</p>
+<p style="margin:0 0 16px;font-size:32px;font-weight:700;letter-spacing:8px;">{{.Data.Code}}</p>
+<p style="margin:0 0 12px;color:#5c5350;">It expires in {{.Data.Minutes}} minutes.</p>
+<p style="margin:0;color:#5c5350;">If you didn't try to sign up, ignore this email: nothing happens without the code.</p>
+{{end}}

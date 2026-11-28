@@ -9,6 +9,7 @@ import (
 type Repositories struct {
 	User         repository.UserRepository
 	Session      repository.SessionRepository
+	EmailCode    repository.EmailCodeRepository
 	Master       repository.MasterRepository
 	Job          repository.JobRepository
 	Swipe        repository.SwipeRepository
@@ -42,6 +43,7 @@ func initRepositories(infra *Infrastructure) *Repositories {
 	return &Repositories{
 		User:         impl.NewUserRepo(infra.DB),
 		Session:      impl.NewSessionRepo(infra.DB),
+		EmailCode:    impl.NewEmailCodeRepository(infra.DB),
 		Master:       impl.NewMasterRepository(infra.DB),
 		Job:          impl.NewJobRepository(infra.DB),
 		Swipe:        impl.NewSwipeRepository(infra.DB),

@@ -239,6 +239,20 @@ definitions:
     required:
     - device_id
     type: object
+  dtov1.EmailCodeSentResponse:
+    properties:
+      expires_at:
+        type: string
+      resend_at:
+        type: string
+    type: object
+  dtov1.EmailVerifiedResponse:
+    properties:
+      email_token:
+        type: string
+      expires_at:
+        type: string
+    type: object
   dtov1.EndedChatResponse:
     properties:
       account_deleted:
@@ -1080,6 +1094,10 @@ definitions:
       email:
         example: user@example.com
         type: string
+      email_token:
+        description: EmailToken is what POST /auth/email-codes/verify returned for
+          this email.
+        type: string
       full_name:
         example: John Doe
         type: string
@@ -1122,6 +1140,7 @@ definitions:
     required:
     - date_of_birth
     - email
+    - email_token
     - full_name
     - password
     type: object
@@ -1159,6 +1178,37 @@ definitions:
     required:
     - entity_id
     - reason
+    type: object
+  dtov1.RequestEmailCodeRequest:
+    properties:
+      email:
+        example: user@example.com
+        type: string
+      purpose:
+        enum:
+        - sign_up
+        - password_reset
+        type: string
+    required:
+    - email
+    - purpose
+    type: object
+  dtov1.ResetPasswordRequest:
+    properties:
+      code:
+        example: "123456"
+        type: string
+      email:
+        example: user@example.com
+        type: string
+      password:
+        example: new-password
+        minLength: 8
+        type: string
+    required:
+    - code
+    - email
+    - password
     type: object
   dtov1.RewindSwipeRequest:
     properties:
@@ -1411,6 +1461,18 @@ definitions:
         type: string
       request:
         $ref: '#/definitions/dtov1.VerificationResponse'
+    type: object
+  dtov1.VerifyEmailCodeRequest:
+    properties:
+      code:
+        example: "123456"
+        type: string
+      email:
+        example: user@example.com
+        type: string
+    required:
+    - code
+    - email
     type: object
   entities.Checkout:
     properties:
@@ -1692,6 +1754,85 @@ paths:
       summary: Check if email exists
       tags:
       - auth
+  /auth/email-codes:
+    post:
+      consumes:
+      - application/json
+      description: 'sign_up: proves the email before an email sign-up; refused with
+        409 email_registered (and errors.methods) for an email that has an account.
+        password_reset: for choosing a new password; the answer is the same whether
+        or not the email has an account, and only an account with a password gets
+        the email. One code per email and purpose works at a time, for 10 minutes;
+        another can be asked after resend_at (429 code_cooldown before, with Retry-After).'
+      parameters:
+      - description: Email and purpose
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dtov1.RequestEmailCodeRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dtov1.EmailCodeSentResponse'
+              type: object
+        "409":
+          description: Conflict
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                errors:
+                  $ref: '#/definitions/dtov1.SignInMethodsErrorResponse'
+              type: object
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      summary: Email a one-time code
+      tags:
+      - auth
+  /auth/email-codes/verify:
+    post:
+      consumes:
+      - application/json
+      description: Trades the sign_up code for the email_token POST /auth/register
+        needs (valid 24 hours). A wrong code answers 400 code_invalid; after 5 wrong
+        codes the code stops working (400 too_many_attempts) and a new one must be
+        asked.
+      parameters:
+      - description: Email and code
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dtov1.VerifyEmailCodeRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dtov1.EmailVerifiedResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      summary: Prove the email of an email sign-up
+      tags:
+      - auth
   /auth/login:
     post:
       consumes:
@@ -1774,6 +1915,33 @@ paths:
       summary: Log out of all devices
       tags:
       - auth
+  /auth/password-reset:
+    post:
+      consumes:
+      - application/json
+      description: With the password_reset code. Every device of the account is signed
+        out; sign in again with the new password.
+      parameters:
+      - description: Email, code and new password
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dtov1.ResetPasswordRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      summary: Choose a new password
+      tags:
+      - auth
   /auth/refresh:
     post:
       consumes:
@@ -1810,9 +1978,11 @@ paths:
     post:
       consumes:
       - application/json
-      description: Creates an account that signs in with email and password. An email
-        that already has an account is refused with 409 and errors.code email_registered,
-        with errors.methods naming how it signs in.
+      description: 'Creates an account that signs in with email and password. The
+        email must be proven first: email_token comes from POST /auth/email-codes/verify
+        (400 email_not_verified without it). An email that already has an account
+        is refused with 409 and errors.code email_registered, with errors.methods
+        naming how it signs in.'
       parameters:
       - description: Registration details
         in: body

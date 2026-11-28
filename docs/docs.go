@@ -162,6 +162,128 @@ const docTemplate = `{
                 }
             }
         },
+        "/auth/email-codes": {
+            "post": {
+                "description": "sign_up: proves the email before an email sign-up; refused with 409 email_registered (and errors.methods) for an email that has an account. password_reset: for choosing a new password; the answer is the same whether or not the email has an account, and only an account with a password gets the email. One code per email and purpose works at a time, for 10 minutes; another can be asked after resend_at (429 code_cooldown before, with Retry-After).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Email a one-time code",
+                "parameters": [
+                    {
+                        "description": "Email and purpose",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dtov1.RequestEmailCodeRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dtov1.EmailCodeSentResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "errors": {
+                                            "$ref": "#/definitions/dtov1.SignInMethodsErrorResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/auth/email-codes/verify": {
+            "post": {
+                "description": "Trades the sign_up code for the email_token POST /auth/register needs (valid 24 hours). A wrong code answers 400 code_invalid; after 5 wrong codes the code stops working (400 too_many_attempts) and a new one must be asked.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Prove the email of an email sign-up",
+                "parameters": [
+                    {
+                        "description": "Email and code",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dtov1.VerifyEmailCodeRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dtov1.EmailVerifiedResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/auth/login": {
             "post": {
                 "description": "Signs in with email and password. An account without a password (it signed up with Google or Apple) is refused with 409 and errors.code password_not_set, with errors.methods.",
@@ -290,6 +412,46 @@ const docTemplate = `{
                 }
             }
         },
+        "/auth/password-reset": {
+            "post": {
+                "description": "With the password_reset code. Every device of the account is signed out; sign in again with the new password.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Choose a new password",
+                "parameters": [
+                    {
+                        "description": "Email, code and new password",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dtov1.ResetPasswordRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/auth/refresh": {
             "post": {
                 "description": "Allows the client to get a new access token using a valid refresh token and device ID.",
@@ -344,7 +506,7 @@ const docTemplate = `{
         },
         "/auth/register": {
             "post": {
-                "description": "Creates an account that signs in with email and password. An email that already has an account is refused with 409 and errors.code email_registered, with errors.methods naming how it signs in.",
+                "description": "Creates an account that signs in with email and password. The email must be proven first: email_token comes from POST /auth/email-codes/verify (400 email_not_verified without it). An email that already has an account is refused with 409 and errors.code email_registered, with errors.methods naming how it signs in.",
                 "consumes": [
                     "application/json"
                 ],
@@ -4855,6 +5017,28 @@ const docTemplate = `{
                 }
             }
         },
+        "dtov1.EmailCodeSentResponse": {
+            "type": "object",
+            "properties": {
+                "expires_at": {
+                    "type": "string"
+                },
+                "resend_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "dtov1.EmailVerifiedResponse": {
+            "type": "object",
+            "properties": {
+                "email_token": {
+                    "type": "string"
+                },
+                "expires_at": {
+                    "type": "string"
+                }
+            }
+        },
         "dtov1.EndedChatResponse": {
             "type": "object",
             "properties": {
@@ -6099,6 +6283,7 @@ const docTemplate = `{
             "required": [
                 "date_of_birth",
                 "email",
+                "email_token",
                 "full_name",
                 "password"
             ],
@@ -6117,6 +6302,10 @@ const docTemplate = `{
                 "email": {
                     "type": "string",
                     "example": "user@example.com"
+                },
+                "email_token": {
+                    "description": "EmailToken is what POST /auth/email-codes/verify returned for this email.",
+                    "type": "string"
                 },
                 "full_name": {
                     "type": "string",
@@ -6218,6 +6407,49 @@ const docTemplate = `{
                 "reason": {
                     "description": "Reason is one of: fake_profile, inappropriate_content, harassment, scam,\nunderage, other. \"other\" needs details.",
                     "type": "string"
+                }
+            }
+        },
+        "dtov1.RequestEmailCodeRequest": {
+            "type": "object",
+            "required": [
+                "email",
+                "purpose"
+            ],
+            "properties": {
+                "email": {
+                    "type": "string",
+                    "example": "user@example.com"
+                },
+                "purpose": {
+                    "type": "string",
+                    "enum": [
+                        "sign_up",
+                        "password_reset"
+                    ]
+                }
+            }
+        },
+        "dtov1.ResetPasswordRequest": {
+            "type": "object",
+            "required": [
+                "code",
+                "email",
+                "password"
+            ],
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "example": "123456"
+                },
+                "email": {
+                    "type": "string",
+                    "example": "user@example.com"
+                },
+                "password": {
+                    "type": "string",
+                    "minLength": 8,
+                    "example": "new-password"
                 }
             }
         },
@@ -6592,6 +6824,23 @@ const docTemplate = `{
                 },
                 "request": {
                     "$ref": "#/definitions/dtov1.VerificationResponse"
+                }
+            }
+        },
+        "dtov1.VerifyEmailCodeRequest": {
+            "type": "object",
+            "required": [
+                "code",
+                "email"
+            ],
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "example": "123456"
+                },
+                "email": {
+                    "type": "string",
+                    "example": "user@example.com"
                 }
             }
         },

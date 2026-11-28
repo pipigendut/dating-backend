@@ -167,6 +167,10 @@ func (r *userRepo) ListProviders(userID uuid.UUID) ([]entities.AuthProvider, err
 	return list, err
 }
 
+func (r *userRepo) SetPassword(userID uuid.UUID, hash string) error {
+	return r.db.Model(&entities.User{}).Where("id = ?", userID).UpdateColumn("password_hash", hash).Error
+}
+
 func (r *userRepo) UnlinkProvider(userID uuid.UUID, provider string) error {
 	return r.db.Where("user_id = ? AND provider = ?", userID, provider).Delete(&entities.AuthProvider{}).Error
 }

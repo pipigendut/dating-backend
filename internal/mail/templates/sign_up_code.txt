@@ -1,0 +1,5 @@
+Your {{.AppName}} code is {{.Data.Code}}
+
+Enter it in the app to confirm your email. It expires in {{.Data.Minutes}} minutes.
+
+If you didn't try to sign up, ignore this email: nothing happens without the code.

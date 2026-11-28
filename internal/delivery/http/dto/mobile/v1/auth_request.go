@@ -45,6 +45,8 @@ type RegistrationProfileRequest struct {
 type RegisterEmailRequest struct {
 	Email    string `json:"email" binding:"required,email" example:"user@example.com"`
 	Password string `json:"password" binding:"required,min=8" example:"password123"`
+	// EmailToken is what POST /auth/email-codes/verify returned for this email.
+	EmailToken string `json:"email_token" binding:"required"`
 	RegistrationProfileRequest
 	Device DeviceRequest `json:"device"`
 }
@@ -69,6 +71,26 @@ type ProviderRegisterRequest struct {
 	SignupToken string `json:"signup_token" binding:"required"`
 	RegistrationProfileRequest
 	Device DeviceRequest `json:"device"`
+}
+
+// RequestEmailCodeRequest emails a code: sign_up before an email sign-up,
+// password_reset to choose a new password.
+type RequestEmailCodeRequest struct {
+	Email   string `json:"email" binding:"required,email" example:"user@example.com"`
+	Purpose string `json:"purpose" binding:"required,oneof=sign_up password_reset" enums:"sign_up,password_reset"`
+}
+
+// VerifyEmailCodeRequest proves the email of an email sign-up.
+type VerifyEmailCodeRequest struct {
+	Email string `json:"email" binding:"required,email" example:"user@example.com"`
+	Code  string `json:"code" binding:"required,len=6,numeric" example:"123456"`
+}
+
+// ResetPasswordRequest sets a new password with a password_reset code.
+type ResetPasswordRequest struct {
+	Email    string `json:"email" binding:"required,email" example:"user@example.com"`
+	Code     string `json:"code" binding:"required,len=6,numeric" example:"123456"`
+	Password string `json:"password" binding:"required,min=8" example:"new-password"`
 }
 
 // LinkSignInMethodRequest connects a Google or Apple account in Settings.

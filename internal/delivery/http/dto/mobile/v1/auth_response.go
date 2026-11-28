@@ -59,3 +59,17 @@ type TokenResponse struct {
 	Token        string `json:"token" example:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."`
 	RefreshToken string `json:"refresh_token" example:"abcdef123456..."`
 }
+
+// EmailCodeSentResponse says until when the code works and when another can
+// be asked. A password_reset request answers the same whether or not the
+// email has an account.
+type EmailCodeSentResponse struct {
+	ExpiresAt time.Time `json:"expires_at"`
+	ResendAt  time.Time `json:"resend_at"`
+}
+
+// EmailVerifiedResponse carries the token an email sign-up presents.
+type EmailVerifiedResponse struct {
+	EmailToken string    `json:"email_token"`
+	ExpiresAt  time.Time `json:"expires_at"`
+}

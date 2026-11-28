@@ -2,8 +2,11 @@ package v1
 
 import (
 	"errors"
+	"math"
+	"strconv"
 
 	dtov1 "github.com/pipigendut/dating-backend/internal/delivery/http/dto/mobile/v1"
+	"github.com/pipigendut/dating-backend/internal/entities"
 	"github.com/pipigendut/dating-backend/internal/providers/identity"
 
 	"log"
@@ -57,7 +60,7 @@ func (h *AuthHandler) CheckEmail(c *gin.Context) {
 
 // Register godoc
 // @Summary      Register via Email
-// @Description  Creates an account that signs in with email and password. An email that already has an account is refused with 409 and errors.code email_registered, with errors.methods naming how it signs in.
+// @Description  Creates an account that signs in with email and password. The email must be proven first: email_token comes from POST /auth/email-codes/verify (400 email_not_verified without it). An email that already has an account is refused with 409 and errors.code email_registered, with errors.methods naming how it signs in.
 // @Tags         auth
 // @Accept       json
 // @Produce      json
@@ -76,10 +79,11 @@ func (h *AuthHandler) Register(c *gin.Context) {
 	}
 
 	token, refresh, user, err := h.svc.RegisterEmail(services.RegisterEmailDTO{
-		Email:    req.Email,
-		Password: req.Password,
-		Profile:  registrationProfile(req.RegistrationProfileRequest),
-		Device:   deviceFrom(c, req.Device),
+		Email:      req.Email,
+		Password:   req.Password,
+		EmailToken: req.EmailToken,
+		Profile:    registrationProfile(req.RegistrationProfileRequest),
+		Device:     deviceFrom(c, req.Device),
 	})
 	if err != nil {
 		authError(c, err, http.StatusBadRequest)
@@ -122,6 +126,78 @@ func (h *AuthHandler) Login(c *gin.Context) {
 	}
 
 	base.OK(c, dtov1.AuthResponse{Token: token, RefreshToken: refresh, User: mapper.ToUserResponse(user, h.storageService)})
+}
+
+// RequestEmailCode godoc
+// @Summary      Email a one-time code
+// @Description  sign_up: proves the email before an email sign-up; refused with 409 email_registered (and errors.methods) for an email that has an account. password_reset: for choosing a new password; the answer is the same whether or not the email has an account, and only an account with a password gets the email. One code per email and purpose works at a time, for 10 minutes; another can be asked after resend_at (429 code_cooldown before, with Retry-After).
+// @Tags         auth
+// @Accept       json
+// @Produce      json
+// @Param        request  body      dtov1.RequestEmailCodeRequest  true  "Email and purpose"
+// @Success      200      {object}  base.BaseResponse{data=dtov1.EmailCodeSentResponse}
+// @Failure      409      {object}  base.BaseResponse{errors=dtov1.SignInMethodsErrorResponse}
+// @Failure      429      {object}  base.BaseResponse
+// @Router       /auth/email-codes [post]
+func (h *AuthHandler) RequestEmailCode(c *gin.Context) {
+	var req dtov1.RequestEmailCodeRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		base.Error(c, http.StatusBadRequest, "Invalid request", err.Error())
+		return
+	}
+	sent, err := h.svc.RequestEmailCode(c.Request.Context(), req.Email, entities.EmailCodePurpose(req.Purpose))
+	if err != nil {
+		authError(c, err, http.StatusInternalServerError)
+		return
+	}
+	base.OK(c, dtov1.EmailCodeSentResponse{ExpiresAt: sent.ExpiresAt, ResendAt: sent.ResendAt})
+}
+
+// VerifyEmailCode godoc
+// @Summary      Prove the email of an email sign-up
+// @Description  Trades the sign_up code for the email_token POST /auth/register needs (valid 24 hours). A wrong code answers 400 code_invalid; after 5 wrong codes the code stops working (400 too_many_attempts) and a new one must be asked.
+// @Tags         auth
+// @Accept       json
+// @Produce      json
+// @Param        request  body      dtov1.VerifyEmailCodeRequest  true  "Email and code"
+// @Success      200      {object}  base.BaseResponse{data=dtov1.EmailVerifiedResponse}
+// @Failure      400      {object}  base.BaseResponse
+// @Router       /auth/email-codes/verify [post]
+func (h *AuthHandler) VerifyEmailCode(c *gin.Context) {
+	var req dtov1.VerifyEmailCodeRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		base.Error(c, http.StatusBadRequest, "Invalid request", err.Error())
+		return
+	}
+	token, exp, err := h.svc.VerifySignUpEmail(c.Request.Context(), req.Email, req.Code)
+	if err != nil {
+		authError(c, err, http.StatusInternalServerError)
+		return
+	}
+	base.OK(c, dtov1.EmailVerifiedResponse{EmailToken: token, ExpiresAt: exp})
+}
+
+// ResetPassword godoc
+// @Summary      Choose a new password
+// @Description  With the password_reset code. Every device of the account is signed out; sign in again with the new password.
+// @Tags         auth
+// @Accept       json
+// @Produce      json
+// @Param        request  body      dtov1.ResetPasswordRequest  true  "Email, code and new password"
+// @Success      200      {object}  base.BaseResponse
+// @Failure      400      {object}  base.BaseResponse
+// @Router       /auth/password-reset [post]
+func (h *AuthHandler) ResetPassword(c *gin.Context) {
+	var req dtov1.ResetPasswordRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		base.Error(c, http.StatusBadRequest, "Invalid request", err.Error())
+		return
+	}
+	if err := h.svc.ResetPassword(c.Request.Context(), req.Email, req.Code, req.Password); err != nil {
+		authError(c, err, http.StatusInternalServerError)
+		return
+	}
+	base.OK(c, nil)
 }
 
 // ProviderSignIn godoc
@@ -299,6 +375,13 @@ func authError(c *gin.Context, err error, fallback int) {
 		base.Error(c, http.StatusConflict, err.Error(), dtov1.SignInMethodsErrorResponse{Code: signInMethodsCodes[me.Err], Methods: methods})
 		return
 	}
+	var cooldown *services.EmailCodeCooldownError
+	if errors.As(err, &cooldown) {
+		seconds := int(math.Ceil(cooldown.RetryAfter.Seconds()))
+		c.Header("Retry-After", strconv.Itoa(seconds))
+		base.Error(c, http.StatusTooManyRequests, err.Error(), gin.H{"code": "code_cooldown", "retry_after": seconds})
+		return
+	}
 	coded := []struct {
 		err    error
 		status int
@@ -316,6 +399,10 @@ func authError(c *gin.Context, err error, fallback int) {
 		{services.ErrProviderAlreadyLinked, http.StatusConflict, "already_linked"},
 		{services.ErrLastSignInMethod, http.StatusConflict, "last_method"},
 		{services.ErrSignInMethodNotFound, http.StatusNotFound, "not_linked"},
+		{services.ErrEmailCodeInvalid, http.StatusBadRequest, "code_invalid"},
+		{services.ErrEmailCodeAttempts, http.StatusBadRequest, "too_many_attempts"},
+		{services.ErrEmailNotVerified, http.StatusBadRequest, "email_not_verified"},
+		{services.ErrUnknownCodePurpose, http.StatusBadRequest, "unknown_purpose"},
 	}
 	for _, e := range coded {
 		if errors.Is(err, e.err) {

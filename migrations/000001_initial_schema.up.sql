@@ -409,6 +409,20 @@ CREATE TABLE photos (
     sort_order integer
 );
 
+-- One-time codes emailed to prove an address: at email sign-up, and to
+-- reset a password. Only the latest code of an email and purpose counts.
+CREATE TABLE email_codes (
+    id uuid NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    email character varying(255) NOT NULL,
+    purpose character varying(20) NOT NULL,
+    code_hash text NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    attempts integer DEFAULT 0 NOT NULL,
+    consumed_at timestamp with time zone,
+    CONSTRAINT email_codes_purpose_check CHECK (((purpose)::text = ANY ((ARRAY['sign_up'::character varying, 'password_reset'::character varying])::text[])))
+);
+
 CREATE TABLE refresh_tokens (
     id uuid NOT NULL,
     created_at timestamp with time zone,
@@ -625,6 +639,9 @@ ALTER TABLE ONLY app_configs
 
 ALTER TABLE ONLY auth_providers
     ADD CONSTRAINT auth_providers_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY email_codes
+    ADD CONSTRAINT email_codes_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY conversation_participants
     ADD CONSTRAINT conversation_participants_pkey PRIMARY KEY (id);
@@ -1044,6 +1061,8 @@ CREATE INDEX idx_photos_user_id ON photos USING btree (user_id);
 CREATE UNIQUE INDEX idx_plan_feature ON subscription_plan_features USING btree (plan_id, feature_key);
 
 CREATE UNIQUE INDEX idx_provider_user ON auth_providers USING btree (provider, provider_user_id);
+
+CREATE INDEX idx_email_codes_email_purpose ON email_codes USING btree (email, purpose, created_at DESC);
 
 CREATE UNIQUE INDEX idx_auth_providers_user_provider ON auth_providers USING btree (user_id, provider);
 

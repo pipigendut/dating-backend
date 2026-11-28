@@ -37,6 +37,9 @@ type AuthService struct {
 	promotionService PromotionService
 	// identities verifies Google and Apple ID tokens.
 	identities identity.Verifiers
+	// codes and mailer email the codes that prove an address (WithEmailCodes).
+	codes  repository.EmailCodeRepository
+	mailer codeMailer
 }
 
 func NewAuthService(repo repository.UserRepository, sessionRepo repository.SessionRepository, devices repository.DeviceRepository, entityRepo repository.EntityRepository, mediaService *MediaService, promotionService PromotionService, identities identity.Verifiers) *AuthService {
@@ -163,8 +166,10 @@ type RegistrationProfile struct {
 type RegisterEmailDTO struct {
 	Email    string
 	Password string
-	Profile  RegistrationProfile
-	Device   DeviceDTO
+	// EmailToken proves the address (VerifySignUpEmail).
+	EmailToken string
+	Profile    RegistrationProfile
+	Device     DeviceDTO
 }
 
 type LoginEmailDTO struct {
@@ -360,11 +365,15 @@ func (u *AuthService) RegisterEmail(dto RegisterEmailDTO) (string, string, *enti
 	if err := dto.Device.validate(); err != nil {
 		return "", "", nil, err
 	}
+	email := normalizeEmail(dto.Email)
+	if verified, err := auth.ValidateEmailToken(dto.EmailToken, string(entities.EmailCodeSignUp)); err != nil || verified != email {
+		return "", "", nil, ErrEmailNotVerified
+	}
 	hashedPassword, err := auth.HashPassword(dto.Password)
 	if err != nil {
 		return "", "", nil, err
 	}
-	return u.newAccount(context.Background(), normalizeEmail(dto.Email), &hashedPassword, nil, "", dto.Profile, dto.Device)
+	return u.newAccount(context.Background(), email, &hashedPassword, nil, "", dto.Profile, dto.Device)
 }
 
 // newAccount creates the account for email, or brings back the deleted
