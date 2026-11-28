@@ -498,7 +498,7 @@ func TestIncomingLikesAreHeldBack(t *testing.T) {
 	notices := &likeNotices{after: map[uuid.UUID]time.Duration{}}
 	f.svc.(*swipeService).notify = notices
 	free, premium, alice, bob := f.user("free"), f.user("premium"), f.user("alice"), f.user("bob")
-	f.db.Model(&entities.User{}).Where("id = ?", premium.ID).Update("is_premium", true)
+	f.subscribeUntil(premium, time.Now().Add(time.Hour))
 	f.subs.crushes[bob.ID] = 1
 
 	if _, err := f.swipe(alice, alice.EntityID, free.EntityID, entities.SwipeDirectionLike); err != nil {
@@ -652,6 +652,41 @@ func TestLikeLimit(t *testing.T) {
 	for _, o := range others {
 		if _, err := f.swipe(bob, bob.EntityID, o.EntityID, entities.SwipeDirectionLike); err != nil {
 			t.Fatalf("unlimited likes: %v", err)
+		}
+	}
+}
+
+// subscribeUntil gives u a subscription running until the given time (in
+// the past: one that has ended).
+func (f *swipeFixture) subscribeUntil(u *entities.User, until time.Time) {
+	f.t.Helper()
+	plan := entities.SubscriptionPlan{Name: "plan-" + uuid.NewString()[:8], IsActive: true, Rank: 1}
+	if err := f.db.Create(&plan).Error; err != nil {
+		f.t.Fatal(err)
+	}
+	sub := entities.UserSubscription{UserID: u.ID, PlanID: plan.ID, StartedAt: until.Add(-30 * 24 * time.Hour), ExpiredAt: until, IsActive: true, Source: entities.SubscriptionAdmin}
+	if err := f.db.Create(&sub).Error; err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+// Premium is a running subscription: it ends with the subscription, with
+// nothing to switch off.
+func TestPremiumEndsWithTheSubscription(t *testing.T) {
+	ctx := context.Background()
+	f := newSwipeFixture(t)
+	svc := f.svc.(*swipeService)
+	running, ended, never := f.user("running"), f.user("ended"), f.user("never")
+	f.subscribeUntil(running, time.Now().Add(24*time.Hour))
+	f.subscribeUntil(ended, time.Now().Add(-time.Minute))
+
+	premiumDelay, freeDelay := svc.config.Int("incoming_like_delay_premium"), svc.config.Int("incoming_like_delay_free")
+	if premiumDelay == freeDelay {
+		t.Fatal("the test configs give premium and free the same delay; the test proves nothing")
+	}
+	for u, want := range map[*entities.User]int{running: premiumDelay, ended: freeDelay, never: freeDelay} {
+		if got := svc.likeDelayMinutes(ctx, u.ID); got != want {
+			t.Errorf("%s: like delay %d, want %d", u.FullName, got, want)
 		}
 	}
 }

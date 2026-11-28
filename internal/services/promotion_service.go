@@ -226,9 +226,6 @@ func grantPromoSubscription(tx *gorm.DB, userID uuid.UUID, plan *entities.Subscr
 	}).Create(&sub).Error; err != nil {
 		return time.Time{}, "", err
 	}
-	if err := tx.Model(&entities.User{}).Where("id = ?", userID).UpdateColumn("is_premium", true).Error; err != nil {
-		return time.Time{}, "", err
-	}
 	return sub.ExpiredAt, planName, nil
 }
 

@@ -1,6 +1,7 @@
 package impl
 
 import (
+	"github.com/pipigendut/dating-backend/internal/repository"
 	"gorm.io/gorm"
 )
 
@@ -19,7 +20,7 @@ func ApplyFullUserPreload(db *gorm.DB, prefix string) *gorm.DB {
 		Preload(prefix+"InterestedGenders").
 		Preload(prefix+"Interests").
 		Preload(prefix+"Languages").
-		Preload(prefix+"Subscriptions", "is_active = true").
+		Preload(prefix+"Subscriptions", repository.RunningSubscriptionPreload).
 		Preload(prefix + "Subscriptions.Plan").
 		Preload(prefix + "Consumables")
 }

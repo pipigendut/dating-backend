@@ -49,7 +49,9 @@ func (h *Handler) toMedia(m *entities.Media) admindto.MediaResponse {
 
 func (h *Handler) toUserItem(u *entities.User) admindto.UserListItem {
 	item := admindto.UserListItem{
-		ID: u.ID, FullName: u.FullName, Status: string(u.Status), IsPremium: u.IsPremium,
+		ID: u.ID, FullName: u.FullName, Status: string(u.Status),
+		// Only the running subscription is loaded.
+		IsPremium:  len(u.Subscriptions) > 0,
 		VerifiedAt: u.VerifiedAt, BannedAt: u.BannedAt, CreatedAt: u.CreatedAt,
 		LastActive: u.LastActiveAt, Age: u.Age, LocationCity: u.LocationCity,
 	}

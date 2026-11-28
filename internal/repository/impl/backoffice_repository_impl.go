@@ -39,7 +39,11 @@ func (r *backofficeRepository) ListUsers(ctx context.Context, f repository.Admin
 		}
 	}
 	if f.Premium != nil {
-		q = q.Where("is_premium = ?", *f.Premium)
+		running := repository.RunningSubscription("users.id")
+		if !*f.Premium {
+			running = "NOT " + running
+		}
+		q = q.Where(running)
 	}
 
 	var total int64
@@ -50,6 +54,7 @@ func (r *backofficeRepository) ListUsers(ctx context.Context, f repository.Admin
 	err := q.
 		Preload("Photos", "is_main = TRUE").
 		Preload("Photos.Media").
+		Preload("Subscriptions", repository.RunningSubscriptionPreload).
 		Order("created_at DESC").Offset(page.Offset()).Limit(page.Size).
 		Find(&users).Error
 	return users, total, err
@@ -92,14 +97,10 @@ func (r *backofficeRepository) GrantSubscription(ctx context.Context, userID, pl
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		sub := entities.UserSubscription{UserID: userID, PlanID: planID, StartedAt: now, ExpiredAt: until, IsActive: true, Source: entities.SubscriptionAdmin}
 		// One subscription row per user: replace plan and period.
-		if err := tx.Clauses(clause.OnConflict{
+		return tx.Clauses(clause.OnConflict{
 			Columns:   []clause.Column{{Name: "user_id"}},
 			DoUpdates: clause.AssignmentColumns([]string{"plan_id", "started_at", "expired_at", "is_active", "source", "promotion_id", "deleted_at", "updated_at"}),
-		}).Create(&sub).Error; err != nil {
-			return err
-		}
-		return tx.Model(&entities.User{}).Where("id = ?", userID).
-			Updates(map[string]any{"is_premium": true, "updated_at": now}).Error
+		}).Create(&sub).Error
 	})
 }
 

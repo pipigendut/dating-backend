@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/pipigendut/dating-backend/internal/entities"
+	"github.com/pipigendut/dating-backend/internal/repository"
 	"github.com/pipigendut/dating-backend/internal/repository/impl"
 )
 
@@ -134,9 +135,9 @@ func TestRedeemingACodeGivesItsRewards(t *testing.T) {
 		t.Fatalf("crushes = %d, want 10", c)
 	}
 	var premium bool
-	f.db.Model(&entities.User{}).Select("is_premium").Where("id = ?", u.ID).Scan(&premium)
+	f.db.Raw("SELECT "+repository.RunningSubscription("?"), u.ID).Scan(&premium)
 	if !premium {
-		t.Fatal("the user is not marked premium")
+		t.Fatal("the user is not premium")
 	}
 }
 

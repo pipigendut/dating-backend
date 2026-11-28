@@ -99,8 +99,8 @@ func NewSwipeService(
 	}
 }
 
-// withRanking fills the ranking configs into a candidate query: the bonus of
-// premium and boosted profiles and of those who sent the swiper a crush, and
+// withRanking fills the ranking configs into a candidate query: whether a
+// user is premium, the bonus of premium and boosted profiles and of those who sent the swiper a crush, and
 // how much the score weighs against chance. They are numbers read from the
 // configs and the swiper's id, never user input.
 func (s *swipeService) withRanking(query string, swiperEntityID uuid.UUID) string {
@@ -114,6 +114,8 @@ func (s *swipeService) withRanking(query string, swiperEntityID uuid.UUID) strin
 		"{{random_weight}}", num("random_weight"),
 		"{{crush_score_bonus}}", num("crush_score_bonus"),
 		"{{swiper_entity}}", swiperEntityID.String(),
+		"{{premium_u}}", repository.RunningSubscription("u.id"),
+		"{{premium_uo}}", repository.RunningSubscription("uo.id"),
 	).Replace(query)
 }
 
@@ -179,7 +181,7 @@ func (s *swipeService) GetSwipeUserCandidates(ctx context.Context, userID uuid.U
 				e.id,
 				(
 					GREATEST(0, 100 - EXTRACT(EPOCH FROM (NOW() - COALESCE(u.last_active_at, e.updated_at)))/3600) +
-					CASE WHEN u.is_premium = true THEN {{premium_score}} ELSE 0 END +
+					CASE WHEN {{premium_u}} THEN {{premium_score}} ELSE 0 END +
 					CASE WHEN EXISTS (SELECT 1 FROM entity_boosts eb WHERE eb.entity_id = e.id AND eb.expires_at > NOW()) THEN {{boost_score}} ELSE 0 END -
 					CASE WHEN ru.id IS NOT NULL THEN 1000 ELSE 0 END +
 					-- They sent the swiper a crush: show them early.
@@ -270,7 +272,7 @@ func (s *swipeService) GetSwipeUserCandidates(ctx context.Context, userID uuid.U
 			NOW() - ri.last_shown > (
 				CASE 
 					WHEN EXISTS (SELECT 1 FROM entity_boosts eb WHERE eb.entity_id = e.id AND eb.expires_at > NOW()) THEN CAST(? AS FLOAT) * INTERVAL '1 minute'
-					WHEN u.is_premium = true THEN CAST(? AS FLOAT) * INTERVAL '1 minute'
+					WHEN {{premium_u}} THEN CAST(? AS FLOAT) * INTERVAL '1 minute'
 					ELSE CAST(? AS FLOAT) * INTERVAL '1 minute'
 				END
 			)
@@ -321,7 +323,7 @@ func (s *swipeService) GetSwipeUserCandidates(ctx context.Context, userID uuid.U
 			Preload("InterestedGenders").
 			Preload("Interests").
 			Preload("Languages").
-			Preload("Subscriptions", "is_active = ?", true).
+			Preload("Subscriptions", repository.RunningSubscriptionPreload).
 			Preload("Subscriptions.Plan").
 			Preload("Consumables").
 			First(&u, "entity_id = ?", ent.ID).Error
@@ -408,7 +410,7 @@ func (s *swipeService) GetSwipeGroupCandidates(ctx context.Context, userID uuid.
 				e.id,
 				(
 					GREATEST(0, 100 - EXTRACT(EPOCH FROM (NOW() - COALESCE(u.last_active_at, uo.last_active_at, e.updated_at)))/3600) +
-					CASE WHEN (u.is_premium = true OR uo.is_premium = true) THEN {{premium_score}} ELSE 0 END +
+					CASE WHEN ({{premium_u}} OR {{premium_uo}}) THEN {{premium_score}} ELSE 0 END +
 					CASE WHEN EXISTS (SELECT 1 FROM entity_boosts eb WHERE eb.entity_id = e.id AND eb.expires_at > NOW()) THEN {{boost_score}} ELSE 0 END -
 					CASE WHEN ru.id IS NOT NULL THEN 1000 ELSE 0 END +
 					-- They sent the swiper a crush: show them early.
@@ -516,7 +518,7 @@ func (s *swipeService) GetSwipeGroupCandidates(ctx context.Context, userID uuid.
 			NOW() - ri.last_shown > (
 				CASE 
 					WHEN EXISTS (SELECT 1 FROM entity_boosts eb WHERE eb.entity_id = e.id AND eb.expires_at > NOW()) THEN CAST(? AS FLOAT) * INTERVAL '1 minute'
-					WHEN u.is_premium = true THEN CAST(? AS FLOAT) * INTERVAL '1 minute'
+					WHEN {{premium_u}} THEN CAST(? AS FLOAT) * INTERVAL '1 minute'
 					ELSE CAST(? AS FLOAT) * INTERVAL '1 minute'
 				END
 			)
@@ -582,7 +584,7 @@ func (s *swipeService) GetSwipeGroupCandidates(ctx context.Context, userID uuid.
 				Preload("InterestedGenders").
 				Preload("Interests").
 				Preload("Languages").
-				Preload("Subscriptions", "is_active = ?", true).
+				Preload("Subscriptions", repository.RunningSubscriptionPreload).
 				Preload("Subscriptions.Plan").
 				Preload("Consumables").
 				First(&u, "entity_id = ?", ent.ID).Error
@@ -935,7 +937,7 @@ func (s *swipeService) getUserEntityIDs(ctx context.Context, userID uuid.UUID) [
 // for premium users. Crushes are never held back.
 func (s *swipeService) likeDelayMinutes(ctx context.Context, userID uuid.UUID) int {
 	var premium bool
-	s.db.WithContext(ctx).Model(&entities.User{}).Select("is_premium").Where("id = ?", userID).Scan(&premium)
+	s.db.WithContext(ctx).Raw("SELECT "+repository.RunningSubscription("?"), userID).Scan(&premium)
 	if premium {
 		return s.config.Int("incoming_like_delay_premium")
 	}

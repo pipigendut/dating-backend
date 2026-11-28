@@ -30,7 +30,6 @@ type User struct {
 	Longitude          *float64   `gorm:"index"`
 	GenderID           *uuid.UUID `gorm:"type:uuid;index"`
 	RelationshipTypeID *uuid.UUID `gorm:"type:uuid;index"`
-	IsPremium          bool       `gorm:"default:false;index"`
 	LastActiveAt       time.Time  `gorm:"index"`
 	// ShowActive: the people this user chats with see when they are online or
 	// were last active; when off, this user does not see theirs either.

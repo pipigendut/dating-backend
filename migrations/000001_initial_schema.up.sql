@@ -594,7 +594,6 @@ CREATE TABLE users (
     longitude double precision,
     gender_id uuid,
     relationship_type_id uuid,
-    is_premium boolean DEFAULT false,
     last_active_at timestamp with time zone,
     show_active boolean DEFAULT true NOT NULL,
     status text,
@@ -1204,8 +1203,6 @@ CREATE INDEX idx_users_entity_id ON users USING btree (entity_id);
 CREATE INDEX idx_users_gender_id ON users USING btree (gender_id);
 
 CREATE INDEX idx_users_height_cm ON users USING btree (height_cm);
-
-CREATE INDEX idx_users_is_premium ON users USING btree (is_premium);
 
 CREATE INDEX idx_users_last_active_at ON users USING btree (last_active_at);
 
