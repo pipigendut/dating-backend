@@ -18,8 +18,10 @@ type FeatureRequest struct {
 }
 
 type SavePlanRequest struct {
-	Name     string           `json:"name" binding:"required"`
-	IsActive bool             `json:"is_active"`
+	Name     string `json:"name" binding:"required"`
+	IsActive bool   `json:"is_active"`
+	// Rank orders the plans by tier, higher is more (Plus 1, Premium 2, Ultimate 3).
+	Rank     int              `json:"rank" binding:"min=0,max=100"`
 	Prices   []PriceRequest   `json:"prices"`
 	Features []FeatureRequest `json:"features"`
 }

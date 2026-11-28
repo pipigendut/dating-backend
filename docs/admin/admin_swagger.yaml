@@ -966,6 +966,12 @@ definitions:
         items:
           $ref: '#/definitions/admindto.PriceRequest'
         type: array
+      rank:
+        description: Rank orders the plans by tier, higher is more (Plus 1, Premium
+          2, Ultimate 3).
+        maximum: 100
+        minimum: 0
+        type: integer
     required:
     - name
     type: object
@@ -1397,6 +1403,11 @@ definitions:
         items:
           $ref: '#/definitions/entities.SubscriptionPrice'
         type: array
+      rank:
+        description: |-
+          Rank orders the plans by tier (higher is more): a promotion never moves
+          a subscriber to a lower plan.
+        type: integer
       updated_at:
         type: string
     type: object

@@ -579,6 +579,27 @@ definitions:
     - email
     - google_id
     type: object
+  dtov1.GrantedReward:
+    properties:
+      amount:
+        type: integer
+      days:
+        type: integer
+      item_type:
+        enum:
+        - boost
+        - crush
+        type: string
+      kind:
+        enum:
+        - subscription
+        - consumable
+        type: string
+      plan:
+        type: string
+      until:
+        type: string
+    type: object
   dtov1.GroupResponse:
     properties:
       created_by:
@@ -799,6 +820,25 @@ definitions:
         type: boolean
       user_id:
         type: string
+    type: object
+  dtov1.RedeemCodeRequest:
+    properties:
+      code:
+        maxLength: 64
+        type: string
+    required:
+    - code
+    type: object
+  dtov1.RedeemCodeResponse:
+    properties:
+      description:
+        type: string
+      promotion:
+        type: string
+      rewards:
+        items:
+          $ref: '#/definitions/dtov1.GrantedReward'
+        type: array
     type: object
   dtov1.RefreshTokenRequest:
     properties:
@@ -2872,6 +2912,49 @@ paths:
       summary: Get current user's subscription status and features
       tags:
       - Monetization
+  /promotions/redeem:
+    post:
+      consumes:
+      - application/json
+      description: 'Gives the rewards of the promotion behind the code: days of a
+        plan (added to a running subscription, never moving to a lower plan) and boosts
+        or crushes.'
+      parameters:
+      - description: Code
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dtov1.RedeemCodeRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dtov1.RedeemCodeResponse'
+              type: object
+        "404":
+          description: Not a valid code, or it has ended
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+        "409":
+          description: Already used by this user as often as allowed
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+        "410":
+          description: Used up
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - BearerAuth: []
+      summary: Redeem a promo code
+      tags:
+      - promotions
   /reports:
     post:
       consumes:

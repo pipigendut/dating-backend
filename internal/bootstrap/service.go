@@ -30,6 +30,7 @@ type Services struct {
 	Verify             *services.VerificationService
 	Chat               services.ChatService
 	Presence           services.PresenceService
+	Promotion          services.PromotionService
 	Entity             services.EntityService
 	Group              services.GroupService
 	Subscription       services.SubscriptionService
@@ -94,7 +95,7 @@ func initServices(infra *Infrastructure, repos *Repositories, asynqClient *asynq
 		notifySvc = services.NewNotificationService(asynqClient, repos.Redis)
 	}
 
-	promotionSvc := services.NewPromotionService(repos.Subscription, repos.User, configSvc)
+	promotionSvc := services.NewPromotionService(infra.DB)
 	userSvc := services.NewUserService(repos.User, repos.Job, repos.Session, asynqClient, mediaSvc, chatHub, repos.Event)
 	authSvc := services.NewAuthService(repos.User, repos.Session, repos.Device, repos.Entity, mediaSvc, promotionSvc)
 	masterSvc := services.NewMasterService(repos.Master)
@@ -139,6 +140,7 @@ func initServices(infra *Infrastructure, repos *Repositories, asynqClient *asynq
 		Verify:             verifySvc,
 		Chat:               chatSvc,
 		Presence:           services.NewPresenceService(repos.Presence, repos.Redis, chatSvc),
+		Promotion:          promotionSvc,
 		Entity:             entitySvc,
 		Group:              groupSvc,
 		Subscription:       subscriptionService,

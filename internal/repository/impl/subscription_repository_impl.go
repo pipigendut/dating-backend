@@ -8,7 +8,6 @@ import (
 	"github.com/pipigendut/dating-backend/internal/entities"
 	"github.com/pipigendut/dating-backend/internal/repository"
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
 type subscriptionRepository struct {
@@ -52,39 +51,12 @@ func (r *subscriptionRepository) GetConsumables(ctx context.Context, userID uuid
 	return consumables, err
 }
 
-func (r *subscriptionRepository) UpdateConsumable(ctx context.Context, userID uuid.UUID, consumableType string, delta int) error {
-	now := time.Now()
-	cons := entities.UserConsumable{
-		UserID:   userID,
-		ItemType: consumableType,
-		Amount:   delta,
-	}
-
-	if delta < 0 {
-		// If decreasing, we MUST check existing balance first
-		return r.db.Transaction(func(tx *gorm.DB) error {
-			var existing entities.UserConsumable
-			if err := tx.Where("user_id = ? AND item_type = ?", userID, consumableType).First(&existing).Error; err != nil {
-				return err
-			}
-			if existing.Amount+delta < 0 {
-				return gorm.ErrRecordNotFound // Insufficient
-			}
-			return tx.Model(&existing).Updates(map[string]interface{}{
-				"amount":       existing.Amount + delta,
-				"last_used_at": &now,
-			}).Error
-		})
-	}
-
-	// If increasing (like for promotions), we use Upsert (OnConflict)
-	return r.db.Clauses(clause.OnConflict{
-		Columns: []clause.Column{{Name: "user_id"}, {Name: "item_type"}},
-		DoUpdates: clause.Assignments(map[string]interface{}{
-			"amount":     gorm.Expr("user_consumables.amount + ?", delta),
-			"updated_at": now,
-		}),
-	}).Create(&cons).Error
+func (r *subscriptionRepository) UseConsumable(ctx context.Context, userID uuid.UUID, itemType string) (bool, error) {
+	// One statement, so two uses at once cannot both take the last one.
+	res := r.db.WithContext(ctx).Model(&entities.UserConsumable{}).
+		Where("user_id = ? AND item_type = ? AND amount > 0", userID, itemType).
+		Updates(map[string]any{"amount": gorm.Expr("amount - 1"), "last_used_at": time.Now()})
+	return res.RowsAffected == 1, res.Error
 }
 
 func (r *subscriptionRepository) CreateEntityBoost(ctx context.Context, boost *entities.EntityBoost) error {
@@ -143,13 +115,4 @@ func (r *subscriptionRepository) GetConsumablePackageByID(ctx context.Context, i
 		Where("id = ? AND is_active = ?", id, true).
 		First(&pkg).Error
 	return &pkg, err
-}
-
-func (r *subscriptionRepository) CreateUserSubscription(ctx context.Context, sub *entities.UserSubscription) error {
-	return r.db.Transaction(func(tx *gorm.DB) error {
-		return tx.Clauses(clause.OnConflict{
-			Columns:   []clause.Column{{Name: "user_id"}},
-			DoUpdates: clause.AssignmentColumns([]string{"plan_id", "is_active", "updated_at"}),
-		}).Create(sub).Error
-	})
 }

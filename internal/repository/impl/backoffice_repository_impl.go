@@ -90,11 +90,11 @@ func (r *backofficeRepository) SetUserBan(ctx context.Context, id uuid.UUID, ban
 func (r *backofficeRepository) GrantSubscription(ctx context.Context, userID, planID uuid.UUID, until time.Time) error {
 	now := time.Now()
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		sub := entities.UserSubscription{UserID: userID, PlanID: planID, StartedAt: now, ExpiredAt: until, IsActive: true}
+		sub := entities.UserSubscription{UserID: userID, PlanID: planID, StartedAt: now, ExpiredAt: until, IsActive: true, Source: entities.SubscriptionAdmin}
 		// One subscription row per user: replace plan and period.
 		if err := tx.Clauses(clause.OnConflict{
 			Columns:   []clause.Column{{Name: "user_id"}},
-			DoUpdates: clause.AssignmentColumns([]string{"plan_id", "started_at", "expired_at", "is_active", "deleted_at", "updated_at"}),
+			DoUpdates: clause.AssignmentColumns([]string{"plan_id", "started_at", "expired_at", "is_active", "source", "promotion_id", "deleted_at", "updated_at"}),
 		}).Create(&sub).Error; err != nil {
 			return err
 		}
@@ -210,7 +210,7 @@ func NewCatalogRepository(db *gorm.DB) repository.CatalogRepository {
 
 func (r *catalogRepository) ListPlans(ctx context.Context) ([]entities.SubscriptionPlan, error) {
 	var plans []entities.SubscriptionPlan
-	err := r.db.WithContext(ctx).Preload("Prices").Preload("Features").Order("name ASC").Find(&plans).Error
+	err := r.db.WithContext(ctx).Preload("Prices").Preload("Features").Order("rank DESC, name ASC").Find(&plans).Error
 	return plans, err
 }
 

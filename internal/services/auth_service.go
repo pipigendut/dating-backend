@@ -374,7 +374,7 @@ func (u *AuthService) LoginWithGoogle(dto GoogleLoginDTO) (string, string, *enti
 		// Apply registration promotion for NEW users only
 		if user == nil || !user.DeletedAt.Valid {
 			go func() {
-				_ = u.promotionService.HandleRegistrationPromotion(context.Background(), newUser.ID)
+				u.promotionService.GrantRegistration(context.Background(), newUser.ID)
 			}()
 		}
 	}
@@ -598,7 +598,7 @@ func (u *AuthService) RegisterEmail(dto RegisterEmailDTO) (string, string, *enti
 		// Apply registration promotion for NEW users only
 		if existingUser == nil {
 			go func() {
-				_ = u.promotionService.HandleRegistrationPromotion(context.Background(), user.ID)
+				u.promotionService.GrantRegistration(context.Background(), user.ID)
 			}()
 		}
 	}

@@ -214,6 +214,9 @@ type SubscriptionPlan struct {
 	BaseModel
 	Name     string `gorm:"uniqueIndex;not null" json:"name"`
 	IsActive bool   `gorm:"default:true" json:"is_active"`
+	// Rank orders the plans by tier (higher is more): a promotion never moves
+	// a subscriber to a lower plan.
+	Rank int `gorm:"not null;default:0" json:"rank"`
 
 	Features []SubscriptionPlanFeature `gorm:"foreignKey:PlanID;constraint:OnDelete:CASCADE" json:"features"`
 	Prices   []SubscriptionPrice       `gorm:"foreignKey:PlanID;constraint:OnDelete:CASCADE" json:"prices"`
@@ -240,6 +243,15 @@ type SubscriptionPlanFeature struct {
 	Amount       int       `gorm:"default:0" json:"amount"`
 }
 
+// SubscriptionSource is where a subscription came from.
+type SubscriptionSource string
+
+const (
+	SubscriptionPaid  SubscriptionSource = "paid"
+	SubscriptionAdmin SubscriptionSource = "admin"
+	SubscriptionPromo SubscriptionSource = "promo"
+)
+
 type UserSubscription struct {
 	SoftDeleteModel
 	UserID    uuid.UUID `gorm:"type:uuid;uniqueIndex:idx_user_subs;not null" json:"user_id"`
@@ -247,6 +259,10 @@ type UserSubscription struct {
 	StartedAt time.Time `gorm:"index" json:"started_at"`
 	ExpiredAt time.Time `gorm:"index" json:"expired_at"`
 	IsActive  bool      `gorm:"default:true;index" json:"is_active"`
+	// Source is where the subscription came from; PromotionID the promotion
+	// when it was one.
+	Source      SubscriptionSource `gorm:"type:varchar(10);not null" json:"source"`
+	PromotionID *uuid.UUID         `gorm:"type:uuid" json:"promotion_id,omitempty"`
 
 	Plan *SubscriptionPlan `gorm:"foreignKey:PlanID" json:"plan,omitempty"`
 }

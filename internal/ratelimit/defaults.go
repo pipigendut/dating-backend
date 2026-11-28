@@ -48,8 +48,11 @@ var Defaults = map[string]Default{
 	"verification":          user(10, time.Hour), // each attempt may run the face matcher
 	"notification-settings": user(60, time.Minute),
 	"active-status":         user(20, time.Minute), // each switch tells everyone the user chats with
-	"device":                user(20, time.Minute),
-	"media-upload":          user(60, time.Minute),
+	// Against guessing promo codes: per user and per address.
+	"promo-redeem":    user(10, time.Hour),
+	"promo-redeem-ip": ip(30, time.Hour),
+	"device":          user(20, time.Minute),
+	"media-upload":    user(60, time.Minute),
 
 	"swipe":        user(60, time.Minute), // faster than a person can swipe: a script
 	"unmatch":      user(30, time.Minute), // unmatch and unlike

@@ -166,7 +166,6 @@ var configSpecs = map[string]configSpec{
 	"crush_score_bonus":                   {"Ranking bonus in your deck for someone who sent you a crush, so you see them early", nil, "number"},
 	"score_weight":                        {"Weight of the ranking score in the deck order (0-1)", nil, "number"},
 	"random_weight":                       {"Weight of randomness in the deck order (0-1)", nil, "number"},
-	"register_promotion":                  {"Give new users the registration promotion", nil, "bool"},
 	ratelimit.ConfigKey:                   {"Rate limit overrides by scope; scopes not listed keep their default. Edit them under Rate limits.", nil, "json"},
 }
 
@@ -346,6 +345,7 @@ type FeatureInput struct {
 type SavePlanInput struct {
 	Name     string
 	IsActive bool
+	Rank     int
 	Prices   []PriceInput
 	Features []FeatureInput
 }
@@ -405,6 +405,7 @@ func (s *CatalogService) savePlan(ctx context.Context, actor Actor, plan *entiti
 	}
 	plan.Name = name
 	plan.IsActive = in.IsActive
+	plan.Rank = in.Rank
 
 	plan.Prices = plan.Prices[:0]
 	seenDuration := map[string]bool{}

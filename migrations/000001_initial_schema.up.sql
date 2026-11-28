@@ -480,7 +480,8 @@ CREATE TABLE subscription_plans (
     created_at timestamp with time zone,
     updated_at timestamp with time zone,
     name character varying(255) NOT NULL,
-    is_active boolean DEFAULT true
+    is_active boolean DEFAULT true,
+    rank integer DEFAULT 0 NOT NULL
 );
 
 CREATE TABLE subscription_prices (
@@ -583,7 +584,10 @@ CREATE TABLE user_subscriptions (
     plan_id uuid NOT NULL,
     started_at timestamp with time zone,
     expired_at timestamp with time zone,
-    is_active boolean DEFAULT true
+    is_active boolean DEFAULT true,
+    source character varying(10) NOT NULL,
+    promotion_id uuid,
+    CONSTRAINT user_subscriptions_source_check CHECK (((source)::text = ANY ((ARRAY['paid'::character varying, 'admin'::character varying, 'promo'::character varying])::text[])))
 );
 
 CREATE TABLE users (
@@ -1537,6 +1541,108 @@ ALTER TABLE ONLY verification_requests
 
 ALTER TABLE ONLY verification_requests
     ADD CONSTRAINT verification_requests_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
+
+-- Promotions: what is given (rewards) and on which terms; codes the app
+-- user types to claim one; and who claimed what.
+
+CREATE TABLE promotions (
+    id uuid NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL,
+    name text NOT NULL,
+    description text DEFAULT ''::text NOT NULL,
+    trigger character varying(20) NOT NULL,
+    starts_at timestamp with time zone,
+    ends_at timestamp with time zone,
+    is_active boolean DEFAULT true NOT NULL,
+    max_total integer,
+    max_per_user integer,
+    CONSTRAINT promotions_trigger_check CHECK (((trigger)::text = ANY ((ARRAY['code'::character varying, 'registration'::character varying])::text[]))),
+    CONSTRAINT promotions_limits_check CHECK (((max_total IS NULL OR max_total > 0) AND (max_per_user IS NULL OR max_per_user > 0))),
+    CONSTRAINT promotions_period_check CHECK ((starts_at IS NULL OR ends_at IS NULL OR starts_at < ends_at))
+);
+
+ALTER TABLE ONLY promotions
+    ADD CONSTRAINT promotions_pkey PRIMARY KEY (id);
+
+CREATE TABLE promotion_rewards (
+    id uuid NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL,
+    promotion_id uuid NOT NULL,
+    kind character varying(20) NOT NULL,
+    plan_id uuid,
+    days integer,
+    item_type character varying(20),
+    amount integer,
+    CONSTRAINT promotion_rewards_kind_check CHECK ((((kind)::text = 'subscription'::text AND plan_id IS NOT NULL AND days > 0 AND item_type IS NULL AND amount IS NULL) OR ((kind)::text = 'consumable'::text AND plan_id IS NULL AND days IS NULL AND (item_type)::text = ANY ((ARRAY['boost'::character varying, 'crush'::character varying])::text[]) AND amount > 0)))
+);
+
+ALTER TABLE ONLY promotion_rewards
+    ADD CONSTRAINT promotion_rewards_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY promotion_rewards
+    ADD CONSTRAINT promotion_rewards_promotion_id_fkey FOREIGN KEY (promotion_id) REFERENCES promotions(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY promotion_rewards
+    ADD CONSTRAINT promotion_rewards_plan_id_fkey FOREIGN KEY (plan_id) REFERENCES subscription_plans(id);
+
+CREATE INDEX idx_promotion_rewards_promotion_id ON promotion_rewards USING btree (promotion_id);
+
+-- Codes are stored upper case; the app's input is normalised the same way.
+CREATE TABLE promo_codes (
+    id uuid NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL,
+    promotion_id uuid NOT NULL,
+    code character varying(64) NOT NULL,
+    max_redemptions integer,
+    is_active boolean DEFAULT true NOT NULL,
+    CONSTRAINT promo_codes_code_check CHECK (((code)::text = upper((code)::text) AND length((code)::text) >= 4)),
+    CONSTRAINT promo_codes_max_redemptions_check CHECK ((max_redemptions IS NULL OR max_redemptions > 0))
+);
+
+ALTER TABLE ONLY promo_codes
+    ADD CONSTRAINT promo_codes_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY promo_codes
+    ADD CONSTRAINT promo_codes_code_key UNIQUE (code);
+
+ALTER TABLE ONLY promo_codes
+    ADD CONSTRAINT promo_codes_promotion_id_fkey FOREIGN KEY (promotion_id) REFERENCES promotions(id) ON DELETE CASCADE;
+
+CREATE INDEX idx_promo_codes_promotion_id ON promo_codes USING btree (promotion_id);
+
+CREATE TABLE promotion_redemptions (
+    id uuid NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL,
+    promotion_id uuid NOT NULL,
+    promo_code_id uuid,
+    user_id uuid NOT NULL,
+    rewards jsonb NOT NULL
+);
+
+ALTER TABLE ONLY promotion_redemptions
+    ADD CONSTRAINT promotion_redemptions_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY promotion_redemptions
+    ADD CONSTRAINT promotion_redemptions_promotion_id_fkey FOREIGN KEY (promotion_id) REFERENCES promotions(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY promotion_redemptions
+    ADD CONSTRAINT promotion_redemptions_promo_code_id_fkey FOREIGN KEY (promo_code_id) REFERENCES promo_codes(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY promotion_redemptions
+    ADD CONSTRAINT promotion_redemptions_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
+
+CREATE INDEX idx_promotion_redemptions_promotion_user ON promotion_redemptions USING btree (promotion_id, user_id);
+
+CREATE INDEX idx_promotion_redemptions_promo_code_id ON promotion_redemptions USING btree (promo_code_id);
+
+CREATE INDEX idx_promotion_redemptions_user_id ON promotion_redemptions USING btree (user_id);
+
+ALTER TABLE ONLY user_subscriptions
+    ADD CONSTRAINT user_subscriptions_promotion_id_fkey FOREIGN KEY (promotion_id) REFERENCES promotions(id) ON DELETE SET NULL;
 
 -- Blocking, used by discovery, likes and chats (they read the tables above).
 

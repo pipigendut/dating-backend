@@ -96,20 +96,7 @@ func (s *subscriptionService) GetConsumables(ctx context.Context, userID uuid.UU
 }
 
 func (s *subscriptionService) UseConsumable(ctx context.Context, userID uuid.UUID, consumableType string) (bool, error) {
-	consumables, err := s.GetConsumables(ctx, userID)
-	if err != nil {
-		return false, err
-	}
-
-	if val, ok := consumables[consumableType]; ok && val > 0 {
-		err := s.repo.UpdateConsumable(ctx, userID, consumableType, -1)
-		if err != nil {
-			return false, err
-		}
-		return true, nil
-	}
-
-	return false, nil
+	return s.repo.UseConsumable(ctx, userID, consumableType)
 }
 
 func (s *subscriptionService) IsBoosted(ctx context.Context, entityID uuid.UUID) (bool, *time.Time, error) {

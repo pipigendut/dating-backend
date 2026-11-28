@@ -107,15 +107,15 @@ func SeedMasterData(db *gorm.DB) error {
 		ultimateID := uuid.MustParse("d0000000-0000-0000-0000-000000000003")
 
 		plans := []entities.SubscriptionPlan{
-			{BaseModel: entities.BaseModel{ID: plusID}, Name: "Plus", IsActive: true},
-			{BaseModel: entities.BaseModel{ID: premiumID}, Name: "Premium", IsActive: true},
-			{BaseModel: entities.BaseModel{ID: ultimateID}, Name: "Ultimate", IsActive: true},
+			{BaseModel: entities.BaseModel{ID: plusID}, Name: "Plus", IsActive: true, Rank: 1},
+			{BaseModel: entities.BaseModel{ID: premiumID}, Name: "Premium", IsActive: true, Rank: 2},
+			{BaseModel: entities.BaseModel{ID: ultimateID}, Name: "Ultimate", IsActive: true, Rank: 3},
 		}
 
 		for _, p := range plans {
 			if err := tx.Clauses(clause.OnConflict{
 				Columns:   []clause.Column{{Name: "id"}},
-				DoUpdates: clause.AssignmentColumns([]string{"name", "is_active", "updated_at"}),
+				DoUpdates: clause.AssignmentColumns([]string{"name", "is_active", "rank", "updated_at"}),
 			}).Create(&p).Error; err != nil {
 				return err
 			}

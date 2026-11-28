@@ -562,7 +562,7 @@ func (h *Handler) ResetConfigs(c *gin.Context) {
 // ---- catalog -------------------------------------------------------------------
 
 func planInput(req admindto.SavePlanRequest) adminsvc.SavePlanInput {
-	in := adminsvc.SavePlanInput{Name: req.Name, IsActive: req.IsActive}
+	in := adminsvc.SavePlanInput{Name: req.Name, IsActive: req.IsActive, Rank: req.Rank}
 	for _, p := range req.Prices {
 		in.Prices = append(in.Prices, adminsvc.PriceInput{DurationType: p.DurationType, Price: p.Price, Currency: p.Currency, ExternalSlug: p.ExternalSlug})
 	}

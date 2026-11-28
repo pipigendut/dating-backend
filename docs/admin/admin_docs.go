@@ -5206,6 +5206,12 @@ const docTemplateadmin = `{
                     "items": {
                         "$ref": "#/definitions/admindto.PriceRequest"
                     }
+                },
+                "rank": {
+                    "description": "Rank orders the plans by tier, higher is more (Plus 1, Premium 2, Ultimate 3).",
+                    "type": "integer",
+                    "maximum": 100,
+                    "minimum": 0
                 }
             }
         },
@@ -5850,6 +5856,10 @@ const docTemplateadmin = `{
                     "items": {
                         "$ref": "#/definitions/entities.SubscriptionPrice"
                     }
+                },
+                "rank": {
+                    "description": "Rank orders the plans by tier (higher is more): a promotion never moves\na subscriber to a lower plan.",
+                    "type": "integer"
                 },
                 "updated_at": {
                     "type": "string"

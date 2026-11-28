@@ -198,10 +198,6 @@ func (r *userRepo) MarkActive(userID uuid.UUID, at time.Time) error {
 	return r.db.Model(&entities.User{}).Where("id = ?", userID).UpdateColumn("last_active_at", at).Error
 }
 
-func (r *userRepo) UpdatePremiumStatus(id uuid.UUID, isPremium bool) error {
-	return r.db.Model(&entities.User{}).Where("id = ?", id).Update("is_premium", isPremium).Error
-}
-
 func (r *userRepo) Delete(id uuid.UUID) error {
 	user := entities.User{}
 	user.ID = id
