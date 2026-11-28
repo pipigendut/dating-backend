@@ -6,14 +6,12 @@ import (
 	"errors"
 	"log"
 	"net/http"
-	"net/url"
-	"os"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
 	"github.com/pipigendut/dating-backend/internal/entities"
+	"github.com/pipigendut/dating-backend/internal/origins"
 	"github.com/pipigendut/dating-backend/internal/services"
 	"github.com/pipigendut/dating-backend/internal/websocket/message"
 )
@@ -47,35 +45,11 @@ var upgrader = websocket.Upgrader{
 	CheckOrigin:     checkOrigin,
 }
 
-// checkOrigin decides whether a WebSocket handshake may proceed based on its
-// Origin header. Requests without an Origin, or whose Origin is the server's
-// own host (what native mobile clients send), are always allowed. Other
-// origins must be listed in WS_ALLOWED_ORIGINS (comma-separated, "*" allows
-// any). Outside production an unset WS_ALLOWED_ORIGINS allows any origin.
+// checkOrigin lets a WebSocket handshake proceed from no browser at all (no
+// Origin header: native apps) or from an origin the API allows.
 func checkOrigin(r *http.Request) bool {
 	origin := r.Header.Get("Origin")
-	if origin == "" {
-		return true
-	}
-	u, err := url.Parse(origin)
-	if err != nil {
-		return false
-	}
-	if strings.EqualFold(u.Host, r.Host) {
-		return true
-	}
-
-	allowed := strings.TrimSpace(os.Getenv("WS_ALLOWED_ORIGINS"))
-	if allowed == "" {
-		return os.Getenv("APP_ENV") != "production"
-	}
-	for _, a := range strings.Split(allowed, ",") {
-		a = strings.TrimSpace(a)
-		if a == "*" || strings.EqualFold(a, origin) {
-			return true
-		}
-	}
-	return false
+	return origin == "" || origins.Allowed(origin, r.Host)
 }
 
 // Upgrade upgrades an HTTP connection to a WebSocket connection.

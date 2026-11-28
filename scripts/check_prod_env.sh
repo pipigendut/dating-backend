@@ -90,17 +90,7 @@ for old in STORAGE_PROVIDER S3_ACCESS_KEY S3_SECRET_KEY S3_ENDPOINT S3_REGION S3
     has "$old" && warn "$old is no longer read; use STORAGES and STORAGE_<NAME>_* (see .env.example)"
 done
 
-# Face verification assets moved under lib/face-verification/.
-if has ONNX_MODEL_PATH || has ONNXRUNTIME_SHARED_LIBRARY_PATH; then
-    for key in ONNX_MODEL_PATH ONNXRUNTIME_SHARED_LIBRARY_PATH; do
-        path="$(value "$key")"
-        if [ -n "$path" ] && ! echo "$path" | grep -q "lib/face-verification/"; then
-            fail "$key=$path points at the old location; it now lives under ./lib/face-verification/"
-        fi
-    done
-fi
-
-[ -n "$(value WS_ALLOWED_ORIGINS)" ] || echo "ℹ️  WS_ALLOWED_ORIGINS is empty: only the app's own host may open WebSockets from a browser (native apps are unaffected)"
+[ -n "$(value ALLOWED_ORIGINS)" ] || echo "ℹ️  ALLOWED_ORIGINS is empty: no browser origin (e.g. the web app) may use the API; native apps are unaffected"
 
 echo
 if [ "$errors" -gt 0 ]; then

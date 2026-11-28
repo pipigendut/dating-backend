@@ -62,6 +62,8 @@ func NewApp() *App {
 	adminHandler, adminAuth := initAdmin(infra, repos, svcs, chatHub)
 
 	r := gin.Default()
+	// The web app is served from its own origin.
+	r.Use(middleware.CORS())
 	configureTrustedProxies(r)
 
 	// Middleware setup
