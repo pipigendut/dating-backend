@@ -27,5 +27,6 @@ func initHandlersV1(infra *Infrastructure, repos *Repositories, svcs *Services) 
 		Block:        handlerv1.NewBlockHandler(svcs.Block, svcs.Media),
 		Report:       handlerv1.NewReportHandler(svcs.Report, svcs.Media),
 		Event:        handlerv1.NewEventHandler(svcs.Event, svcs.Media),
+		Page:         handlerv1.NewPageHandler(svcs.Config),
 	}
 }

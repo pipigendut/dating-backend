@@ -3129,6 +3129,61 @@
                 }
             }
         },
+        "/pages/{key}": {
+            "get": {
+                "security": [
+                    {
+                        "BasicAuth": []
+                    }
+                ],
+                "description": "The HTML of a page config (help_page). The web app's build turns it into a static page.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "pages"
+                ],
+                "summary": "A website page written in the dashboard",
+                "parameters": [
+                    {
+                        "enum": [
+                            "help_page"
+                        ],
+                        "type": "string",
+                        "description": "Page",
+                        "name": "key",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/v1.PageResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/payments/methods": {
             "get": {
                 "security": [
@@ -6946,6 +7001,18 @@
                 "UserStatusActive",
                 "UserStatusBanned"
             ]
+        },
+        "v1.PageResponse": {
+            "type": "object",
+            "properties": {
+                "html": {
+                    "type": "string"
+                },
+                "key": {
+                    "type": "string",
+                    "example": "help_page"
+                }
+            }
         }
     },
     "securityDefinitions": {

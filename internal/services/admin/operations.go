@@ -137,9 +137,11 @@ func (s *MediaService) CompleteUpload(ctx context.Context, id uuid.UUID, meta se
 
 // ConfigEntry is one app config for the dashboard.
 type ConfigEntry struct {
-	Key         string          `json:"key"`
-	Value       json.RawMessage `json:"value" swaggertype:"object"`
-	Description string          `json:"description"`
+	Key   string          `json:"key"`
+	Value json.RawMessage `json:"value" swaggertype:"object"`
+	// Kind is how the dashboard edits it; empty for a key without a spec.
+	Kind        string `json:"kind" enums:"int,number,bool,string,json,html,text"`
+	Description string `json:"description"`
 	// Options lists the allowed values when there is a fixed set.
 	Options []string `json:"options,omitempty"`
 }
@@ -148,7 +150,7 @@ type ConfigEntry struct {
 type configSpec struct {
 	description string
 	options     []string
-	kind        string // "int", "number", "bool", "string", "json"
+	kind        string // "int", "number", "bool", "string", "json", "html", "text"
 }
 
 var configSpecs = map[string]configSpec{
@@ -174,7 +176,11 @@ var configSpecs = map[string]configSpec{
 	// WithEmail); these are every provider the server knows.
 	services.ConfigEmailProvider:         {"The provider that sends emails (codes, password resets). Only providers whose API key is set on the server are offered.", email.Codes, "string"},
 	services.ConfigEmailFallbackProvider: {"The provider that sends when the main one fails, or none", append([]string{services.EmailFallbackNone}, email.Codes...), "string"},
+	services.ConfigHelpPage:              {"The Help & Support page of the website (/help), opened from the app's Settings. Scripts and styles are removed. It is built into the web app: a change shows after the next web deploy.", nil, "html"},
 }
+
+// maxPageBytes bounds an html or text config.
+const maxPageBytes = 100 << 10
 
 // emailSender is what the dashboard needs from the email service.
 type emailSender interface {
@@ -280,7 +286,7 @@ func (s *ConfigService) List(ctx context.Context) ([]ConfigEntry, error) {
 			// Stored values should be JSON; show anything else as a string.
 			raw, _ = json.Marshal(value)
 		}
-		entries = append(entries, ConfigEntry{Key: key, Value: raw, Description: spec.description, Options: s.options(key)})
+		entries = append(entries, ConfigEntry{Key: key, Value: raw, Kind: spec.kind, Description: spec.description, Options: s.options(key)})
 	}
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Key < entries[j].Key })
 	return entries, nil
@@ -295,6 +301,11 @@ func (s *ConfigService) Update(ctx context.Context, actor Actor, key string, val
 	}
 	if err := validateConfigValue(key, value); err != nil {
 		return err
+	}
+	if configSpecs[key].kind == "html" {
+		var html string
+		_ = json.Unmarshal(value, &html)
+		value, _ = json.Marshal(services.SanitizePageHTML(html))
 	}
 	if opts := s.options(key); len(opts) < len(configSpecs[key].options) {
 		// A known provider without credentials on this server cannot send.
@@ -369,6 +380,14 @@ func validateConfigValue(key string, value json.RawMessage) error {
 	case "bool":
 		if _, ok := decoded.(bool); !ok {
 			return fmt.Errorf("%w: %s must be true or false", ErrValidation, key)
+		}
+	case "html", "text":
+		str, ok := decoded.(string)
+		if !ok {
+			return fmt.Errorf("%w: %s must be a string", ErrValidation, key)
+		}
+		if len(str) > maxPageBytes {
+			return fmt.Errorf("%w: %s is longer than %d KB", ErrValidation, key, maxPageBytes>>10)
 		}
 	case "string":
 		str, ok := decoded.(string)

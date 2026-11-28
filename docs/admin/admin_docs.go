@@ -7729,6 +7729,19 @@ const docTemplateadmin = `{
                 "key": {
                     "type": "string"
                 },
+                "kind": {
+                    "description": "Kind is how the dashboard edits it; empty for a key without a spec.",
+                    "type": "string",
+                    "enum": [
+                        "int",
+                        "number",
+                        "bool",
+                        "string",
+                        "json",
+                        "html",
+                        "text"
+                    ]
+                },
                 "options": {
                     "description": "Options lists the allowed values when there is a fixed set.",
                     "type": "array",

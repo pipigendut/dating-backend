@@ -28,6 +28,7 @@ type Handlers struct {
 	Block        *handlerv1.BlockHandler
 	Report       *handlerv1.ReportHandler
 	Event        *handlerv1.EventHandler
+	Page         *handlerv1.PageHandler
 }
 
 type RouterConfig struct {
@@ -65,4 +66,5 @@ func RegisterRoutes(r *gin.Engine, h *Handlers, cfg RouterConfig) {
 	registerEventRoutes(v1, h, cfg)
 	registerPromotionRoutes(v1, h, cfg)
 	registerAnnouncementRoutes(v1, h, cfg)
+	registerPageRoutes(v1, h, cfg)
 }

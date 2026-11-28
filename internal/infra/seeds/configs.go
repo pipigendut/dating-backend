@@ -43,6 +43,8 @@ var appConfigs = []entities.AppConfig{
 	// server (RESEND_API_KEY, ZEPTOMAIL_API_KEY, BREVO_API_KEY).
 	{Key: "email_provider", Value: `"resend"`},
 	{Key: "email_fallback_provider", Value: `"none"`},
+	// The website's Help & Support page (HTML), edited in the dashboard.
+	{Key: "help_page", Value: `"<h1>Help &amp; Support</h1>\n<p>Questions about your account, a payment or someone you met on Swipee? Write to us and we'll get back to you.</p>"`},
 }
 
 // devConfigs are the values development uses instead, to try things out

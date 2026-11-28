@@ -1961,6 +1961,18 @@ definitions:
         type: string
       key:
         type: string
+      kind:
+        description: Kind is how the dashboard edits it; empty for a key without a
+          spec.
+        enum:
+        - int
+        - number
+        - bool
+        - string
+        - json
+        - html
+        - text
+        type: string
       options:
         description: Options lists the allowed values when there is a fixed set.
         items:

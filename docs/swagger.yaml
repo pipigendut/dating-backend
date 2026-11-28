@@ -1551,6 +1551,14 @@ definitions:
     - UserStatusOnboarding
     - UserStatusActive
     - UserStatusBanned
+  v1.PageResponse:
+    properties:
+      html:
+        type: string
+      key:
+        example: help_page
+        type: string
+    type: object
 host: localhost:8080
 info:
   contact:
@@ -3446,6 +3454,39 @@ paths:
       summary: Get current user's subscription status and features
       tags:
       - Monetization
+  /pages/{key}:
+    get:
+      description: The HTML of a page config (help_page). The web app's build turns
+        it into a static page.
+      parameters:
+      - description: Page
+        enum:
+        - help_page
+        in: path
+        name: key
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.PageResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - BasicAuth: []
+      summary: A website page written in the dashboard
+      tags:
+      - pages
   /payments/methods:
     get:
       description: The platform is the X-Client-Platform header. A method of group
