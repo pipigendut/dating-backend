@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -35,9 +36,20 @@ const FeatureUnlimitedLikes = "unlimited_likes"
 // FeatureRewind is the plan feature that allows rewinding a pass.
 const FeatureRewind = "rewind"
 
+// FeaturePassportMode is the plan feature that lets a user search around a
+// location other than their own (Explorer Mode in the app).
+const FeaturePassportMode = "passport_mode"
+
+// defaultDistanceKm is the search radius when the filter has none.
+const defaultDistanceKm = 50
+
 type SwipeFilter struct {
-	SwiperEntityID    uuid.UUID
-	Distance          *int
+	SwiperEntityID uuid.UUID
+	Distance       *int
+	// StrictDistance keeps every candidate within Distance. Otherwise
+	// candidates within Distance come first and, once those run out, the
+	// nearest ones beyond it follow.
+	StrictDistance    bool
 	MinAge            *int
 	MaxAge            *int
 	Genders           []uuid.UUID
@@ -119,6 +131,54 @@ func (s *swipeService) withRanking(query string, swiperEntityID uuid.UUID) strin
 	).Replace(query)
 }
 
+// searchCenter returns the point candidates are searched around: the location
+// in the filter when the user's plan has passport_mode, otherwise owner's own
+// location (the swiper, or a group's creator). A location sent without the
+// feature is ignored rather than rejected, since the app always sends one.
+func (s *swipeService) searchCenter(ctx context.Context, userID uuid.UUID, filter SwipeFilter, owner *entities.User) (float64, float64, error) {
+	lat, lng := 0.0, 0.0
+	if owner.Latitude != nil {
+		lat = *owner.Latitude
+	}
+	if owner.Longitude != nil {
+		lng = *owner.Longitude
+	}
+	if filter.Latitude == nil || filter.Longitude == nil {
+		return lat, lng, nil
+	}
+	passport, _, err := s.subscription.HasFeature(ctx, userID, FeaturePassportMode)
+	if err != nil {
+		return 0, 0, err
+	}
+	if !passport {
+		return lat, lng, nil
+	}
+	return *filter.Latitude, *filter.Longitude, nil
+}
+
+// distanceSQL is the great-circle distance in km from (lat, lng) to the point
+// in latCol/lngCol. The center is written as numeric literals, so it can be
+// used in the SELECT list, WHERE and ORDER BY without placeholders.
+func distanceSQL(latCol, lngCol string, lat, lng float64) string {
+	la := strconv.FormatFloat(lat, 'f', -1, 64)
+	ln := strconv.FormatFloat(lng, 'f', -1, 64)
+	return fmt.Sprintf("(6371 * acos(least(1.0, cos(radians(%[1]s)) * cos(radians(%[3]s)) * cos(radians(%[4]s) - radians(%[2]s)) + sin(radians(%[1]s)) * sin(radians(%[3]s)))))",
+		la, ln, latCol, lngCol)
+}
+
+// candidateOrder ranks candidate_entities (which has raw_score and dist).
+// Strict: by score, as candidates are already within the distance. Otherwise
+// candidates within distanceKm first, by score; then the rest, nearest first;
+// candidates without a location last.
+func candidateOrder(strict bool, distanceKm int) string {
+	byScore := "(raw_score * {{score_weight}}) + (RANDOM() * 100 * {{random_weight}})"
+	if strict {
+		return "ORDER BY " + byScore + " DESC"
+	}
+	return fmt.Sprintf("ORDER BY (dist <= %[1]d) DESC NULLS LAST, CASE WHEN dist <= %[1]d THEN %[2]s END DESC NULLS LAST, dist ASC NULLS LAST",
+		distanceKm, byScore)
+}
+
 // GetSwipeUserCandidates returns only User-type candidates for a user swiper.
 // Clean implementation without any group-swiper logic.
 func (s *swipeService) GetSwipeUserCandidates(ctx context.Context, userID uuid.UUID, filter SwipeFilter, limit int) ([]SwipeCandidate, error) {
@@ -138,21 +198,13 @@ func (s *swipeService) GetSwipeUserCandidates(ctx context.Context, userID uuid.U
 		return nil, err
 	}
 
-	// 3. Build location params
-	lat := 0.0
-	lng := 0.0
-	if filter.Latitude != nil {
-		lat = *filter.Latitude
-	} else if swiperUser.Latitude != nil {
-		lat = *swiperUser.Latitude
+	// 3. Where to search from, and how far
+	lat, lng, err := s.searchCenter(ctx, userID, filter, &swiperUser)
+	if err != nil {
+		return nil, err
 	}
-	if filter.Longitude != nil {
-		lng = *filter.Longitude
-	} else if swiperUser.Longitude != nil {
-		lng = *swiperUser.Longitude
-	}
-
-	distLimit := 50
+	dist := distanceSQL("u.latitude", "u.longitude", lat, lng)
+	distLimit := defaultDistanceKm
 	if filter.Distance != nil {
 		distLimit = *filter.Distance
 	}
@@ -188,7 +240,8 @@ func (s *swipeService) GetSwipeUserCandidates(ctx context.Context, userID uuid.U
 					CASE WHEN EXISTS (SELECT 1 FROM swipes cs WHERE cs.swiper_entity_id = e.id
 						AND cs.swiped_entity_id = '{{swiper_entity}}' AND cs.direction = 'CRUSH') THEN {{crush_score_bonus}} ELSE 0 END
 				) as raw_score,
-				ri.last_shown
+				ri.last_shown,
+				{{dist}} AS dist
 			FROM entities e
 			JOIN users u ON (e.type = 'user' AND u.entity_id = e.id AND u.deleted_at IS NULL AND u.status = 'active')
 			LEFT JOIN recent_impressions ri ON ri.shown_entity_id = e.id
@@ -227,13 +280,11 @@ func (s *swipeService) GetSwipeUserCandidates(ctx context.Context, userID uuid.U
 		filter.SwiperEntityID,             // blocked_entity_ids
 	}
 
-	// Location filter
-	query += `
-		AND (
-			(6371 * acos(least(1.0, cos(radians(?)) * cos(radians(u.latitude)) * cos(radians(u.longitude) - radians(?)) + sin(radians(?)) * sin(radians(u.latitude))))) <= ?
-		)
-	`
-	args = append(args, lat, lng, lat, distLimit)
+	// Distance: a hard limit only when strict; otherwise it orders the results.
+	if filter.StrictDistance {
+		query += " AND {{dist}} <= ? "
+		args = append(args, distLimit)
+	}
 
 	// Profile filters
 	if filter.MinAge != nil {
@@ -283,10 +334,11 @@ func (s *swipeService) GetSwipeUserCandidates(ctx context.Context, userID uuid.U
 	query += `
 		)
 		SELECT id FROM candidate_entities
-		ORDER BY (raw_score * {{score_weight}}) + (RANDOM() * 100 * {{random_weight}}) DESC
+		` + candidateOrder(filter.StrictDistance, distLimit) + `
 		LIMIT ?
 	`
 	args = append(args, limit)
+	query = strings.ReplaceAll(query, "{{dist}}", dist)
 
 	var resultIDs []uuid.UUID
 	if err := s.db.WithContext(ctx).Raw(s.withRanking(query, filter.SwiperEntityID), args...).Scan(&resultIDs).Error; err != nil {
@@ -367,21 +419,14 @@ func (s *swipeService) GetSwipeGroupCandidates(ctx context.Context, userID uuid.
 		swiperUserIDs = append(swiperUserIDs, m.UserID)
 	}
 
-	// 3. Location params
-	lat := 0.0
-	lng := 0.0
-	if filter.Latitude != nil {
-		lat = *filter.Latitude
-	} else if swiperUser.Latitude != nil {
-		lat = *swiperUser.Latitude
+	// 3. Where to search from (the group creator's location, or the filter's
+	// with passport_mode on the requesting user's plan), and how far
+	lat, lng, err := s.searchCenter(ctx, userID, filter, &swiperUser)
+	if err != nil {
+		return nil, err
 	}
-	if filter.Longitude != nil {
-		lng = *filter.Longitude
-	} else if swiperUser.Longitude != nil {
-		lng = *swiperUser.Longitude
-	}
-
-	distLimit := 50
+	dist := distanceSQL("COALESCE(u.latitude, uo.latitude)", "COALESCE(u.longitude, uo.longitude)", lat, lng)
+	distLimit := defaultDistanceKm
 	if filter.Distance != nil {
 		distLimit = *filter.Distance
 	}
@@ -417,7 +462,8 @@ func (s *swipeService) GetSwipeGroupCandidates(ctx context.Context, userID uuid.
 					CASE WHEN EXISTS (SELECT 1 FROM swipes cs WHERE cs.swiper_entity_id = e.id
 						AND cs.swiped_entity_id = '{{swiper_entity}}' AND cs.direction = 'CRUSH') THEN {{crush_score_bonus}} ELSE 0 END
 				) as raw_score,
-				ri.last_shown
+				ri.last_shown,
+				{{dist}} AS dist
 			FROM entities e
 			LEFT JOIN users u ON (e.type = 'user' AND u.entity_id = e.id AND u.deleted_at IS NULL)
 			LEFT JOIN groups gr ON (e.type = 'group' AND gr.entity_id = e.id)
@@ -473,13 +519,11 @@ func (s *swipeService) GetSwipeGroupCandidates(ctx context.Context, userID uuid.
 		args = append(args, *filter.EntityType)
 	}
 
-	// Location filter
-	query += `
-		AND (
-			(6371 * acos(least(1.0, cos(radians(?)) * cos(radians(COALESCE(u.latitude, uo.latitude))) * cos(radians(COALESCE(u.longitude, uo.longitude)) - radians(?)) + sin(radians(?)) * sin(radians(COALESCE(u.latitude, uo.latitude)))))) <= ?
-		)
-	`
-	args = append(args, lat, lng, lat, distLimit)
+	// Distance: a hard limit only when strict; otherwise it orders the results.
+	if filter.StrictDistance {
+		query += " AND {{dist}} <= ? "
+		args = append(args, distLimit)
+	}
 
 	// Profile filters
 	if filter.MinAge != nil {
@@ -529,10 +573,11 @@ func (s *swipeService) GetSwipeGroupCandidates(ctx context.Context, userID uuid.
 	query += `
 		)
 		SELECT id FROM candidate_entities
-		ORDER BY (raw_score * {{score_weight}}) + (RANDOM() * 100 * {{random_weight}}) DESC
+		` + candidateOrder(filter.StrictDistance, distLimit) + `
 		LIMIT ?
 	`
 	args = append(args, limit)
+	query = strings.ReplaceAll(query, "{{dist}}", dist)
 
 	var resultIDs []uuid.UUID
 	if err := s.db.WithContext(ctx).Raw(s.withRanking(query, filter.SwiperEntityID), args...).Scan(&resultIDs).Error; err != nil {

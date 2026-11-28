@@ -3174,6 +3174,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "number",
+                        "description": "Latitude and Longitude move the search center. They are only used when\nthe user's plan has passport_mode; otherwise the user's own location is.",
                         "name": "latitude",
                         "in": "query"
                     },
@@ -3209,6 +3210,12 @@ const docTemplate = `{
                         },
                         "collectionFormat": "csv",
                         "name": "relationship_types",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "StrictDistance true: only candidates within distance. False: those first,\nthen the nearest ones beyond it once they run out.",
+                        "name": "strict_distance",
                         "in": "query"
                     },
                     {

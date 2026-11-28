@@ -48,6 +48,7 @@ func (h *SwipeHandler) GetCandidates(c *gin.Context) {
 
 	svcFilter := services.SwipeFilter{
 		Distance:          filter.Distance,
+		StrictDistance:    filter.StrictDistance,
 		MinAge:            filter.MinAge,
 		MaxAge:            filter.MaxAge,
 		Genders:           h.parseUUIDs(filter.Genders),

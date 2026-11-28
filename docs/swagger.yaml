@@ -3086,7 +3086,10 @@ paths:
           type: string
         name: interests
         type: array
-      - in: query
+      - description: |-
+          Latitude and Longitude move the search center. They are only used when
+          the user's plan has passport_mode; otherwise the user's own location is.
+        in: query
         name: latitude
         type: number
       - in: query
@@ -3110,6 +3113,12 @@ paths:
           type: string
         name: relationship_types
         type: array
+      - description: |-
+          StrictDistance true: only candidates within distance. False: those first,
+          then the nearest ones beyond it once they run out.
+        in: query
+        name: strict_distance
+        type: boolean
       - in: query
         name: swiper_entity_id
         required: true

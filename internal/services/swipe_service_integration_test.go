@@ -24,10 +24,12 @@ type fakeSubscription struct {
 	crushes   map[uuid.UUID]int
 	rewind    map[uuid.UUID]bool
 	unlimited map[uuid.UUID]bool // unlimited likes
+	passport  map[uuid.UUID]bool
 }
 
 func (s *fakeSubscription) HasFeature(_ context.Context, userID uuid.UUID, key string) (bool, interface{}, error) {
-	ok := (key == FeatureRewind && s.rewind[userID]) || (key == FeatureUnlimitedLikes && s.unlimited[userID])
+	ok := (key == FeatureRewind && s.rewind[userID]) || (key == FeatureUnlimitedLikes && s.unlimited[userID]) ||
+		(key == FeaturePassportMode && s.passport[userID])
 	return ok, ok, nil
 }
 
@@ -53,7 +55,7 @@ type swipeFixture struct {
 func newSwipeFixture(t *testing.T) *swipeFixture {
 	t.Helper()
 	db := testdb.Open(t)
-	subs := &fakeSubscription{crushes: map[uuid.UUID]int{}, rewind: map[uuid.UUID]bool{}}
+	subs := &fakeSubscription{crushes: map[uuid.UUID]int{}, rewind: map[uuid.UUID]bool{}, passport: map[uuid.UUID]bool{}}
 	svc := NewSwipeService(
 		db,
 		newTestConfig(nil),
