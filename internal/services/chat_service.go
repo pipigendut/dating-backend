@@ -197,18 +197,21 @@ func (s *chatService) SendMessage(ctx context.Context, senderID, conversationID 
 	}
 
 	// 4. Broadcast to Hub (Real-time)
+	payload := wsmsg.MessagePayload{
+		ID:             msg.ID,
+		ConversationID: conversationID,
+		SenderID:       senderID,
+		Content:        content,
+		Type:           string(messageType),
+		Metadata:       msg.Metadata,
+		CreatedAt:      msg.CreatedAt.Format(time.RFC3339),
+		Media:          s.mediaPayload(media),
+	}
+	payload.SenderName, payload.SenderPhotoURL = s.sender(senderID)
 	event := wsmsg.WSEvent{
 		Type:           wsmsg.EventReceiveMessage,
 		ConversationID: &conversationID,
-		Payload: wsmsg.MessagePayload{
-			ID:             msg.ID,
-			ConversationID: conversationID,
-			SenderID:       senderID,
-			Content:        content,
-			Type:           string(messageType),
-			CreatedAt:      msg.CreatedAt.Format(time.RFC3339),
-			Media:          s.mediaPayload(media),
-		},
+		Payload:        payload,
 	}
 
 	for _, participantID := range participants {
@@ -266,6 +269,21 @@ func (s *chatService) messageAttachment(ctx context.Context, senderID uuid.UUID,
 		return media, nil
 	}
 	return nil, fmt.Errorf("%w: unknown message type %q", ErrInvalidMessage, messageType)
+}
+
+// sender is the name and main photo URL a message shows for its sender;
+// empty when they cannot be loaded (the message still goes out).
+func (s *chatService) sender(userID uuid.UUID) (string, string) {
+	u, err := s.userRepo.GetWithRelations(userID)
+	if err != nil {
+		log.Printf("[ChatService] Failed to load the sender %s: %v", userID, err)
+		return "", ""
+	}
+	photo := ""
+	if p := u.GetMainPhotoProfile(); p != nil && p.Media != nil {
+		photo = s.media.MediaURL(p.Media)
+	}
+	return u.FullName, photo
 }
 
 func (s *chatService) mediaPayload(media *entities.Media) *wsmsg.MediaPayload {

@@ -95,6 +95,9 @@ func ToPublicProfileLiteResponse(u *entities.User, viewer Viewer, storage Storag
 		LocationCountry:  u.LocationCountry,
 		IsVerified:       u.VerifiedAt != nil,
 		DistanceKm:       distanceKm(viewer, u),
+		Interests:        []dtov1.MasterItemResponse{},
+		Languages:        []dtov1.MasterItemResponse{},
+		Photos:           []dtov1.PhotoResponse{},
 	}
 	_, resp.MainPhoto = photos(u, storage)
 	return resp

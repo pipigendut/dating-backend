@@ -1,6 +1,9 @@
 package message
 
-import "github.com/google/uuid"
+import (
+	"github.com/google/uuid"
+	"github.com/pipigendut/dating-backend/internal/entities"
+)
 
 const (
 	EventSendMessage    EventType = "SEND_MESSAGE"
@@ -34,9 +37,16 @@ type MessagePayload struct {
 	ID             uuid.UUID `json:"id"`
 	ConversationID uuid.UUID `json:"conversation_id"`
 	SenderID       uuid.UUID `json:"sender_id"`
-	Content        string    `json:"content"`
-	Type           string    `json:"type"`
-	CreatedAt      string    `json:"created_at"`
+	// SenderName and SenderPhotoURL let a group chat show who wrote it at
+	// once, as the message list does.
+	SenderName     string `json:"sender_name,omitempty"`
+	SenderPhotoURL string `json:"sender_photo_url,omitempty"`
+	Content        string `json:"content"`
+	Type           string `json:"type"`
+	// Metadata is the message's extra data (a GIF's size, ...), as in the
+	// message list.
+	Metadata  entities.MessageMetadata `json:"metadata"`
+	CreatedAt string                   `json:"created_at"`
 	// Media is the attachment of an image or video message.
 	Media *MediaPayload `json:"media,omitempty"`
 }

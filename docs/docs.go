@@ -6459,6 +6459,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "interests": {
+                    "description": "Lists are always sent, empty when there is nothing (or, in the short\nform lists of people use, when they are not loaded).",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/dtov1.MasterItemResponse"

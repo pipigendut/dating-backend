@@ -66,21 +66,23 @@ type OwnProfileResponse struct {
 // field for anything private (email, date of birth, coordinates, plan): the
 // distance is worked out on the server and rounded to whole km.
 type PublicProfileResponse struct {
-	ID               uuid.UUID            `json:"id"`
-	EntityID         uuid.UUID            `json:"entity_id"`
-	FullName         string               `json:"full_name"`
-	Age              int                  `json:"age"`
-	Bio              string               `json:"bio"`
-	HeightCM         int                  `json:"height_cm"`
-	Gender           *MasterItemResponse  `json:"gender,omitempty"`
-	RelationshipType *MasterItemResponse  `json:"relationship_type,omitempty"`
-	Interests        []MasterItemResponse `json:"interests,omitempty"`
-	Languages        []MasterItemResponse `json:"languages,omitempty"`
-	Photos           []PhotoResponse      `json:"photos,omitempty"`
-	MainPhoto        string               `json:"main_photo,omitempty"`
-	LocationCity     string               `json:"location_city,omitempty"`
-	LocationCountry  string               `json:"location_country,omitempty"`
-	IsVerified       bool                 `json:"is_verified"`
+	ID               uuid.UUID           `json:"id"`
+	EntityID         uuid.UUID           `json:"entity_id"`
+	FullName         string              `json:"full_name"`
+	Age              int                 `json:"age"`
+	Bio              string              `json:"bio"`
+	HeightCM         int                 `json:"height_cm"`
+	Gender           *MasterItemResponse `json:"gender,omitempty"`
+	RelationshipType *MasterItemResponse `json:"relationship_type,omitempty"`
+	// Lists are always sent, empty when there is nothing (or, in the short
+	// form lists of people use, when they are not loaded).
+	Interests       []MasterItemResponse `json:"interests"`
+	Languages       []MasterItemResponse `json:"languages"`
+	Photos          []PhotoResponse      `json:"photos"`
+	MainPhoto       string               `json:"main_photo,omitempty"`
+	LocationCity    string               `json:"location_city,omitempty"`
+	LocationCountry string               `json:"location_country,omitempty"`
+	IsVerified      bool                 `json:"is_verified"`
 	// DistanceKm is how far they are from the viewer's saved location, in
 	// whole km; null when either location is unknown.
 	DistanceKm *int `json:"distance_km"`
@@ -98,8 +100,8 @@ type GroupResponse struct {
 	EntityID   uuid.UUID               `json:"entity_id"`
 	Name       string                  `json:"name"`
 	CreatedBy  uuid.UUID               `json:"created_by"`
-	Members    []PublicProfileResponse `json:"members,omitempty"`
-	MainPhotos []string                `json:"main_photos,omitempty"`
+	Members    []PublicProfileResponse `json:"members"`
+	MainPhotos []string                `json:"main_photos"`
 }
 
 // SubmitVerificationRequest references a selfie uploaded with purpose "verification_selfie".

@@ -128,3 +128,23 @@ func TestOwnProfileKeepsPrivateData(t *testing.T) {
 		}
 	}
 }
+
+// Lists are never left out or null: an empty one is [].
+func TestEmptyListsAreSentEmpty(t *testing.T) {
+	u := &entities.User{FullName: "Empty"}
+	for name, keys := range map[string]map[string]any{
+		"full":  jsonKeys(t, ToPublicProfileResponse(u, Viewer{}, nil)),
+		"short": jsonKeys(t, ToPublicProfileLiteResponse(u, Viewer{}, nil)),
+		"group": jsonKeys(t, ToGroupResponse(&entities.Group{Name: "Nobody"}, Viewer{}, nil)),
+	} {
+		lists := []string{"interests", "languages", "photos"}
+		if name == "group" {
+			lists = []string{"members", "main_photos"}
+		}
+		for _, key := range lists {
+			if v, ok := keys[key].([]any); !ok || len(v) != 0 {
+				t.Errorf("%s %s = %#v, want []", name, key, keys[key])
+			}
+		}
+	}
+}

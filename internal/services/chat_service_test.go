@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
@@ -133,6 +134,17 @@ func (b *fakeBroadcaster) BroadcastEvent(_ wsmsg.WSEvent, targetUserID uuid.UUID
 	b.sent = append(b.sent, targetUserID)
 }
 
+// fakeChatUsers is who sends: a name and a main photo on the public storage.
+type fakeChatUsers struct{ repository.UserRepository }
+
+func (fakeChatUsers) GetWithRelations(id uuid.UUID) (*entities.User, error) {
+	u := &entities.User{FullName: "Rina", Photos: []entities.Photo{{IsMain: true, Media: &entities.Media{
+		Storage: "pub", ObjectKey: "profile/rina.jpg", Status: entities.MediaStatusReady, Visibility: entities.MediaVisibilityPublic,
+	}}}}
+	u.ID = id
+	return u, nil
+}
+
 type chatFixture struct {
 	svc      ChatService
 	repo     *fakeChatRepo
@@ -163,7 +175,7 @@ func newChatFixture() chatFixture {
 	f.redis = &fakeRedisRepo{}
 	f.media = newMediaFixture()
 	f.hub = &fakeBroadcaster{}
-	f.svc = NewChatService(f.repo, nil, nil, f.redis, fakeNotify{}, f.hub, f.media.svc, nil)
+	f.svc = NewChatService(f.repo, fakeChatUsers{}, nil, f.redis, fakeNotify{}, f.hub, f.media.svc, nil)
 	return f
 }
 
@@ -495,7 +507,7 @@ func TestSendMessageRateLimit(t *testing.T) {
 	ctx := context.Background()
 	f := newChatFixture()
 	limiter := &countingLimiter{max: map[string]int{"chat-message": 2}}
-	f.svc = NewChatService(f.repo, nil, nil, f.redis, fakeNotify{}, f.hub, f.media.svc, limiter)
+	f.svc = NewChatService(f.repo, fakeChatUsers{}, nil, f.redis, fakeNotify{}, f.hub, f.media.svc, limiter)
 
 	// A refused message (blocked) does not use up the allowance.
 	f.repo.blocked = true
@@ -526,5 +538,35 @@ func TestSendMessageRateLimit(t *testing.T) {
 		if err := f.svc.SendTypingEvent(ctx, f.member, f.convID, true); err != nil {
 			t.Fatalf("typing: %v", err)
 		}
+	}
+}
+
+// A message arrives over the socket with what the message list shows: who
+// sent it (name, photo) and its metadata (a GIF's size).
+func TestSentMessageCarriesSenderAndMetadata(t *testing.T) {
+	f := newChatFixture()
+	meta := &entities.MessageMetadata{GifProvider: "klipy", ImageWidth: 320, ImageHeight: 180}
+	if err := f.svc.SendMessage(context.Background(), f.member, f.convID, entities.MessageTypeText, "hello", meta, nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.redis.events) == 0 {
+		t.Fatal("nothing was published")
+	}
+	out, _ := json.Marshal(f.redis.events[0])
+	var got struct {
+		Event struct {
+			Payload struct {
+				SenderName     string         `json:"sender_name"`
+				SenderPhotoURL string         `json:"sender_photo_url"`
+				Metadata       map[string]any `json:"metadata"`
+			} `json:"payload"`
+		} `json:"event"`
+	}
+	if err := json.Unmarshal(out, &got); err != nil {
+		t.Fatal(err)
+	}
+	p := got.Event.Payload
+	if p.SenderName != "Rina" || p.SenderPhotoURL != "https://cdn.test/profile/rina.jpg" || p.Metadata["image_width"] != float64(320) || p.Metadata["image_height"] != float64(180) {
+		t.Fatalf("payload = %+v (from %s)", p, out)
 	}
 }

@@ -1135,6 +1135,9 @@ definitions:
       id:
         type: string
       interests:
+        description: |-
+          Lists are always sent, empty when there is nothing (or, in the short
+          form lists of people use, when they are not loaded).
         items:
           $ref: '#/definitions/dtov1.MasterItemResponse'
         type: array
