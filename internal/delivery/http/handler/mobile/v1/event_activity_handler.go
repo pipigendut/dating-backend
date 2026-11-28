@@ -261,16 +261,21 @@ func (h *EventHandler) ReportComment(c *gin.Context) {
 	base.OK(c, nil)
 }
 
-func (h *EventHandler) result(r *repository.EventResultRow) *dtov1.EventResultResponse {
+func (h *EventHandler) result(res *services.Results, r *repository.EventResultRow) *dtov1.EventResultResponse {
 	if r == nil {
 		return nil
 	}
-	return &dtov1.EventResultResponse{Rank: r.Rank, Likes: r.Likes, Person: h.card(&r.EventPersonRow)}
+	out := &dtov1.EventResultResponse{Rank: r.Rank, Person: h.card(&r.EventPersonRow)}
+	if res.ShowsLikes(r.Rank) {
+		likes := r.Likes
+		out.Likes = &likes
+	}
+	return out
 }
 
 // GetResults godoc
 // @Summary  The ranking of an ended event
-// @Description For a participant: the top 10 and their own place. For an organizer: every place, paged.
+// @Description For a participant: the top 10 and their own place, with like counts of the first 2 places only (likes is null below). For an organizer: every place and count, paged.
 // @Tags     events
 // @Security BearerAuth
 // @Param    id path string true "Event ID"
@@ -289,12 +294,12 @@ func (h *EventHandler) GetResults(c *gin.Context) {
 		eventError(c, err)
 		return
 	}
-	out := dtov1.EventResultsResponse{Total: res.Total, Page: page.Number, PageSize: page.Size, Mine: h.result(res.Mine)}
+	out := dtov1.EventResultsResponse{Total: res.Total, Page: page.Number, PageSize: page.Size, Mine: h.result(res, res.Mine)}
 	if res.Mine != nil {
 		out.Page, out.PageSize = 1, services.ResultsTopN
 	}
 	for i := range res.Rows {
-		out.Items = append(out.Items, *h.result(&res.Rows[i]))
+		out.Items = append(out.Items, *h.result(res, &res.Rows[i]))
 	}
 	if out.Items == nil {
 		out.Items = []dtov1.EventResultResponse{}

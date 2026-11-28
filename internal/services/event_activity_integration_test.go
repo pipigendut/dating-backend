@@ -340,4 +340,14 @@ func TestEventRankingIsFrozenAtTheEnd(t *testing.T) {
 	if err != nil || mine.Mine == nil || mine.Mine.Rank != 4 || len(mine.Rows) != 4 {
 		t.Fatalf("e's view = %+v, %v", mine, err)
 	}
+	// They see the like counts of the first two places only, their own
+	// included; the organizer sees every count.
+	for rank, want := range map[int]bool{1: true, 2: true, 3: false, 4: false} {
+		if got := mine.ShowsLikes(rank); got != want {
+			t.Errorf("participant sees the likes of place %d: %v, want %v", rank, got, want)
+		}
+		if !all.ShowsLikes(rank) {
+			t.Errorf("organizer does not see the likes of place %d", rank)
+		}
+	}
 }

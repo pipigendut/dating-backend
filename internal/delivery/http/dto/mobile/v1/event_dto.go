@@ -179,8 +179,10 @@ type ReportEventCommentRequest struct {
 }
 
 type EventResultResponse struct {
-	Rank   int             `json:"rank"`
-	Likes  int             `json:"likes"`
+	Rank int `json:"rank"`
+	// Likes is null for a place whose count the viewer may not see:
+	// participants see the counts of the first places only.
+	Likes  *int            `json:"likes"`
 	Person EventPersonCard `json:"person"`
 }
 

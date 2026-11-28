@@ -21,6 +21,11 @@ import (
 // place); organizers and admins see all of it.
 const ResultsTopN = 10
 
+// ResultsLikesShown is down to which place participants see like counts,
+// their own included; below it they see only the place. Organizers and
+// admins see every count.
+const ResultsLikesShown = 2
+
 // viewer is someone looking at an event from the inside.
 type viewer struct {
 	event *entities.Event
@@ -418,10 +423,20 @@ type Results struct {
 	Total int64
 	// Mine is the viewer's own place, for a participant.
 	Mine *repository.EventResultRow
+	// LikesShownTo is the last place whose like count the viewer may see;
+	// 0 means every place.
+	LikesShownTo int
+}
+
+// ShowsLikes reports whether the viewer may see the like count of a place.
+func (r *Results) ShowsLikes(rank int) bool {
+	return r.LikesShownTo == 0 || rank <= r.LikesShownTo
 }
 
 // Results shows the ranking of an ended event: the top ResultsTopN and their
-// own place to a participant, every place (paged) to an organizer.
+// own place to a participant, with like counts of the first
+// ResultsLikesShown places only; every place and count (paged) to an
+// organizer.
 func (s *EventService) Results(ctx context.Context, userID, eventID uuid.UUID, page repository.Page) (*Results, error) {
 	v, err := s.inside(ctx, userID, eventID)
 	if err != nil {
@@ -439,6 +454,7 @@ func (s *EventService) Results(ctx context.Context, userID, eventID uuid.UUID, p
 	}
 	out := &Results{Rows: rows, Total: total}
 	if v.role == EventRoleParticipant {
+		out.LikesShownTo = ResultsLikesShown
 		if out.Mine, err = s.events.ResultFor(ctx, eventID, v.entityID); err != nil {
 			return nil, err
 		}

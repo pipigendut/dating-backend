@@ -1984,7 +1984,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "For a participant: the top 10 and their own place. For an organizer: every place, paged.",
+                "description": "For a participant: the top 10 and their own place, with like counts of the first 2 places only (likes is null below). For an organizer: every place and count, paged.",
                 "tags": [
                     "events"
                 ],
@@ -4985,6 +4985,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "likes": {
+                    "description": "Likes is null for a place whose count the viewer may not see:\nparticipants see the counts of the first places only.",
                     "type": "integer"
                 },
                 "person": {
