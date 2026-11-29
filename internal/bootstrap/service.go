@@ -53,21 +53,24 @@ type Services struct {
 	Payments           *payments.Service
 }
 
-// initServices initializes all service layer implementations
-// initMediaService builds the service that owns every media file. New public
-// and private uploads go to the storages named by MEDIA_PUBLIC_STORAGE and
-// MEDIA_PRIVATE_STORAGE; with a single configured storage both default to it.
-func initMediaService(infra *Infrastructure, repos *Repositories) *services.MediaService {
-	publicStorage := strings.ToLower(strings.TrimSpace(os.Getenv("MEDIA_PUBLIC_STORAGE")))
-	privateStorage := strings.ToLower(strings.TrimSpace(os.Getenv("MEDIA_PRIVATE_STORAGE")))
-	if names := infra.Storages.Names(); len(names) == 1 {
-		if publicStorage == "" {
-			publicStorage = names[0]
-		}
-		if privateStorage == "" {
-			privateStorage = names[0]
-		}
+// initConfig loads the app configs. Every one comes from the seeder; without
+// them the app would run on zeros, so it does not start.
+func initConfig(infra *Infrastructure, repos *Repositories) services.ConfigService {
+	configSvc := services.NewConfigService(repos.Config)
+	if missing := configSvc.Missing(seeds.ConfigKeys()); len(missing) > 0 {
+		log.Fatalf("App configs missing: %v. Run the seeder: go run ./cmd/seed", missing)
 	}
+	// Changes made from the dashboard on one instance reach every instance.
+	if infra.Redis != nil {
+		configSvc.Sync(context.Background(), services.NewRedisConfigBus(infra.Redis), 5*time.Minute)
+	}
+	return configSvc
+}
+
+// initMediaService builds the service that owns every media file. New uploads
+// go to the storages the media_public_storage and media_private_storage app
+// configs name.
+func initMediaService(infra *Infrastructure, repos *Repositories, configSvc services.ConfigService) *services.MediaService {
 	// How long a signed URL for private media stays valid (default 1h).
 	var signedURLTTL time.Duration
 	if raw := strings.TrimSpace(os.Getenv("MEDIA_SIGNED_URL_TTL")); raw != "" {
@@ -79,24 +82,13 @@ func initMediaService(infra *Infrastructure, repos *Repositories) *services.Medi
 	}
 
 	return services.NewMediaService(repos.Media, infra.Storages, services.MediaConfig{
-		PublicStorage:  publicStorage,
-		PrivateStorage: privateStorage,
-		SignedURLTTL:   signedURLTTL,
+		Storages:     configSvc,
+		SignedURLTTL: signedURLTTL,
 	})
 }
 
-func initServices(infra *Infrastructure, repos *Repositories, asynqClient *asynq.Client, chatHub *wshub.Hub, mediaSvc *services.MediaService) *Services {
-	configSvc := services.NewConfigService(repos.Config)
-	// Every app config comes from the seeder; without them the app would run
-	// on zeros, so it does not start.
-	if missing := configSvc.Missing(seeds.ConfigKeys()); len(missing) > 0 {
-		log.Fatalf("App configs missing: %v. Run the seeder: go run ./cmd/seed", missing)
-	}
-	// Changes made from the dashboard on one instance reach every instance.
-	if infra.Redis != nil {
-		configSvc.Sync(context.Background(), services.NewRedisConfigBus(infra.Redis), 5*time.Minute)
-	}
-
+// initServices initializes all service layer implementations
+func initServices(infra *Infrastructure, repos *Repositories, configSvc services.ConfigService, asynqClient *asynq.Client, chatHub *wshub.Hub, mediaSvc *services.MediaService) *Services {
 	// Notification service depends on asynq client
 	var notifySvc services.NotificationService
 	if asynqClient != nil {
@@ -205,7 +197,7 @@ func initAdmin(infra *Infrastructure, repos *Repositories, svcs *Services, chatH
 		Reports:       adminsvc.NewReportService(repos.Report, usersSvc, svcs.Notification, auditor),
 		Verifications: adminsvc.NewVerificationService(svcs.Verify, auditor),
 		Media:         adminsvc.NewMediaService(repos.Backoffice, svcs.Media, auditor),
-		Configs:       adminsvc.NewConfigService(svcs.Config, func() error { return seeds.SeedMasterData(infra.DB) }, auditor).WithRateLimits(svcs.RateLimiter.Catalog()).WithEmail(svcs.Mail),
+		Configs:       adminsvc.NewConfigService(svcs.Config, func() error { return seeds.SeedMasterData(infra.DB) }, auditor).WithRateLimits(svcs.RateLimiter.Catalog()).WithEmail(svcs.Mail).WithStorages(svcs.Media.StorageNames),
 		Catalog:       adminsvc.NewCatalogService(repos.Catalog, repos.Backoffice, auditor),
 		Payments:      adminsvc.NewPaymentService(svcs.Payments, svcs.Media, auditor),
 		Promotions:    adminsvc.NewPromotionService(repos.Promotion, repos.Catalog, auditor),

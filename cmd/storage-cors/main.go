@@ -4,7 +4,7 @@
 //
 //	go run ./cmd/storage-cors                 show current and wanted rules
 //	go run ./cmd/storage-cors -apply          write them
-//	go run ./cmd/storage-cors -storage main   only that storage
+//	go run ./cmd/storage-cors -storage oracle only that storage
 //
 // Run it again after changing ALLOWED_ORIGINS or adding a storage. The keys
 // in .env must be allowed to change the bucket's settings.
@@ -26,7 +26,7 @@ import (
 
 func main() {
 	apply := flag.Bool("apply", false, "write the rules (without it, only show them)")
-	only := flag.String("storage", "", "only this storage (default: every one in STORAGES)")
+	only := flag.String("storage", "", "only this storage: s3, gcs or oracle (default: every configured one)")
 	flag.Parse()
 
 	if err := godotenv.Load(); err != nil {
@@ -47,7 +47,7 @@ func main() {
 		names = []string{*only}
 	}
 	if len(names) == 0 {
-		log.Fatal("No storage is configured (STORAGES is empty)")
+		log.Fatal("No storage is configured: set S3_BUCKET, GCS_BUCKET or ORACLE_BUCKET")
 	}
 
 	rule := storage.WebAppRule(list)

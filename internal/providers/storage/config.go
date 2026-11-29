@@ -5,6 +5,18 @@ import (
 	"strings"
 )
 
+// Provider codes. A storage is named after its provider, and every media row
+// records that name, so a file is always read from the provider it was
+// uploaded to.
+const (
+	S3     = "s3"
+	GCS    = "gcs"
+	Oracle = "oracle"
+)
+
+// Providers lists every provider this server knows, configured or not.
+var Providers = []string{S3, GCS, Oracle}
+
 // Options is the provider-independent configuration of one storage.
 type Options struct {
 	Bucket    string
@@ -15,78 +27,80 @@ type Options struct {
 	PublicURL string
 }
 
-// DriverFactory builds a Driver from Options.
-type DriverFactory func(opts Options) (Driver, error)
-
-// drivers maps a STORAGE_<NAME>_DRIVER value to its factory. To support a new
-// provider family, implement Driver and register it here.
-var drivers = map[string]DriverFactory{
-	// "s3" speaks the S3 API, which covers AWS S3, Oracle Object Storage,
-	// Cloudflare R2, MinIO and Google Cloud Storage (interoperability mode with
-	// HMAC keys and endpoint https://storage.googleapis.com).
-	"s3": newS3Driver,
+// provider reads one provider's settings from its <PREFIX>_* variables.
+type provider struct {
+	code    string
+	prefix  string
+	options func(get func(string) string) (Options, error)
 }
 
-// LoadFromEnv builds the Registry from environment variables:
+// Every provider speaks the S3 API: AWS natively, Google Cloud Storage in its
+// interoperability mode (HMAC keys) and Oracle Object Storage through its
+// Amazon S3 Compatibility API (Customer Secret Keys).
+var providers = []provider{
+	{code: S3, prefix: "S3_", options: func(get func(string) string) (Options, error) {
+		// S3_ENDPOINT is empty for AWS, or another S3-compatible service
+		// (MinIO, R2). Empty keys use the host's AWS credentials.
+		return Options{Region: get("REGION"), Endpoint: get("ENDPOINT"), AccessKey: get("ACCESS_KEY"), SecretKey: get("SECRET_KEY")}, nil
+	}},
+	{code: GCS, prefix: "GCS_", options: func(get func(string) string) (Options, error) {
+		if err := require(get, "GCS_", "ACCESS_KEY", "SECRET_KEY"); err != nil {
+			return Options{}, err
+		}
+		return Options{Region: "auto", Endpoint: "https://storage.googleapis.com", AccessKey: get("ACCESS_KEY"), SecretKey: get("SECRET_KEY")}, nil
+	}},
+	{code: Oracle, prefix: "ORACLE_", options: func(get func(string) string) (Options, error) {
+		if err := require(get, "ORACLE_", "NAMESPACE", "REGION", "ACCESS_KEY", "SECRET_KEY"); err != nil {
+			return Options{}, err
+		}
+		endpoint := fmt.Sprintf("https://%s.compat.objectstorage.%s.oraclecloud.com", get("NAMESPACE"), get("REGION"))
+		return Options{Region: get("REGION"), Endpoint: endpoint, AccessKey: get("ACCESS_KEY"), SecretKey: get("SECRET_KEY")}, nil
+	}},
+}
+
+func require(get func(string) string, prefix string, keys ...string) error {
+	var missing []string
+	for _, k := range keys {
+		if get(k) == "" {
+			missing = append(missing, prefix+k)
+		}
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("%s is required", strings.Join(missing, ", "))
+	}
+	return nil
+}
+
+// LoadFromEnv sets up each provider whose bucket is set:
 //
-//	STORAGES=main,archive            names of the storages to configure
-//	STORAGE_MAIN_DRIVER=s3
-//	STORAGE_MAIN_BUCKET=...
-//	STORAGE_MAIN_REGION=...
-//	STORAGE_MAIN_ENDPOINT=...        empty for AWS S3
-//	STORAGE_MAIN_ACCESS_KEY=...
-//	STORAGE_MAIN_SECRET_KEY=...
-//	STORAGE_MAIN_PUBLIC_URL=...      empty when the bucket is not public
+//	S3_BUCKET, S3_REGION, S3_ENDPOINT (empty for AWS), S3_ACCESS_KEY,
+//	S3_SECRET_KEY, S3_PUBLIC_URL
+//	GCS_BUCKET, GCS_ACCESS_KEY, GCS_SECRET_KEY (HMAC), GCS_PUBLIC_URL
+//	ORACLE_BUCKET, ORACLE_NAMESPACE, ORACLE_REGION, ORACLE_ACCESS_KEY,
+//	ORACLE_SECRET_KEY (Customer Secret Key), ORACLE_PUBLIC_URL
 //
-// An empty STORAGES yields an empty registry: the app still starts, and media
-// uploads fail with a clear "not configured" error.
+// <PREFIX>PUBLIC_URL is the base URL under which the bucket's objects are
+// publicly readable (its public URL or a CDN); empty serves every file through
+// signed URLs. With no bucket set the registry is empty: the app still starts,
+// and media uploads fail with a clear "not configured" error.
 func LoadFromEnv(getenv func(string) string) (*Registry, error) {
 	var storages []*Storage
-	for _, raw := range strings.Split(getenv("STORAGES"), ",") {
-		name := strings.ToLower(strings.TrimSpace(raw))
-		if name == "" {
+	for _, p := range providers {
+		get := func(key string) string { return strings.TrimSpace(getenv(p.prefix + key)) }
+		bucket := get("BUCKET")
+		if bucket == "" {
 			continue
 		}
-		prefix := "STORAGE_" + envName(name) + "_"
-		get := func(key string) string { return strings.TrimSpace(getenv(prefix + key)) }
-
-		driverName := strings.ToLower(get("DRIVER"))
-		if driverName == "" {
-			driverName = "s3"
-		}
-		factory, ok := drivers[driverName]
-		if !ok {
-			return nil, fmt.Errorf("storage %q: unknown driver %q", name, driverName)
-		}
-
-		opts := Options{
-			Bucket:    get("BUCKET"),
-			Region:    get("REGION"),
-			Endpoint:  get("ENDPOINT"),
-			AccessKey: get("ACCESS_KEY"),
-			SecretKey: get("SECRET_KEY"),
-			PublicURL: get("PUBLIC_URL"),
-		}
-		if opts.Bucket == "" {
-			return nil, fmt.Errorf("storage %q: %sBUCKET is required", name, prefix)
-		}
-
-		driver, err := factory(opts)
+		opts, err := p.options(get)
 		if err != nil {
-			return nil, fmt.Errorf("storage %q: %w", name, err)
+			return nil, fmt.Errorf("storage %q: %w", p.code, err)
 		}
-		storages = append(storages, &Storage{
-			Name:          name,
-			Bucket:        opts.Bucket,
-			PublicBaseURL: opts.PublicURL,
-			Driver:        driver,
-		})
+		opts.Bucket, opts.PublicURL = bucket, get("PUBLIC_URL")
+		driver, err := newS3Driver(opts)
+		if err != nil {
+			return nil, fmt.Errorf("storage %q: %w", p.code, err)
+		}
+		storages = append(storages, &Storage{Name: p.code, Bucket: bucket, PublicBaseURL: opts.PublicURL, Driver: driver})
 	}
 	return NewRegistry(storages...), nil
-}
-
-// envName turns a storage name into its environment variable segment:
-// "user-media" -> "USER_MEDIA".
-func envName(name string) string {
-	return strings.ToUpper(strings.NewReplacer("-", "_", ".", "_").Replace(name))
 }

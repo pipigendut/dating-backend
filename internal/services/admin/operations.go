@@ -179,13 +179,17 @@ var configSpecs = map[string]configSpec{
 	// WithEmail); these are every provider the server knows.
 	services.ConfigEmailProvider:         {"The provider that sends emails (codes, password resets). Only providers whose API key is set on the server are offered.", email.Codes, "string"},
 	services.ConfigEmailFallbackProvider: {"The provider that sends when the main one fails, or none", append([]string{services.EmailFallbackNone}, email.Codes...), "string"},
-	appversion.ConfigMinIOS:              {"Oldest iPhone app version still served, as MAJOR.MINOR.PATCH (e.g. 1.4.0). Builds below this version must update before using the app: they show an Update Swipee screen that opens app_store_url.", nil, "string"},
-	appversion.ConfigMinAndroid:          {"Oldest Android app version still served, as MAJOR.MINOR.PATCH (e.g. 1.4.0). Builds below this version must update before using the app: they show an Update Swipee screen that opens play_store_url.", nil, "string"},
-	appversion.ConfigAppStoreURL:         {"The App Store page of the iPhone app (https), opened from the Update Swipee screen", nil, "string"},
-	appversion.ConfigPlayStoreURL:        {"The Google Play page of the Android app (https), opened from the Update Swipee screen", nil, "string"},
-	pages.Help:                           {"The Help & Support page of the website (/help), opened from the app's Settings. Scripts and styles are removed. It is built into the web app: a change shows after the next web deploy.", nil, "html"},
-	pages.Terms:                          {"The Terms of Service (/terms), linked from Settings and where a subscription is sold. Built into the web app: a change shows after the next web deploy.", nil, "html"},
-	pages.Privacy:                        {"The Privacy Policy (/privacy), linked from Settings and where a subscription is sold. Built into the web app: a change shows after the next web deploy.", nil, "html"},
+	// The options are the storage providers configured on the server (see
+	// WithStorages).
+	services.ConfigMediaPublicStorage:  {"The storage new public media (profile photos, event covers) is uploaded to. Files already uploaded stay in, and are served from, the storage they were written to. Only providers whose bucket is set on the server (S3_BUCKET, GCS_BUCKET, ORACLE_BUCKET) are offered.", nil, "string"},
+	services.ConfigMediaPrivateStorage: {"The storage new private media (chat attachments, verification selfies) is uploaded to. Files already uploaded stay in, and are served from, the storage they were written to. Only providers whose bucket is set on the server (S3_BUCKET, GCS_BUCKET, ORACLE_BUCKET) are offered.", nil, "string"},
+	appversion.ConfigMinIOS:            {"Oldest iPhone app version still served, as MAJOR.MINOR.PATCH (e.g. 1.4.0). Builds below this version must update before using the app: they show an Update Swipee screen that opens app_store_url.", nil, "string"},
+	appversion.ConfigMinAndroid:        {"Oldest Android app version still served, as MAJOR.MINOR.PATCH (e.g. 1.4.0). Builds below this version must update before using the app: they show an Update Swipee screen that opens play_store_url.", nil, "string"},
+	appversion.ConfigAppStoreURL:       {"The App Store page of the iPhone app (https), opened from the Update Swipee screen", nil, "string"},
+	appversion.ConfigPlayStoreURL:      {"The Google Play page of the Android app (https), opened from the Update Swipee screen", nil, "string"},
+	pages.Help:                         {"The Help & Support page of the website (/help), opened from the app's Settings. Scripts and styles are removed. It is built into the web app: a change shows after the next web deploy.", nil, "html"},
+	pages.Terms:                        {"The Terms of Service (/terms), linked from Settings and where a subscription is sold. Built into the web app: a change shows after the next web deploy.", nil, "html"},
+	pages.Privacy:                      {"The Privacy Policy (/privacy), linked from Settings and where a subscription is sold. Built into the web app: a change shows after the next web deploy.", nil, "html"},
 }
 
 // configFormats check the form of string configs beyond being a string.
@@ -239,6 +243,9 @@ type ConfigService struct {
 	auditor *Auditor
 	limits  rateLimitCatalog // nil: rate limits are not checked by scope
 	mail    emailSender      // nil: email providers are not checked
+	// storages lists the storages configured on the server; nil: storage
+	// configs are not checked.
+	storages func() []string
 }
 
 // WithEmail lets the service offer only the email providers that are
@@ -248,9 +255,32 @@ func (s *ConfigService) WithEmail(mail emailSender) *ConfigService {
 	return s
 }
 
+// WithStorages lets the service offer, for the media storage configs, only
+// the storages configured on the server, and refuse the others.
+func (s *ConfigService) WithStorages(names func() []string) *ConfigService {
+	s.storages = names
+	return s
+}
+
+func isStorageConfig(key string) bool {
+	return key == services.ConfigMediaPublicStorage || key == services.ConfigMediaPrivateStorage
+}
+
+// restricted reports whether key must be one of the server's options: an
+// email provider or a storage the server has credentials for.
+func (s *ConfigService) restricted(key string) bool {
+	if isStorageConfig(key) {
+		return s.storages != nil
+	}
+	return s.mail != nil && (key == services.ConfigEmailProvider || key == services.ConfigEmailFallbackProvider)
+}
+
 // options are the values the dashboard offers for key.
 func (s *ConfigService) options(key string) []string {
 	spec := configSpecs[key]
+	if isStorageConfig(key) && s.storages != nil {
+		return append([]string{}, s.storages()...)
+	}
 	if s.mail == nil || (key != services.ConfigEmailProvider && key != services.ConfigEmailFallbackProvider) {
 		return spec.options
 	}
@@ -337,8 +367,9 @@ func (s *ConfigService) Update(ctx context.Context, actor Actor, key string, val
 		_ = json.Unmarshal(value, &html)
 		value, _ = json.Marshal(pages.Sanitize(html))
 	}
-	if opts := s.options(key); len(opts) < len(configSpecs[key].options) {
-		// A known provider without credentials on this server cannot send.
+	if s.restricted(key) {
+		// A provider or storage without credentials on this server cannot be used.
+		opts := s.options(key)
 		var chosen string
 		_ = json.Unmarshal(value, &chosen)
 		if !slices.Contains(opts, chosen) {

@@ -45,6 +45,12 @@ var appConfigs = []entities.AppConfig{
 	// server (RESEND_API_KEY, ZEPTOMAIL_API_KEY, BREVO_API_KEY).
 	{Key: "email_provider", Value: `"resend"`},
 	{Key: "email_fallback_provider", Value: `"none"`},
+	// Media: the storage providers new public media (profile photos) and
+	// private media (chat attachments) go to (s3, gcs or oracle). Each must have
+	// its bucket set on the server (S3_BUCKET, GCS_BUCKET, ORACLE_BUCKET); files
+	// stay readable from the one they were written to.
+	{Key: "media_public_storage", Value: `"oracle"`},
+	{Key: "media_private_storage", Value: `"oracle"`},
 	// The website's pages (HTML), edited in the dashboard. Terms and Privacy
 	// start as drafts with [[placeholders]] to fill in.
 	// The oldest iOS and Android builds the server serves (MAJOR.MINOR.PATCH);

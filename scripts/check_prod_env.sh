@@ -80,28 +80,26 @@ require BASIC_AUTH_USER
 require BASIC_AUTH_PASS
 [ "$(value BASIC_AUTH_PASS)" = "swipee-secret-2026" ] && warn "BASIC_AUTH_PASS is the public example value from .env.example"
 
-# Media storage.
-storages="$(value STORAGES)"
-if [ -z "$storages" ]; then
-    fail "STORAGES is empty: media uploads (profile photos, chat attachments) will be disabled"
-else
-    for name in $(echo "$storages" | tr ',' ' '); do
-        prefix="STORAGE_$(echo "$name" | tr '[:lower:]-.' '[:upper:]__')_"
-        require "${prefix}BUCKET" "storage '$name'"
-        [ -n "$(value "${prefix}ACCESS_KEY")" ] || warn "${prefix}ACCESS_KEY is empty (fine only when the host provides credentials)"
-        [ -n "$(value "${prefix}PUBLIC_URL")" ] || warn "${prefix}PUBLIC_URL is empty: public media will be served through signed URLs"
-    done
-    for selector in MEDIA_PUBLIC_STORAGE MEDIA_PRIVATE_STORAGE; do
-        selected="$(value "$selector")"
-        if [ -n "$selected" ] && ! echo ",$storages," | tr -d ' ' | grep -qi ",$selected,"; then
-            fail "$selector=$selected is not one of STORAGES ($storages)"
-        fi
+# Media storage: each provider whose bucket is set is offered in the dashboard.
+if [ -z "$(value S3_BUCKET)$(value GCS_BUCKET)$(value ORACLE_BUCKET)" ]; then
+    fail "no storage has a bucket (S3_BUCKET, GCS_BUCKET or ORACLE_BUCKET): media uploads (profile photos, chat attachments) will be disabled"
+fi
+if [ -n "$(value S3_BUCKET)" ]; then
+    [ -n "$(value S3_ACCESS_KEY)" ] || warn "S3_ACCESS_KEY is empty (fine only when the host provides AWS credentials)"
+fi
+if [ -n "$(value GCS_BUCKET)" ]; then
+    require GCS_ACCESS_KEY "storage 'gcs'"
+    require GCS_SECRET_KEY "storage 'gcs'"
+fi
+if [ -n "$(value ORACLE_BUCKET)" ]; then
+    for key in ORACLE_NAMESPACE ORACLE_REGION ORACLE_ACCESS_KEY ORACLE_SECRET_KEY; do
+        require "$key" "storage 'oracle'"
     done
 fi
-
-# Settings that were renamed: the old names are ignored by the app.
-for old in STORAGE_PROVIDER S3_ACCESS_KEY S3_SECRET_KEY S3_ENDPOINT S3_REGION S3_BUCKET_NAME S3_PUBLIC_URL; do
-    has "$old" && warn "$old is no longer read; use STORAGES and STORAGE_<NAME>_* (see .env.example)"
+for p in S3 GCS ORACLE; do
+    if [ -n "$(value "${p}_BUCKET")" ] && [ -z "$(value "${p}_PUBLIC_URL")" ]; then
+        warn "${p}_PUBLIC_URL is empty: public media will be served through signed URLs"
+    fi
 done
 
 [ -n "$(value ALLOWED_ORIGINS)" ] || echo "ℹ️  ALLOWED_ORIGINS is empty: no browser origin (e.g. the web app) may use the API; native apps are unaffected"

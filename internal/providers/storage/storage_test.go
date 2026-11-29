@@ -13,57 +13,71 @@ func envFrom(vars map[string]string) func(string) string {
 }
 
 func TestLoadFromEnv(t *testing.T) {
-	t.Run("empty configuration yields an empty registry", func(t *testing.T) {
+	t.Run("no bucket set yields an empty registry", func(t *testing.T) {
 		reg, err := LoadFromEnv(envFrom(nil))
 		if err != nil || len(reg.Names()) != 0 {
 			t.Fatalf("names = %v, err = %v", reg.Names(), err)
 		}
-		if _, err := reg.Get("main"); err == nil {
+		if _, err := reg.Get(Oracle); err == nil {
 			t.Fatal("Get on an empty registry succeeded")
 		}
 	})
 
-	t.Run("several named storages", func(t *testing.T) {
+	t.Run("each provider with a bucket is a storage named after it", func(t *testing.T) {
 		reg, err := LoadFromEnv(envFrom(map[string]string{
-			"STORAGES":                    "Main, user-media",
-			"STORAGE_MAIN_BUCKET":         "bucket-a",
-			"STORAGE_MAIN_PUBLIC_URL":     "https://cdn.example.com",
-			"STORAGE_USER_MEDIA_DRIVER":   "S3",
-			"STORAGE_USER_MEDIA_BUCKET":   "bucket-b",
-			"STORAGE_USER_MEDIA_REGION":   "ap-southeast-1",
-			"STORAGE_USER_MEDIA_ENDPOINT": "https://example.compat.objectstorage.ap-singapore-1.oraclecloud.com",
+			"S3_BUCKET":         "bucket-a",
+			"S3_PUBLIC_URL":     "https://cdn.example.com",
+			"ORACLE_BUCKET":     "bucket-b",
+			"ORACLE_NAMESPACE":  "ns",
+			"ORACLE_REGION":     "ap-singapore-1",
+			"ORACLE_ACCESS_KEY": "k",
+			"ORACLE_SECRET_KEY": "s",
 		}))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := strings.Join(reg.Names(), ","); got != "main,user-media" {
+		if got := strings.Join(reg.Names(), ","); got != "oracle,s3" {
 			t.Fatalf("names = %q", got)
 		}
-		main, _ := reg.Get("main")
-		if main.Bucket != "bucket-a" {
-			t.Fatalf("main bucket = %q", main.Bucket)
+		s3, _ := reg.Get(S3)
+		if s3.Bucket != "bucket-a" {
+			t.Fatalf("s3 bucket = %q", s3.Bucket)
 		}
-		if u, ok := main.PublicURL("/profile_photo/a.jpg"); !ok || u != "https://cdn.example.com/profile_photo/a.jpg" {
+		if u, ok := s3.PublicURL("/profile_photo/a.jpg"); !ok || u != "https://cdn.example.com/profile_photo/a.jpg" {
 			t.Fatalf("public URL = %q, %v", u, ok)
 		}
-		other, _ := reg.Get("user-media")
-		if _, ok := other.PublicURL("a.jpg"); ok {
+		oracle, _ := reg.Get(Oracle)
+		if _, ok := oracle.PublicURL("a.jpg"); ok {
 			t.Fatal("a storage without PUBLIC_URL reported a public URL")
 		}
 	})
 
-	t.Run("a bucket is required", func(t *testing.T) {
-		if _, err := LoadFromEnv(envFrom(map[string]string{"STORAGES": "main"})); err == nil {
-			t.Fatal("missing bucket was accepted")
+	t.Run("Oracle's S3 endpoint comes from its namespace and region", func(t *testing.T) {
+		reg, err := LoadFromEnv(envFrom(map[string]string{
+			"ORACLE_BUCKET": "media", "ORACLE_NAMESPACE": "axnamespace", "ORACLE_REGION": "ap-singapore-1",
+			"ORACLE_ACCESS_KEY": "k", "ORACLE_SECRET_KEY": "s",
+		}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		oracle, _ := reg.Get(Oracle)
+		signed, err := oracle.PresignGet(context.Background(), "a.jpg", time.Minute)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := "https://axnamespace.compat.objectstorage.ap-singapore-1.oraclecloud.com/media/a.jpg"; !strings.HasPrefix(signed, want) {
+			t.Fatalf("signed URL = %q, want it to start with %q", signed, want)
 		}
 	})
 
-	t.Run("an unknown driver is rejected", func(t *testing.T) {
-		_, err := LoadFromEnv(envFrom(map[string]string{
-			"STORAGES": "main", "STORAGE_MAIN_DRIVER": "ftp", "STORAGE_MAIN_BUCKET": "b",
-		}))
-		if err == nil || !strings.Contains(err.Error(), "ftp") {
-			t.Fatalf("err = %v, want it to name the unknown driver", err)
+	t.Run("a provider's missing settings are named", func(t *testing.T) {
+		_, err := LoadFromEnv(envFrom(map[string]string{"ORACLE_BUCKET": "media", "ORACLE_REGION": "ap-singapore-1"}))
+		if err == nil || !strings.Contains(err.Error(), "ORACLE_NAMESPACE") || !strings.Contains(err.Error(), "ORACLE_SECRET_KEY") {
+			t.Fatalf("err = %v, want it to name the missing settings", err)
+		}
+		_, err = LoadFromEnv(envFrom(map[string]string{"GCS_BUCKET": "media"}))
+		if err == nil || !strings.Contains(err.Error(), "GCS_ACCESS_KEY") {
+			t.Fatalf("err = %v, want it to name GCS_ACCESS_KEY", err)
 		}
 	})
 }

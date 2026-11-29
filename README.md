@@ -207,9 +207,9 @@ Public media is served from the storage's `PUBLIC_URL`; private media (and publi
 
 ### Storage providers
 
-Storages are named and configured in `.env` (see `.env.example`): `STORAGES=main,archive` plus a `STORAGE_<NAME>_*` block each. `MEDIA_PUBLIC_STORAGE` and `MEDIA_PRIVATE_STORAGE` pick where new uploads go. Each media row records the storage it lives in, so several providers can be used side by side and switching the default only affects new uploads.
+Each storage provider is configured in `.env` with its own variables (see `.env.example`): `S3_*` for AWS S3 (or another S3-compatible service through `S3_ENDPOINT`), `GCS_*` for Google Cloud Storage (interoperability HMAC keys) and `ORACLE_*` for Oracle Object Storage (Customer Secret Keys). A provider is set up when its bucket is set. The `media_public_storage` and `media_private_storage` app configs pick where new uploads go (`s3`, `gcs` or `oracle`), among the configured providers; admins switch them from the dashboard without a restart. Each media row records the provider it lives in, so several providers can be used side by side and switching only affects new uploads.
 
-The `s3` driver covers AWS S3, Oracle Object Storage, Cloudflare R2, MinIO and Google Cloud Storage (interoperability HMAC keys). A provider with a different API needs a new driver: implement `storage.Driver` and register it in `internal/providers/storage/config.go`.
+All three speak the S3 API through one driver. A provider is added in `internal/providers/storage/config.go`; one with a different API also needs a driver implementing `storage.Driver`.
 
 The web app sends files to signed upload URLs from the browser, so each bucket needs CORS rules for the web app's origins (phones need none). `go run ./cmd/storage-cors` shows each storage's current rules and the wanted ones, built from `ALLOWED_ORIGINS`. Add `-apply` to write them; this replaces the bucket's existing rules. Run it again after changing `ALLOWED_ORIGINS`. The `.env` keys must be allowed to change bucket settings. For a provider that does not offer CORS through its S3 API, set the same rules in its console.
 

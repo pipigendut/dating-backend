@@ -48,7 +48,7 @@ func newVerificationFixture(t *testing.T, mode string) *verificationFixture {
 	driver := newFakeDriver("store")
 	media := NewMediaService(impl.NewMediaRepository(base.db),
 		storage.NewRegistry(&storage.Storage{Name: "store", Bucket: "b", PublicBaseURL: "https://cdn.test", Driver: driver}),
-		MediaConfig{PublicStorage: "store", PrivateStorage: "store"})
+		MediaConfig{Storages: storagesFor("store", "store")})
 	modeJSON, _ := json.Marshal(mode)
 	cfg := newTestConfig(map[string]string{ConfigFaceVerificationMode: string(modeJSON)})
 	faces := &fakeFaces{score: 0.9}

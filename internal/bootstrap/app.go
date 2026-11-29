@@ -47,13 +47,14 @@ func NewApp() *App {
 	chatHub := wsManager.GetChatHub()
 
 	// Background worker setup
-	mediaSvc := initMediaService(infra, repos)
+	configSvc := initConfig(infra, repos)
+	mediaSvc := initMediaService(infra, repos, configSvc)
 	asynqClient, asynqServer, jobRouter := initWorkers(infra, repos)
 	go purgeAbandonedMedia(mediaSvc)
 	go purgeEndedChats(repos.Chat)
 
 	// Services and Handlers
-	svcs := initServices(infra, repos, asynqClient, chatHub, mediaSvc)
+	svcs := initServices(infra, repos, configSvc, asynqClient, chatHub, mediaSvc)
 	if jobRouter != nil {
 		// Registered once the service exists; the queue already runs, and a
 		// task that came first is retried.

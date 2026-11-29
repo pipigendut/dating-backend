@@ -90,14 +90,26 @@ var mimeExtensions = map[string]string{
 	"video/webm":      ".webm",
 }
 
+// App configs that choose the storages new uploads go to. Each names a
+// storage provider configured on the server (s3, gcs, oracle); admins switch them from the
+// dashboard. A file stays in the storage it was written to, and is read from
+// there, so switching moves only new uploads.
+const (
+	ConfigMediaPublicStorage  = "media_public_storage"
+	ConfigMediaPrivateStorage = "media_private_storage"
+)
+
+// StorageChoice reads the app configs that choose where new uploads go.
+type StorageChoice interface {
+	String(key string) string
+}
+
 // MediaConfig selects where new uploads go and how long signed URLs live.
 type MediaConfig struct {
-	// PublicStorage and PrivateStorage name the storages (see providers/storage)
-	// that receive new public and private media.
-	PublicStorage  string
-	PrivateStorage string
-	UploadTTL      time.Duration
-	SignedURLTTL   time.Duration
+	// Storages answers ConfigMediaPublicStorage and ConfigMediaPrivateStorage.
+	Storages     StorageChoice
+	UploadTTL    time.Duration
+	SignedURLTTL time.Duration
 }
 
 func (c MediaConfig) withDefaults() MediaConfig {
@@ -539,10 +551,18 @@ func (s *MediaService) get(ctx context.Context, id uuid.UUID) (*entities.Media, 
 	return media, err
 }
 
+// StorageNames lists the storages configured on the server, which the
+// dashboard offers for the storage configs.
+func (s *MediaService) StorageNames() []string { return s.storages.Names() }
+
 func (s *MediaService) storageFor(visibility entities.MediaVisibility) (*storage.Storage, error) {
-	name := s.cfg.PublicStorage
+	key := ConfigMediaPublicStorage
 	if visibility == entities.MediaVisibilityPrivate {
-		name = s.cfg.PrivateStorage
+		key = ConfigMediaPrivateStorage
+	}
+	var name string
+	if s.cfg.Storages != nil {
+		name = strings.TrimSpace(s.cfg.Storages.String(key))
 	}
 	if name == "" {
 		return nil, fmt.Errorf("%w: no storage selected for %s media", ErrStorageNotConfigured, visibility)

@@ -158,7 +158,7 @@ func newMediaFixture() mediaFixture {
 		&storage.Storage{Name: "pub", Bucket: "pub-bucket", PublicBaseURL: "https://cdn.test/", Driver: f.public},
 		&storage.Storage{Name: "priv", Bucket: "priv-bucket", Driver: f.private},
 	)
-	f.svc = NewMediaService(f.repo, registry, MediaConfig{PublicStorage: "pub", PrivateStorage: "priv"})
+	f.svc = NewMediaService(f.repo, registry, MediaConfig{Storages: storagesFor("pub", "priv")})
 	return f
 }
 
@@ -257,7 +257,7 @@ func TestUploadRoutesByVisibility(t *testing.T) {
 func TestPublicMediaFallsBackToSignedURLWithoutPublicBase(t *testing.T) {
 	repo, driver := newFakeMediaRepo(), newFakeDriver("solo")
 	svc := NewMediaService(repo, storage.NewRegistry(&storage.Storage{Name: "solo", Bucket: "b", Driver: driver}),
-		MediaConfig{PublicStorage: "solo", PrivateStorage: "solo"})
+		MediaConfig{Storages: storagesFor("solo", "solo")})
 	f := mediaFixture{svc: svc, repo: repo, public: driver, private: driver}
 
 	user := uuid.New()
@@ -443,8 +443,17 @@ func TestDeleteRemovesRowAndObject(t *testing.T) {
 	}
 }
 
-// A file written to one storage stays readable after new uploads are pointed
-// at another: the media row remembers where it lives.
+// storageChoice stands in for the app configs that choose the storages.
+type storageChoice map[string]string
+
+func (c storageChoice) String(key string) string { return c[key] }
+
+func storagesFor(public, private string) storageChoice {
+	return storageChoice{ConfigMediaPublicStorage: public, ConfigMediaPrivateStorage: private}
+}
+
+// A file written to one storage stays readable after an admin points new
+// uploads at another: the media row remembers where it lives.
 func TestSwitchingDefaultStorageKeepsOldMediaReadable(t *testing.T) {
 	repo := newFakeMediaRepo()
 	oldDriver, newDriver := newFakeDriver("old"), newFakeDriver("new")
@@ -454,10 +463,14 @@ func TestSwitchingDefaultStorageKeepsOldMediaReadable(t *testing.T) {
 	)
 	user := uuid.New()
 
-	before := mediaFixture{svc: NewMediaService(repo, registry, MediaConfig{PublicStorage: "old", PrivateStorage: "old"}), repo: repo, public: oldDriver, private: oldDriver}
+	choice := storagesFor("old", "old")
+	svc := NewMediaService(repo, registry, MediaConfig{Storages: choice})
+	before := mediaFixture{svc: svc, repo: repo, public: oldDriver, private: oldDriver}
 	first := before.upload(t, &user, entities.MediaPurposeProfilePhoto, "image/jpeg", jpegBytes)
 
-	after := mediaFixture{svc: NewMediaService(repo, registry, MediaConfig{PublicStorage: "new", PrivateStorage: "new"}), repo: repo, public: newDriver, private: newDriver}
+	// The admin switches; the same running service follows.
+	choice[ConfigMediaPublicStorage], choice[ConfigMediaPrivateStorage] = "new", "new"
+	after := mediaFixture{svc: svc, repo: repo, public: newDriver, private: newDriver}
 	second := after.upload(t, &user, entities.MediaPurposeProfilePhoto, "image/jpeg", jpegBytes)
 
 	if got := after.svc.MediaURL(first); !strings.HasPrefix(got, "https://old.test/") {

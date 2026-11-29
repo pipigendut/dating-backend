@@ -71,7 +71,7 @@ func initInfra() *Infrastructure {
 		log.Printf("Warning: storage configuration is invalid, media uploads are disabled: %v", err)
 		storages = storage.NewRegistry()
 	} else if len(storages.Names()) == 0 {
-		log.Printf("Warning: no STORAGES configured, media uploads are disabled")
+		log.Printf("Warning: no storage configured (S3_BUCKET, GCS_BUCKET or ORACLE_BUCKET), media uploads are disabled")
 	}
 
 	// Face matching engines. Nothing is loaded here: the ONNX model is only
