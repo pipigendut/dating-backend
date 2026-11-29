@@ -112,13 +112,16 @@ func SeedMasterData(db *gorm.DB) error {
 			{BaseModel: entities.BaseModel{ID: ultimateID}, Name: "Ultimate", IsActive: true, Rank: 3},
 		}
 
+		// A plan and its features are seeded once, when the plan is new:
+		// admins edit both in the dashboard afterwards, and re-seeding (every
+		// deploy) must neither revert an edit nor bring back a removed feature.
+		newPlans := map[uuid.UUID]bool{}
 		for _, p := range plans {
-			if err := tx.Clauses(clause.OnConflict{
-				Columns:   []clause.Column{{Name: "id"}},
-				DoUpdates: clause.AssignmentColumns([]string{"name", "is_active", "rank", "updated_at"}),
-			}).Create(&p).Error; err != nil {
-				return err
+			res := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&p)
+			if res.Error != nil {
+				return res.Error
 			}
+			newPlans[p.ID] = res.RowsAffected == 1
 		}
 
 		// 7. Seed Subscription Plan Features
@@ -154,6 +157,9 @@ func SeedMasterData(db *gorm.DB) error {
 		}
 
 		for _, f := range featureList {
+			if !newPlans[f.planID] {
+				continue
+			}
 			feat := entities.SubscriptionPlanFeature{
 				BaseModel:    entities.BaseModel{ID: uuid.MustParse(f.id)},
 				PlanID:       f.planID,
@@ -165,10 +171,7 @@ func SeedMasterData(db *gorm.DB) error {
 				IsConsumable: f.isConsumable,
 				Amount:       f.amount,
 			}
-			if err := tx.Clauses(clause.OnConflict{
-				Columns:   []clause.Column{{Name: "id"}},
-				DoUpdates: clause.AssignmentColumns([]string{"is_active", "category", "icon", "display_title", "is_consumable", "amount", "updated_at"}),
-			}).Create(&feat).Error; err != nil {
+			if err := tx.Create(&feat).Error; err != nil {
 				return err
 			}
 		}

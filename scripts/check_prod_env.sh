@@ -33,9 +33,17 @@ echo "Checking $ENV_FILE ..."
 
 [ "$(value APP_ENV)" = "production" ] || fail "APP_ENV must be 'production' (it is '$(value APP_ENV)')"
 
-for key in DB_HOST DB_PORT DB_USER DB_PASSWORD DB_NAME REDIS_HOST REDIS_PORT; do
+for key in DB_HOST DB_PORT DB_USER DB_PASSWORD DB_NAME REDIS_HOST REDIS_PORT REDIS_PASSWORD; do
     require "$key"
 done
+
+# The database and Redis are managed services, reached over the internet:
+# only encrypted connections.
+case "$(value DB_SSLMODE)" in
+    require|verify-ca|verify-full) ;;
+    *) fail "DB_SSLMODE must be require (or verify-ca / verify-full) for a managed database" ;;
+esac
+[ "$(value REDIS_TLS)" = "true" ] || fail "REDIS_TLS must be true for a managed Redis/Valkey"
 
 # The app refuses to start in production without these.
 secret="$(value JWT_SECRET)"

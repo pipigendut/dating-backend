@@ -301,7 +301,6 @@ We use an optimized deployment strategy where the Go Backend is built locally on
    scp -i key.pem .docker/docker-compose.prod.yml ubuntu@<YOUR_VPS_IP>:~/app/.docker/
    scp -i key.pem .env.production ubuntu@<YOUR_VPS_IP>:~/app/
    scp -i key.pem firebase-service-account-prod.json ubuntu@<YOUR_VPS_IP>:~/app/
-   scp -r -i key.pem ./migrations ubuntu@<YOUR_VPS_IP>:~/app/
    scp -i key.pem ./scripts/setup_ml.sh ubuntu@<YOUR_VPS_IP>:~/app/setup_ml.sh
    ```
 3. Prepare the Machine Learning directory inside the VPS natively (downloads the ONNX runtime library and model into `~/app/lib/face-verification/`):
@@ -311,9 +310,22 @@ We use an optimized deployment strategy where the Go Backend is built locally on
    bash setup_ml.sh
    ```
 
+### Managed PostgreSQL and Redis
+
+The database and Redis are managed services (e.g. DigitalOcean Managed PostgreSQL and Managed Valkey/Redis); the server runs only the app. In `.env.production`:
+
+| Variable | Value |
+|---|---|
+| `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | from the cluster's connection details (DigitalOcean uses port `25060` and user `doadmin`; create a `swipee` database) |
+| `DB_SSLMODE` | `require` (managed databases only accept TLS) |
+| `REDIS_HOST`, `REDIS_PORT`, `REDIS_USERNAME`, `REDIS_PASSWORD` | from the Redis/Valkey connection details (DigitalOcean: user `default`, port `25061`) |
+| `REDIS_TLS` | `true` |
+
+Add the VPS to each cluster's trusted sources, and keep automatic backups (and point-in-time recovery for PostgreSQL) on. `scripts/check_prod_env.sh` refuses an `.env.production` without TLS for either. No extension is needed: plain PostgreSQL 15+ works.
+
 ### 3. Deploy & Run
 
-Pull the lightweight Docker Image and start the services. It will automatically wait for the PostgreSQL database to be healthy, run the Database Migrations, and then start the Go App smoothly.
+The compose file runs three containers from the app's image, in order: `migrate` (applies the migrations shipped in the image), `seed` (adds the configs, plans, payment methods and roles that are missing; it never changes what admins edited), then the app.
 
 ```bash
 cd ~/app
@@ -375,18 +387,6 @@ The backend runs inside Docker but exposes port `8080` locally (`127.0.0.1:8080`
    *(Certbot will automatically edit your Nginx config to serve HTTPS on port 443).*
 
 
-### Run seeder
-```bash
-#tunneling
-ssh -i /Users/pipigendut/Project/personal/akbar/dating-project/swipee-key.pem -N -L 5433:127.0.0.1:5432 ubuntu@13.212.117.42
+### Seeding
 
-#in new terminal (APP_ENV=production: the local .env says development, which
-# would seed the quick test values)
-APP_ENV=production DB_HOST=127.0.0.1 DB_USER=postgres DB_PASSWORD=password DB_NAME=dating_app DB_PORT=5433 go run cmd/seed/main.go
-```
-
-The seeder adds only app configs that are missing, with production values.
-With `APP_ENV=development` some are quicker so changes show without waiting
-(passed profiles and likes come back within minutes, no display delays); see
-`devConfigs` in `internal/infra/seeds/master_data.go`. Configs already in the
-database keep their values: change them under App configs in the dashboard.
+Every deploy runs the seeder (the `seed` container) before the app starts. It adds only what is missing: app configs, plans with their starting features (a plan is seeded once; admins edit it afterwards), products, payment providers and methods, promotions, admin roles and the super admin. With `APP_ENV=development` some configs get quicker values (see `devConfigs` in `internal/infra/seeds/configs.go`). Values already in the database keep theirs: change them in the dashboard.

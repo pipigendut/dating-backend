@@ -4,12 +4,12 @@ import (
 	"flag"
 	"fmt"
 	"log"
-	"os"
 
 	"github.com/golang-migrate/migrate/v4"
 	_ "github.com/golang-migrate/migrate/v4/database/postgres"
 	_ "github.com/golang-migrate/migrate/v4/source/file"
 	"github.com/joho/godotenv"
+	"github.com/pipigendut/dating-backend/internal/infra"
 )
 
 func main() {
@@ -19,18 +19,11 @@ func main() {
 	}
 
 	// 1. Setup Database Connection String
-	dbHost := os.Getenv("DB_HOST")
-	dbUser := os.Getenv("DB_USER")
-	dbPass := os.Getenv("DB_PASSWORD")
-	dbName := os.Getenv("DB_NAME")
-	dbPort := os.Getenv("DB_PORT")
-
-	if dbHost == "" || dbUser == "" || dbName == "" {
+	db := infra.ConfigFromEnv()
+	if db.DBHost == "" || db.DBUser == "" || db.DBName == "" {
 		log.Fatal("Database configuration missing in .env")
 	}
-
-	dsn := fmt.Sprintf("postgres://%s:%s@%s:%s/%s?sslmode=disable",
-		dbUser, dbPass, dbHost, dbPort, dbName)
+	dsn := db.URL()
 
 	// 2. Parse Commands
 	flag.Parse()

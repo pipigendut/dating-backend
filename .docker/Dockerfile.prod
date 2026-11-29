@@ -34,6 +34,13 @@ RUN CGO_ENABLED=1 GOOS=$TARGETOS GOARCH=$TARGETARCH \
     CC=x86_64-linux-gnu-gcc CXX=x86_64-linux-gnu-g++ \
     go build -mod=vendor -ldflags="-w -s" -o main ./cmd/app/main.go
 
+# The migrations and the seeder run from this image before the app starts
+# (docker-compose.prod.yml): pure Go, no CGO needed.
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
+    go build -mod=vendor -ldflags="-w -s" -o migrate ./cmd/migrate && \
+    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
+    go build -mod=vendor -ldflags="-w -s" -o seed ./cmd/seed
+
 # ==========================================
 # STAGE 2: Final Minimal Image (Akan di-push ke Dockerhub)
 # ==========================================
@@ -52,7 +59,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN addgroup --system appuser && adduser --system --ingroup appuser appuser
 
 # HANYA COPY hasil binary. (Ukuran image Docker akan turun drastis < 50MB!)
-COPY --from=builder /app/main .
+COPY --from=builder /app/main /app/migrate /app/seed ./
+COPY --from=builder /app/migrations ./migrations
 
 # Path Library ONNX (Nantinya folder ./lib ini akan di-mount dari host VPS)
 ENV LD_LIBRARY_PATH=/app/lib/face-verification/onnxruntime:$LD_LIBRARY_PATH

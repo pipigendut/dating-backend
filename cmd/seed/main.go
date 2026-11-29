@@ -2,7 +2,6 @@ package main
 
 import (
 	"log"
-	"os"
 
 	"github.com/joho/godotenv"
 	"github.com/pipigendut/dating-backend/internal/infra"
@@ -16,14 +15,7 @@ func main() {
 	}
 
 	// 1. Setup Infrastructure
-	dbCfg := infra.Config{
-		DBHost:     os.Getenv("DB_HOST"),
-		DBUser:     os.Getenv("DB_USER"),
-		DBPassword: os.Getenv("DB_PASSWORD"),
-		DBName:     os.Getenv("DB_NAME"),
-		DBPort:     os.Getenv("DB_PORT"),
-		DBSSLMode:  "disable",
-	}
+	dbCfg := infra.ConfigFromEnv()
 
 	db, err := infra.NewPostgresDB(dbCfg)
 	if err != nil {

@@ -1,7 +1,6 @@
 package bootstrap
 
 import (
-	"fmt"
 	"log"
 
 	"github.com/hibiken/asynq"
@@ -18,11 +17,7 @@ func initWorkers(infra *Infrastructure, repos *Repositories) (*asynq.Client, *as
 		return nil, nil, nil
 	}
 
-	redisOpt := asynq.RedisClientOpt{
-		Addr:     fmt.Sprintf("%s:%s", infra.RedisHost, infra.RedisPort),
-		Password: infra.RedisPass,
-		DB:       infra.RedisDB,
-	}
+	redisOpt := infra.RedisConfig.Asynq()
 
 	asynqClient := asynq.NewClient(redisOpt)
 

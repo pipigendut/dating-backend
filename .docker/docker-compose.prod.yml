@@ -1,48 +1,35 @@
-version: '3.8'
-
 # Run from the application directory (~/app on the server):
 #   docker compose --env-file .env.production -f .docker/docker-compose.prod.yml up -d
 #
-# Pinned to the project name this stack had when the file lived in ~/app
-# itself. Without it the name would become "docker" and Compose would create a
-# new, empty database volume instead of reusing app_postgres_data_prod.
+# PostgreSQL and Redis are managed services (e.g. DigitalOcean): their
+# addresses, credentials, DB_SSLMODE=require and REDIS_TLS=true are in
+# .env.production. Each deploy migrates, then seeds (it only adds what is
+# missing), then starts the app, all from the app's image.
+#
+# The project name keeps the network app_default, which the dashboard's
+# compose file joins to reach the API.
 name: app
 
 services:
-  db:
-    image: postgis/postgis:15-3.3
-    container_name: dating_db_prod
-    env_file:
-      - ../.env.production
-    environment:
-      POSTGRES_DB: ${DB_NAME}
-      POSTGRES_USER: ${DB_USER}
-      POSTGRES_PASSWORD: ${DB_PASSWORD}
-    ports:
-      - "5432:5432"
-    volumes:
-      - postgres_data_prod:/var/lib/postgresql/data
-    restart: always
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
   migrate:
-    image: migrate/migrate:v4.17.0
+    image: ${APP_IMAGE:-dockerpipigendut/dating-backend:latest}
+    pull_policy: missing
     container_name: dating_migrate_prod
     env_file:
       - ../.env.production
-    volumes:
-      - ../migrations:/migrations
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - |
-        migrate -path=/migrations -database="postgres://$${DB_USER}:$${DB_PASSWORD}@db:5432/$${DB_NAME}?sslmode=disable" up
+    command: ["./migrate", "up"]
+    restart: on-failure
+
+  seed:
+    image: ${APP_IMAGE:-dockerpipigendut/dating-backend:latest}
+    pull_policy: missing
+    container_name: dating_seed_prod
+    env_file:
+      - ../.env.production
+    command: ["./seed"]
     depends_on:
-      db:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     restart: on-failure
 
   app:
@@ -57,10 +44,8 @@ services:
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
-      migrate:
+      seed:
         condition: service_completed_successfully
-      db:
-        condition: service_healthy
     env_file:
       - ../.env.production
     volumes:
@@ -72,6 +57,3 @@ services:
       resources:
         limits:
           memory: 512M
-
-volumes:
-  postgres_data_prod:

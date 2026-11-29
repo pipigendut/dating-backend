@@ -3,7 +3,6 @@ package bootstrap
 import (
 	"log"
 	"os"
-	"strconv"
 
 	"github.com/joho/godotenv"
 	"github.com/pipigendut/dating-backend/internal/infra"
@@ -24,12 +23,10 @@ type Infrastructure struct {
 	// one per request. ONNX is loaded on first use, never at startup.
 	FaceVerify faceverify.Engines
 	// Push is nil when FIREBASE_SERVICE_ACCOUNT_PATH is unset or FCM failed to start.
-	Push      push.Sender
-	AppEnv    string
-	RedisHost string
-	RedisPort string
-	RedisPass string
-	RedisDB   int
+	Push   push.Sender
+	AppEnv string
+	// RedisConfig also connects the background jobs (asynq).
+	RedisConfig infra.RedisConfig
 }
 
 // initInfra initializes all core infrastructure components
@@ -50,34 +47,18 @@ func initInfra() *Infrastructure {
 	}
 
 	// 1. Setup Infrastructure
-	dbCfg := infra.Config{
-		DBHost:     os.Getenv("DB_HOST"),
-		DBUser:     os.Getenv("DB_USER"),
-		DBPassword: os.Getenv("DB_PASSWORD"),
-		DBName:     os.Getenv("DB_NAME"),
-		DBPort:     os.Getenv("DB_PORT"),
-		DBSSLMode:  "disable",
-	}
+	dbCfg := infra.ConfigFromEnv()
 
 	db, err := infra.NewPostgresDB(dbCfg)
 	if err != nil {
 		log.Fatalf("Failed to connect to database: %v", err)
 	}
 
-	redisHost := os.Getenv("REDIS_HOST")
-	redisPort := os.Getenv("REDIS_PORT")
-	redisPass := os.Getenv("REDIS_PASSWORD")
-
-	redisDB := 0
-	if v := os.Getenv("REDIS_DB"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil || n < 0 {
-			log.Fatalf("Invalid REDIS_DB %q: must be a non-negative integer", v)
-		}
-		redisDB = n
+	redisCfg, err := infra.RedisConfigFromEnv()
+	if err != nil {
+		log.Fatalf("Refusing to start: %v", err)
 	}
-
-	redisClient, err := infra.NewRedisClient(redisHost, redisPort, redisPass, redisDB)
+	redisClient, err := infra.NewRedisClient(redisCfg)
 	if err != nil {
 		log.Fatalf("Failed to connect to Redis: %v", err)
 	}
@@ -108,15 +89,12 @@ func initInfra() *Infrastructure {
 	}
 
 	return &Infrastructure{
-		DB:         db,
-		Redis:      redisClient,
-		Storages:   storages,
-		FaceVerify: faceVerify,
-		Push:       pushSender,
-		AppEnv:     appEnv,
-		RedisHost:  redisHost,
-		RedisPort:  redisPort,
-		RedisPass:  redisPass,
-		RedisDB:    redisDB,
+		DB:          db,
+		Redis:       redisClient,
+		Storages:    storages,
+		FaceVerify:  faceVerify,
+		Push:        pushSender,
+		AppEnv:      appEnv,
+		RedisConfig: redisCfg,
 	}
 }
