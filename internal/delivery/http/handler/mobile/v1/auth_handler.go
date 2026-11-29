@@ -200,9 +200,26 @@ func (h *AuthHandler) ResetPassword(c *gin.Context) {
 	base.OK(c, nil)
 }
 
+// AppleNonce godoc
+// @Summary      Nonce for Sign in with Apple
+// @Description  A single-use nonce for one Sign in with Apple request, good for 10 minutes. The app passes it as is to Apple (nonce of the request), Apple copies it into the identity token, and POST /auth/apple and POST /users/sign-in-methods/apple accept a token only with a nonce from here that was not used yet (401 invalid_token otherwise).
+// @Tags         auth
+// @Produce      json
+// @Success      200  {object}  base.BaseResponse{data=dtov1.AppleNonceResponse}
+// @Failure      503  {object}  base.BaseResponse "Sign in with Apple is not configured"
+// @Router       /auth/apple/nonce [post]
+func (h *AuthHandler) AppleNonce(c *gin.Context) {
+	n, err := h.svc.SignInNonce(c.Request.Context(), identity.Apple)
+	if err != nil {
+		authError(c, err, http.StatusInternalServerError)
+		return
+	}
+	base.OK(c, dtov1.AppleNonceResponse{Nonce: n.Value, ExpiresAt: n.ExpiresAt})
+}
+
 // ProviderSignIn godoc
 // @Summary      Sign in with Google or Apple
-// @Description  Verifies the provider's ID token. A linked provider account signs in (status signed_in). An email with no account starts a sign-up (status sign_up): run onboarding, then finish with POST /auth/{provider}/register and the signup token. An email whose account has not connected this provider is refused with 409, errors.code provider_not_linked and errors.methods: the user signs in another way and connects it in Settings.
+// @Description  Verifies the provider's ID token. A linked provider account signs in (status signed_in). An email with no account starts a sign-up (status sign_up): run onboarding, then finish with POST /auth/{provider}/register and the signup token. An email whose account has not connected this provider is refused with 409, errors.code provider_not_linked and errors.methods: the user signs in another way and connects it in Settings. An Apple token must carry an unused nonce from POST /auth/apple/nonce (401 invalid_token otherwise).
 // @Tags         auth
 // @Accept       json
 // @Produce      json
@@ -293,7 +310,7 @@ func (h *AuthHandler) ListSignInMethods(c *gin.Context) {
 
 // LinkSignInMethod godoc
 // @Summary      Connect Google or Apple
-// @Description  Connects the provider account of the ID token, so the user can also sign in with it. Its email must be the account's (409 email_mismatch), except an Apple Hide My Email address. A provider account connected to someone else is refused (409 linked_elsewhere), as is a second account of the same provider (409 already_linked).
+// @Description  Connects the provider account of the ID token, so the user can also sign in with it. Its email must be the account's (409 email_mismatch), except an Apple Hide My Email address. A provider account connected to someone else is refused (409 linked_elsewhere), as is a second account of the same provider (409 already_linked). An Apple token must carry an unused nonce from POST /auth/apple/nonce (401 invalid_token otherwise).
 // @Tags         users
 // @Accept       json
 // @Produce      json

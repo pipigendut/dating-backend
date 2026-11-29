@@ -21,6 +21,8 @@ func registerAuthRoutes(v1 *gin.RouterGroup, h *Handlers, cfg RouterConfig) {
 		authGroup.POST("/email-codes/verify", limit.For("auth-email-code-verify"), h.Auth.VerifyEmailCode)
 		authGroup.POST("/password-reset", limit.For("auth-email-code-verify"), h.Auth.ResetPassword)
 		// Google and Apple: sign in, or finish the sign-up a sign-in started.
+		// An Apple sign-in carries a nonce from /apple/nonce.
+		authGroup.POST("/apple/nonce", limit.For("auth-apple-nonce"), h.Auth.AppleNonce)
 		for _, p := range identity.Providers {
 			authGroup.POST("/"+string(p), limit.For("auth-provider"), h.Auth.ProviderSignIn(p))
 			authGroup.POST("/"+string(p)+"/register", limit.For("auth-register"), h.Auth.ProviderRegister(p))

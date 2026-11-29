@@ -100,6 +100,11 @@ type ProviderSignInResult struct {
 	Signup       *ProviderSignup
 }
 
+// SignInNonce issues the nonce a sign-in with provider must carry (Apple).
+func (u *AuthService) SignInNonce(ctx context.Context, provider identity.Provider) (*identity.Nonce, error) {
+	return u.identities.IssueNonce(ctx, provider)
+}
+
 // verifiedIdentity checks idToken and that it carries a verified email.
 func (u *AuthService) verifiedIdentity(ctx context.Context, provider identity.Provider, idToken string) (*identity.Identity, error) {
 	id, err := u.identities.Verify(ctx, provider, idToken)

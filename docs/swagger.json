@@ -104,6 +104,44 @@
                 }
             }
         },
+        "/auth/apple/nonce": {
+            "post": {
+                "description": "A single-use nonce for one Sign in with Apple request, good for 10 minutes. The app passes it as is to Apple (nonce of the request), Apple copies it into the identity token, and POST /auth/apple and POST /users/sign-in-methods/apple accept a token only with a nonce from here that was not used yet (401 invalid_token otherwise).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Nonce for Sign in with Apple",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dtov1.AppleNonceResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "503": {
+                        "description": "Sign in with Apple is not configured",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/auth/check-email": {
             "post": {
                 "description": "Whether an account has this email, and how it signs in (password, google, apple), so the app can offer the right way in.",
@@ -552,7 +590,7 @@
         },
         "/auth/{provider}": {
             "post": {
-                "description": "Verifies the provider's ID token. A linked provider account signs in (status signed_in). An email with no account starts a sign-up (status sign_up): run onboarding, then finish with POST /auth/{provider}/register and the signup token. An email whose account has not connected this provider is refused with 409, errors.code provider_not_linked and errors.methods: the user signs in another way and connects it in Settings.",
+                "description": "Verifies the provider's ID token. A linked provider account signs in (status signed_in). An email with no account starts a sign-up (status sign_up): run onboarding, then finish with POST /auth/{provider}/register and the signup token. An email whose account has not connected this provider is refused with 409, errors.code provider_not_linked and errors.methods: the user signs in another way and connects it in Settings. An Apple token must carry an unused nonce from POST /auth/apple/nonce (401 invalid_token otherwise).",
                 "consumes": [
                     "application/json"
                 ],
@@ -4576,7 +4614,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Connects the provider account of the ID token, so the user can also sign in with it. Its email must be the account's (409 email_mismatch), except an Apple Hide My Email address. A provider account connected to someone else is refused (409 linked_elsewhere), as is a second account of the same provider (409 already_linked).",
+                "description": "Connects the provider account of the ID token, so the user can also sign in with it. Its email must be the account's (409 email_mismatch), except an Apple Hide My Email address. A provider account connected to someone else is refused (409 linked_elsewhere), as is a second account of the same provider (409 already_linked). An Apple token must carry an unused nonce from POST /auth/apple/nonce (401 invalid_token otherwise).",
                 "consumes": [
                     "application/json"
                 ],
@@ -4866,6 +4904,18 @@
                 "title": {
                     "type": "string",
                     "example": "Speed dating is here"
+                }
+            }
+        },
+        "dtov1.AppleNonceResponse": {
+            "type": "object",
+            "properties": {
+                "expires_at": {
+                    "type": "string"
+                },
+                "nonce": {
+                    "description": "Nonce goes, as is, into the request: nonce of signInAsync on iOS,\nAppleID.auth.init on the web. It is good for one sign-in.",
+                    "type": "string"
                 }
             }
         },

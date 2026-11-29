@@ -35,6 +35,7 @@ var Defaults = map[string]Default{
 	"auth-register":          ip(10, time.Minute),
 	"auth-login":             ip(20, time.Minute),
 	"auth-provider":          ip(20, time.Minute), // Google and Apple sign-in
+	"auth-apple-nonce":       ip(30, time.Minute), // one per Apple sign-in or connect attempt
 	"auth-email-code":        ip(20, time.Hour),   // each one sends an email; one per minute per address too
 	"auth-email-code-verify": ip(30, time.Minute), // a code also stops after 5 wrong guesses
 	"auth-refresh":           ip(60, time.Minute),

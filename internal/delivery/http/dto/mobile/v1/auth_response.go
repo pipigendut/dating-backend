@@ -27,6 +27,14 @@ type ProviderSignupResponse struct {
 	Picture     string    `json:"picture"`
 }
 
+// AppleNonceResponse is the nonce of one Sign in with Apple request.
+type AppleNonceResponse struct {
+	// Nonce goes, as is, into the request: nonce of signInAsync on iOS,
+	// AppleID.auth.init on the web. It is good for one sign-in.
+	Nonce     string    `json:"nonce"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
 // SignInMethodsResponse is the account's ways in, for Settings.
 type SignInMethodsResponse struct {
 	Email       string                       `json:"email"`

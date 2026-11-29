@@ -2,17 +2,24 @@
 package routetest
 
 import (
+	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	adminhandler "github.com/pipigendut/dating-backend/internal/delivery/http/handler/admin"
 	"github.com/pipigendut/dating-backend/internal/delivery/http/middleware"
+	"github.com/pipigendut/dating-backend/internal/ratelimit"
 	adminrouter "github.com/pipigendut/dating-backend/router/admin"
 	v1 "github.com/pipigendut/dating-backend/router/mobile/v1"
+	"github.com/redis/go-redis/v9"
 )
 
 // TestEveryRouteLimitHasADefault registers every route the way the server
@@ -88,4 +95,42 @@ func TestEveryAppRouteChecksTheAppVersion(t *testing.T) {
 	if !sawWs {
 		t.Error("the WebSocket route is not registered")
 	}
+}
+
+// The app asks for an Apple nonce before every Apple sign-in, without a
+// login: the route is open and limited per address under its own scope.
+// Against a real Redis (skipped unless TEST_REDIS_ADDR is set), which the
+// limiter needs to count.
+func TestAppleNonceRouteIsOpenAndLimited(t *testing.T) {
+	addr := os.Getenv("TEST_REDIS_ADDR")
+	if addr == "" {
+		t.Skip("TEST_REDIS_ADDR is not set")
+	}
+	rdb := redis.NewClient(&redis.Options{Addr: addr, DB: 15})
+	defer func() { _ = rdb.Close() }()
+
+	gin.SetMode(gin.TestMode)
+	refuse := func(c *gin.Context) { c.AbortWithStatus(http.StatusUnauthorized) }
+	r := gin.New()
+	// The handlers are empty: a request that gets past the middleware panics.
+	r.Use(gin.CustomRecoveryWithWriter(io.Discard, func(c *gin.Context, _ any) { c.AbortWithStatus(http.StatusTeapot) }))
+	v1.RegisterRoutes(r, &v1.Handlers{}, v1.RouterConfig{AuthMiddleware: refuse, BasicAuthMiddleware: refuse, MinAppVersion: func(*gin.Context) {}, RateLimiter: middleware.NewRateLimiter(rdb)})
+
+	ip := fmt.Sprintf("198.51.100.%d", time.Now().UnixNano()%250+1)
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/apple/nonce", nil)
+	req.RemoteAddr = ip + ":40000"
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusTeapot {
+		t.Fatalf("status %d: the request did not reach the handler without a login", w.Code)
+	}
+	if got, want := w.Header().Get("X-RateLimit-Limit"), strconv.Itoa(ratelimit.Defaults["auth-apple-nonce"].Limit.Max); got != want {
+		t.Fatalf("X-RateLimit-Limit = %q, want %s", got, want)
+	}
+	keys, err := rdb.Keys(context.Background(), "ratelimit:auth-apple-nonce:ip:"+ip+":*").Result()
+	if err != nil || len(keys) != 1 {
+		t.Fatalf("auth-apple-nonce counted the address in %v (err %v), want one key", keys, err)
+	}
+	rdb.Del(context.Background(), keys...)
 }

@@ -1,6 +1,9 @@
 // Package identity verifies the ID tokens that Google and Apple give the app
 // when a user signs in with them. The server takes who the user is (subject
 // and email) from a verified token only, never from what the app says.
+//
+// An Apple token is also accepted only once: it must carry a nonce the server
+// issued for that sign-in (IssueNonce), which verifying it uses up.
 package identity
 
 import (
@@ -73,14 +76,15 @@ func Known(name string) (Provider, bool) {
 // NewFromEnv sets up the providers that have client IDs: GOOGLE_CLIENT_IDS
 // (the OAuth client IDs whose tokens are accepted, usually the web client ID
 // the app is configured with) and APPLE_CLIENT_IDS (the app's bundle ID, and
-// the Services ID for the web). Both are comma-separated.
-func NewFromEnv() Verifiers {
+// the Services ID for the web). Both are comma-separated. Apple's tokens must
+// carry a nonce saved in nonces.
+func NewFromEnv(nonces NonceStore) Verifiers {
 	v := Verifiers{}
 	if ids := splitList(os.Getenv("GOOGLE_CLIENT_IDS")); len(ids) > 0 {
 		v[Google] = NewGoogle(ids)
 	}
 	if ids := splitList(os.Getenv("APPLE_CLIENT_IDS")); len(ids) > 0 {
-		v[Apple] = NewApple(ids)
+		v[Apple] = NewApple(ids, nonces)
 	}
 	return v
 }

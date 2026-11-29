@@ -70,6 +70,16 @@ definitions:
         example: Speed dating is here
         type: string
     type: object
+  dtov1.AppleNonceResponse:
+    properties:
+      expires_at:
+        type: string
+      nonce:
+        description: |-
+          Nonce goes, as is, into the request: nonce of signInAsync on iOS,
+          AppleID.auth.init on the web. It is good for one sign-in.
+        type: string
+    type: object
   dtov1.AuthResponse:
     properties:
       refresh_token:
@@ -1680,7 +1690,8 @@ paths:
         run onboarding, then finish with POST /auth/{provider}/register and the signup
         token. An email whose account has not connected this provider is refused with
         409, errors.code provider_not_linked and errors.methods: the user signs in
-        another way and connects it in Settings.'
+        another way and connects it in Settings. An Apple token must carry an unused
+        nonce from POST /auth/apple/nonce (401 invalid_token otherwise).'
       parameters:
       - description: Provider
         enum:
@@ -1772,6 +1783,32 @@ paths:
                   $ref: '#/definitions/dtov1.SignInMethodsErrorResponse'
               type: object
       summary: Finish a Google or Apple sign-up
+      tags:
+      - auth
+  /auth/apple/nonce:
+    post:
+      description: A single-use nonce for one Sign in with Apple request, good for
+        10 minutes. The app passes it as is to Apple (nonce of the request), Apple
+        copies it into the identity token, and POST /auth/apple and POST /users/sign-in-methods/apple
+        accept a token only with a nonce from here that was not used yet (401 invalid_token
+        otherwise).
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dtov1.AppleNonceResponse'
+              type: object
+        "503":
+          description: Sign in with Apple is not configured
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      summary: Nonce for Sign in with Apple
       tags:
       - auth
   /auth/check-email:
@@ -4435,7 +4472,8 @@ paths:
         also sign in with it. Its email must be the account's (409 email_mismatch),
         except an Apple Hide My Email address. A provider account connected to someone
         else is refused (409 linked_elsewhere), as is a second account of the same
-        provider (409 already_linked).
+        provider (409 already_linked). An Apple token must carry an unused nonce from
+        POST /auth/apple/nonce (401 invalid_token otherwise).
       parameters:
       - description: Provider
         enum:

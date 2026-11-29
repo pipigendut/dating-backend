@@ -1,6 +1,7 @@
 package bootstrap
 
 import (
+	"github.com/pipigendut/dating-backend/internal/providers/identity"
 	"github.com/pipigendut/dating-backend/internal/repository"
 	"github.com/pipigendut/dating-backend/internal/repository/impl"
 )
@@ -15,6 +16,8 @@ type Repositories struct {
 	Swipe        repository.SwipeRepository
 	Subscription repository.SubscriptionRepository
 	Redis        repository.RedisRepository
+	// SignInNonce keeps the nonces Sign in with Apple requests carry.
+	SignInNonce  identity.NonceStore
 	Entity       repository.EntityRepository
 	Group        repository.GroupRepository
 	Device       repository.DeviceRepository
@@ -49,6 +52,7 @@ func initRepositories(infra *Infrastructure) *Repositories {
 		Swipe:        impl.NewSwipeRepository(infra.DB),
 		Subscription: impl.NewSubscriptionRepository(infra.DB),
 		Redis:        impl.NewRedisRepository(infra.Redis),
+		SignInNonce:  impl.NewNonceRepository(infra.Redis),
 		Entity:       impl.NewEntityRepository(infra.DB),
 		Block:        impl.NewBlockRepository(infra.DB),
 		Report:       impl.NewReportRepository(infra.DB),

@@ -25,9 +25,11 @@ const (
 )
 
 // appleVerifier checks Sign in with Apple identity tokens against Apple's
-// published keys.
+// published keys. Each token must carry a nonce it issued (IssueNonce), which
+// it takes back, so a token signs in once.
 type appleVerifier struct {
 	audiences []string
+	nonces    NonceStore
 	keysURL   string
 	client    *http.Client
 	now       func() time.Time
@@ -37,10 +39,12 @@ type appleVerifier struct {
 	fetched time.Time
 }
 
-// NewApple accepts tokens issued to any of audiences (bundle IDs, Services IDs).
-func NewApple(audiences []string) Verifier {
+// NewApple accepts tokens issued to any of audiences (bundle IDs, Services
+// IDs) whose nonce is one of nonces.
+func NewApple(audiences []string, nonces NonceStore) Verifier {
 	return &appleVerifier{
 		audiences: audiences,
+		nonces:    nonces,
 		keysURL:   appleKeysURL,
 		client:    &http.Client{Timeout: 10 * time.Second},
 		now:       time.Now,
@@ -52,6 +56,13 @@ type appleClaims struct {
 	Email          string `json:"email"`
 	EmailVerified  any    `json:"email_verified"`
 	IsPrivateEmail any    `json:"is_private_email"`
+	// Nonce is the nonce the app passed to Apple's request, as given.
+	Nonce string `json:"nonce"`
+}
+
+// IssueNonce issues the nonce the app passes to Apple's request.
+func (a *appleVerifier) IssueNonce(ctx context.Context) (*Nonce, error) {
+	return issueNonce(ctx, a.nonces, a.now())
 }
 
 func (a *appleVerifier) Verify(ctx context.Context, token string) (*Identity, error) {
@@ -79,6 +90,9 @@ func (a *appleVerifier) Verify(ctx context.Context, token string) (*Identity, er
 	}
 	if claims.Subject == "" {
 		return nil, fmt.Errorf("%w: no subject", ErrInvalidToken)
+	}
+	if err := consumeNonce(ctx, a.nonces, claims.Nonce); err != nil {
+		return nil, err
 	}
 	return &Identity{
 		Provider:      Apple,
