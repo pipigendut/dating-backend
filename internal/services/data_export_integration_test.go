@@ -99,7 +99,7 @@ func TestDataExportHoldsTheUsersDataAndNotOthers(t *testing.T) {
 	if p := export.Account.SignInMethods.Providers; len(p) != 1 || p[0].Provider != "google" || p[0].Email != email {
 		t.Errorf("sign-in providers = %+v", p)
 	}
-	if len(export.Account.Devices) == 0 || export.Account.Devices[0].Model != "iPhone 15" {
+	if d := export.Account.Devices; len(d) == 0 || d[0].Model != "iPhone 15" || d[0].UserAgent != "Swipee/1.0" || d[0].LastIP != "10.0.0.1" {
 		t.Errorf("devices = %+v", export.Account.Devices)
 	}
 	pr := export.Profile

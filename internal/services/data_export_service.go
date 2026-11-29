@@ -74,15 +74,19 @@ type ExportSignInProvider struct {
 }
 
 type ExportDevice struct {
-	Platform     entities.Platform `json:"platform"`
-	Name         string            `json:"name"`
-	Model        string            `json:"model"`
-	OSVersion    string            `json:"os_version"`
-	AppVersion   string            `json:"app_version"`
-	FirstSeenAt  time.Time         `json:"first_seen_at"`
-	LastSignInAt time.Time         `json:"last_sign_in_at"`
-	LastSeenAt   time.Time         `json:"last_seen_at"`
-	SignedOutAt  *time.Time        `json:"signed_out_at"`
+	Platform   entities.Platform `json:"platform"`
+	Name       string            `json:"name"`
+	Model      string            `json:"model"`
+	OSVersion  string            `json:"os_version"`
+	AppVersion string            `json:"app_version"`
+	// UserAgent and LastIP are the browser or app and the network address
+	// it last used.
+	UserAgent    string     `json:"user_agent"`
+	LastIP       string     `json:"last_ip"`
+	FirstSeenAt  time.Time  `json:"first_seen_at"`
+	LastSignInAt time.Time  `json:"last_sign_in_at"`
+	LastSeenAt   time.Time  `json:"last_seen_at"`
+	SignedOutAt  *time.Time `json:"signed_out_at"`
 }
 
 type ExportNotificationSetting struct {
@@ -493,6 +497,7 @@ func (s *DataExportService) account(b *exportBuild) (ExportAccount, error) {
 	for _, d := range devices {
 		a.Devices = append(a.Devices, ExportDevice{
 			Platform: d.Platform, Name: d.DeviceName, Model: d.DeviceModel, OSVersion: d.OSVersion, AppVersion: d.AppVersion,
+			UserAgent: d.UserAgent, LastIP: d.LastIP,
 			FirstSeenAt: d.CreatedAt, LastSignInAt: d.LastLoginAt, LastSeenAt: d.LastSeenAt, SignedOutAt: d.SignedOutAt,
 		})
 	}

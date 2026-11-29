@@ -7606,6 +7606,9 @@ const docTemplate = `{
                 "first_seen_at": {
                     "type": "string"
                 },
+                "last_ip": {
+                    "type": "string"
+                },
                 "last_seen_at": {
                     "type": "string"
                 },
@@ -7625,6 +7628,10 @@ const docTemplate = `{
                     "$ref": "#/definitions/entities.Platform"
                 },
                 "signed_out_at": {
+                    "type": "string"
+                },
+                "user_agent": {
+                    "description": "UserAgent and LastIP are the browser or app and the network address\nit last used.",
                     "type": "string"
                 }
             }
