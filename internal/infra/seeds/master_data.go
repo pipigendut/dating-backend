@@ -3,6 +3,7 @@ package seeds
 import (
 	"github.com/google/uuid"
 	"github.com/pipigendut/dating-backend/internal/entities"
+	"github.com/pipigendut/dating-backend/internal/infra"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -88,7 +89,7 @@ func SeedMasterData(db *gorm.DB) error {
 		}
 
 		// 5. Seed App Configurations (see configs.go).
-		configs := AppConfigs(isDevelopment())
+		configs := AppConfigs(infra.IsDevelopment())
 
 		// Only missing keys are added: values changed from the admin dashboard
 		// survive re-seeding. (Resetting configs deletes them first.)

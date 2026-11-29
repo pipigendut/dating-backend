@@ -3,8 +3,6 @@ package seeds
 import (
 	"embed"
 	"encoding/json"
-	"os"
-	"strings"
 
 	"github.com/pipigendut/dating-backend/internal/appversion"
 	"github.com/pipigendut/dating-backend/internal/entities"
@@ -112,12 +110,4 @@ func ConfigKeys() []string {
 		keys[i] = c.Key
 	}
 	return keys
-}
-
-// isDevelopment reports whether APP_ENV says development. Anything else,
-// including no APP_ENV, gets the production values: a server that forgot to
-// set it must not run with the quick ones.
-func isDevelopment() bool {
-	env := strings.ToLower(strings.TrimSpace(os.Getenv("APP_ENV")))
-	return env == "development" || env == "dev" || env == "local"
 }

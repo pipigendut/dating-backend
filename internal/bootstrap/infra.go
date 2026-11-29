@@ -25,6 +25,8 @@ type Infrastructure struct {
 	// Push is nil when FIREBASE_SERVICE_ACCOUNT_PATH is unset or FCM failed to start.
 	Push   push.Sender
 	AppEnv string
+	// Development is APP_ENV development: verbose logs, quicker seed values.
+	Development bool
 	// RedisConfig also connects the background jobs (asynq).
 	RedisConfig infra.RedisConfig
 }
@@ -96,5 +98,6 @@ func initInfra() *Infrastructure {
 		Push:        pushSender,
 		AppEnv:      appEnv,
 		RedisConfig: redisCfg,
+		Development: infra.IsDevelopment(),
 	}
 }

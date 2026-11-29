@@ -46,3 +46,16 @@ func TestRedisConfigFromEnv(t *testing.T) {
 		t.Setenv("REDIS_TLS", "false")
 	}
 }
+
+func TestIsDevelopment(t *testing.T) {
+	for env, want := range map[string]bool{"development": true, "Dev": true, "local": true, "production": false, "staging": false, "": false} {
+		t.Setenv("APP_ENV", env)
+		if got := IsDevelopment(); got != want {
+			t.Errorf("APP_ENV=%q: %v, want %v", env, got, want)
+		}
+	}
+	t.Setenv("APP_ENV", "production")
+	if ConfigFromEnv().Verbose {
+		t.Fatal("production logs every query")
+	}
+}

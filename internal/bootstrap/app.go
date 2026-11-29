@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -72,7 +73,11 @@ func NewApp() *App {
 	}
 	adminHandler, adminAuth := initAdmin(infra, repos, svcs, chatHub)
 
-	r := gin.Default()
+	if !infra.Development {
+		gin.SetMode(gin.ReleaseMode)
+	}
+	r := gin.New()
+	r.Use(gin.LoggerWithFormatter(accessLog), gin.Recovery())
 	// The web app is served from its own origin.
 	r.Use(middleware.CORS())
 	configureTrustedProxies(r)
@@ -312,4 +317,13 @@ func configureTrustedProxies(r *gin.Engine) {
 	if err := r.SetTrustedProxies(proxies); err != nil {
 		log.Fatalf("Refusing to start: invalid TRUSTED_PROXIES: %v", err)
 	}
+}
+
+// accessLog is gin's request log line without the query string: the web
+// app's socket carries its access token there (?token=), and invite links
+// their tokens.
+func accessLog(p gin.LogFormatterParams) string {
+	path, _, _ := strings.Cut(p.Path, "?")
+	return fmt.Sprintf("[GIN] %v | %3d | %13v | %15s | %-7s %s\n%s",
+		p.TimeStamp.Format("2006/01/02 - 15:04:05"), p.StatusCode, p.Latency, p.ClientIP, p.Method, path, p.ErrorMessage)
 }

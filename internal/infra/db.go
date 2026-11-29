@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"strings"
 	"time"
 
 	"gorm.io/driver/postgres"
@@ -24,6 +25,10 @@ type Config struct {
 	// leaves the driver's default, prefer: TLS when the server offers it.
 	// Managed databases need require (or verify-full).
 	DBSSLMode string
+	// Verbose logs every query with its values (development). Otherwise
+	// only errors and slow queries are logged, without the values: they
+	// hold users' data.
+	Verbose bool
 }
 
 // ConfigFromEnv reads DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME and
@@ -36,7 +41,15 @@ func ConfigFromEnv() Config {
 		DBName:     os.Getenv("DB_NAME"),
 		DBPort:     os.Getenv("DB_PORT"),
 		DBSSLMode:  os.Getenv("DB_SSLMODE"),
+		Verbose:    IsDevelopment(),
 	}
+}
+
+// IsDevelopment reports whether APP_ENV says development. Anything else,
+// including no APP_ENV, runs as production.
+func IsDevelopment() bool {
+	env := strings.ToLower(strings.TrimSpace(os.Getenv("APP_ENV")))
+	return env == "development" || env == "dev" || env == "local"
 }
 
 // URL is the database as a postgres:// URL (for golang-migrate), with the
@@ -61,15 +74,16 @@ func NewPostgresDB(cfg Config) (*gorm.DB, error) {
 		dsn += " sslmode=" + cfg.DBSSLMode
 	}
 
-	newLogger := logger.New(
-		log.New(os.Stdout, "\r\n", log.LstdFlags), // io writer
-		logger.Config{
-			SlowThreshold:             time.Second, // Slow SQL threshold
-			LogLevel:                  logger.Info, // Log level
-			IgnoreRecordNotFoundError: true,        // Ignore ErrRecordNotFound error for logger
-			Colorful:                  true,        // Enable color
-		},
-	)
+	logConfig := logger.Config{
+		SlowThreshold:             time.Second,
+		LogLevel:                  logger.Warn,
+		IgnoreRecordNotFoundError: true,
+		ParameterizedQueries:      true,
+	}
+	if cfg.Verbose {
+		logConfig.LogLevel, logConfig.ParameterizedQueries, logConfig.Colorful = logger.Info, false, true
+	}
+	newLogger := logger.New(log.New(os.Stdout, "\r\n", log.LstdFlags), logConfig)
 
 	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{
 		Logger: newLogger,
