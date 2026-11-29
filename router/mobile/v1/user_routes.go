@@ -13,6 +13,8 @@ func registerUserRoutes(v1 *gin.RouterGroup, h *Handlers, cfg RouterConfig) {
 		users.GET("/profile/:id", h.User.GetProfile)
 		users.PATCH("/profile", limit.For("profile-update"), h.User.UpdateProfile)
 		users.DELETE("/profile", limit.For("account-delete"), h.User.DeleteAccount)
+		// Download my data: everything held about the user, in one file.
+		users.GET("/me/export", limit.For("data-export"), h.DataExport.Export)
 		// Each attempt may run the face matcher. The daily attempt limit
 		// (max_limit_face_verification_per_day) counts only finished ones.
 		users.POST("/verifications", limit.For("verification"), h.User.SubmitVerification)

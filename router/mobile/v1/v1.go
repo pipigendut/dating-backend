@@ -11,6 +11,7 @@ import (
 type Handlers struct {
 	Auth         *handlerv1.AuthHandler
 	User         *handlerv1.UserHandler
+	DataExport   *handlerv1.DataExportHandler
 	Notification *handlerv1.NotificationHandler
 	Presence     *handlerv1.PresenceHandler
 	Promotion    *handlerv1.PromotionHandler

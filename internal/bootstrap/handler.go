@@ -9,6 +9,7 @@ import (
 func initHandlersV1(infra *Infrastructure, repos *Repositories, svcs *Services) *v1.Handlers {
 	return &v1.Handlers{
 		User:         handlerv1.NewUserHandler(svcs.User, svcs.Media, svcs.Verify, svcs.Entity, svcs.Block),
+		DataExport:   handlerv1.NewDataExportHandler(svcs.DataExport),
 		Auth:         handlerv1.NewAuthHandler(svcs.Auth, svcs.Media),
 		Master:       handlerv1.NewMasterHandler(svcs.Master),
 		Monetization: handlerv1.NewMonetizationHandler(svcs.Subscription),

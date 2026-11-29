@@ -1548,6 +1548,60 @@ definitions:
       va_number:
         type: string
     type: object
+  entities.ConversationType:
+    enum:
+    - direct
+    - group
+    - event
+    type: string
+    x-enum-varnames:
+    - ConversationTypeDirect
+    - ConversationTypeGroup
+    - ConversationTypeEvent
+  entities.EventInviteKind:
+    enum:
+    - direct
+    - link
+    type: string
+    x-enum-comments:
+      EventInviteDirect: to one account
+      EventInviteLink: a single-use link
+    x-enum-descriptions:
+    - to one account
+    - a single-use link
+    x-enum-varnames:
+    - EventInviteDirect
+    - EventInviteLink
+  entities.EventInviteStatus:
+    enum:
+    - pending
+    - accepted
+    - declined
+    - revoked
+    type: string
+    x-enum-varnames:
+    - EventInvitePending
+    - EventInviteAccepted
+    - EventInviteDeclined
+    - EventInviteRevoked
+  entities.GrantedReward:
+    properties:
+      amount:
+        type: integer
+      days:
+        type: integer
+      item_type:
+        description: 'A consumable: how many of which item.'
+        type: string
+      kind:
+        $ref: '#/definitions/entities.RewardKind'
+      plan:
+        description: 'A subscription: the plan, the days added, and until when it
+          now runs.'
+        type: string
+      until:
+        type: string
+    type: object
   entities.MessageMetadata:
     properties:
       gif_provider:
@@ -1569,6 +1623,32 @@ definitions:
     - MessageTypeImage
     - MessageTypeGif
     - MessageTypeVideo
+  entities.OrderStatus:
+    enum:
+    - pending
+    - paid
+    - failed
+    - expired
+    - canceled
+    - refunded
+    type: string
+    x-enum-varnames:
+    - OrderPending
+    - OrderPaid
+    - OrderFailed
+    - OrderExpired
+    - OrderCanceled
+    - OrderRefunded
+  entities.Platform:
+    enum:
+    - ios
+    - android
+    - web
+    type: string
+    x-enum-varnames:
+    - PlatformIOS
+    - PlatformAndroid
+    - PlatformWeb
   entities.ProductKind:
     enum:
     - subscription
@@ -1594,6 +1674,60 @@ definitions:
       plan_name:
         type: string
     type: object
+  entities.ReportReason:
+    enum:
+    - fake_profile
+    - inappropriate_content
+    - harassment
+    - scam
+    - underage
+    - other
+    type: string
+    x-enum-varnames:
+    - ReportReasonFakeProfile
+    - ReportReasonInappropriateContent
+    - ReportReasonHarassment
+    - ReportReasonScam
+    - ReportReasonUnderage
+    - ReportReasonOther
+  entities.ReportStatus:
+    enum:
+    - open
+    - dismissed
+    - actioned
+    type: string
+    x-enum-varnames:
+    - ReportStatusOpen
+    - ReportStatusDismissed
+    - ReportStatusActioned
+  entities.RewardKind:
+    enum:
+    - subscription
+    - consumable
+    type: string
+    x-enum-varnames:
+    - RewardSubscription
+    - RewardConsumable
+  entities.SubscriptionSource:
+    enum:
+    - paid
+    - admin
+    - promo
+    type: string
+    x-enum-varnames:
+    - SubscriptionPaid
+    - SubscriptionAdmin
+    - SubscriptionPromo
+  entities.SwipeDirection:
+    enum:
+    - LIKE
+    - PASS
+    - CRUSH
+    type: string
+    x-enum-varnames:
+    - SwipeDirectionLike
+    - SwipeDirectionPass
+    - SwipeDirectionCrush
   entities.UserStatus:
     enum:
     - onboarding
@@ -1604,6 +1738,598 @@ definitions:
     - UserStatusOnboarding
     - UserStatusActive
     - UserStatusBanned
+  entities.VerificationMode:
+    enum:
+    - auto
+    - manual
+    type: string
+    x-enum-varnames:
+    - VerificationModeAuto
+    - VerificationModeManual
+  entities.VerificationStatus:
+    enum:
+    - pending
+    - approved
+    - rejected
+    type: string
+    x-enum-varnames:
+    - VerificationStatusPending
+    - VerificationStatusApproved
+    - VerificationStatusRejected
+  services.DataExport:
+    properties:
+      account:
+        $ref: '#/definitions/services.ExportAccount'
+      announcements_seen:
+        items:
+          $ref: '#/definitions/services.ExportAnnouncementView'
+        type: array
+      blocks:
+        items:
+          $ref: '#/definitions/services.ExportBlock'
+        type: array
+      chats:
+        items:
+          $ref: '#/definitions/services.ExportConversation'
+        type: array
+      events:
+        $ref: '#/definitions/services.ExportEvents'
+      generated_at:
+        type: string
+      groups:
+        items:
+          $ref: '#/definitions/services.ExportGroup'
+        type: array
+      matches:
+        items:
+          $ref: '#/definitions/services.ExportMatch'
+        type: array
+      photos:
+        items:
+          $ref: '#/definitions/services.ExportPhoto'
+        type: array
+      profile:
+        $ref: '#/definitions/services.ExportProfile'
+      purchases:
+        $ref: '#/definitions/services.ExportPurchases'
+      reports:
+        items:
+          $ref: '#/definitions/services.ExportReport'
+        type: array
+      swipes:
+        items:
+          $ref: '#/definitions/services.ExportSwipe'
+        type: array
+      unmatches:
+        items:
+          $ref: '#/definitions/services.ExportUnmatch'
+        type: array
+    type: object
+  services.ExportAccount:
+    properties:
+      created_at:
+        type: string
+      devices:
+        items:
+          $ref: '#/definitions/services.ExportDevice'
+        type: array
+      email:
+        type: string
+      entity_id:
+        type: string
+      id:
+        type: string
+      last_active_at:
+        type: string
+      notification_settings:
+        items:
+          $ref: '#/definitions/services.ExportNotificationSetting'
+        type: array
+      show_active:
+        type: boolean
+      sign_in_methods:
+        $ref: '#/definitions/services.ExportSignInMethods'
+      status:
+        $ref: '#/definitions/entities.UserStatus'
+    type: object
+  services.ExportAnnouncementView:
+    properties:
+      seen_at:
+        type: string
+      title:
+        type: string
+    type: object
+  services.ExportBalance:
+    properties:
+      amount:
+        type: integer
+      item:
+        type: string
+      last_used_at:
+        type: string
+    type: object
+  services.ExportBlock:
+    properties:
+      at:
+        type: string
+      target:
+        $ref: '#/definitions/services.ExportParty'
+    type: object
+  services.ExportBoost:
+    properties:
+      expires_at:
+        type: string
+      started_at:
+        type: string
+    type: object
+  services.ExportConversation:
+    properties:
+      ended_at:
+        type: string
+      event_id:
+        type: string
+      id:
+        type: string
+      message_count:
+        description: MessageCount is every message kept in the chat, from anyone.
+        type: integer
+      started_at:
+        type: string
+      type:
+        $ref: '#/definitions/entities.ConversationType'
+      with:
+        items:
+          type: string
+        type: array
+      your_messages:
+        items:
+          $ref: '#/definitions/services.ExportMessage'
+        type: array
+    type: object
+  services.ExportDevice:
+    properties:
+      app_version:
+        type: string
+      first_seen_at:
+        type: string
+      last_seen_at:
+        type: string
+      last_sign_in_at:
+        type: string
+      model:
+        type: string
+      name:
+        type: string
+      os_version:
+        type: string
+      platform:
+        $ref: '#/definitions/entities.Platform'
+      signed_out_at:
+        type: string
+    type: object
+  services.ExportEventComment:
+    properties:
+      at:
+        type: string
+      deleted_at:
+        type: string
+      event:
+        type: string
+      event_id:
+        type: string
+      id:
+        type: string
+      "on":
+        $ref: '#/definitions/services.ExportParty'
+      reply_to_id:
+        type: string
+      text:
+        type: string
+    type: object
+  services.ExportEventInvite:
+    properties:
+      at:
+        type: string
+      event:
+        type: string
+      event_id:
+        type: string
+      kind:
+        $ref: '#/definitions/entities.EventInviteKind'
+      other:
+        description: Other is the invitee (an invite sent) or the inviter (one received).
+        type: string
+      responded_at:
+        type: string
+      status:
+        $ref: '#/definitions/entities.EventInviteStatus'
+    type: object
+  services.ExportEventLike:
+    properties:
+      at:
+        type: string
+      event:
+        type: string
+      event_id:
+        type: string
+      liked:
+        $ref: '#/definitions/services.ExportParty'
+    type: object
+  services.ExportEventMatch:
+    properties:
+      at:
+        type: string
+      event:
+        type: string
+      event_id:
+        type: string
+      with:
+        $ref: '#/definitions/services.ExportParty'
+    type: object
+  services.ExportEventOrganized:
+    properties:
+      event:
+        type: string
+      event_id:
+        type: string
+      since:
+        type: string
+    type: object
+  services.ExportEventParticipation:
+    properties:
+      event:
+        type: string
+      event_id:
+        type: string
+      joined_at:
+        type: string
+      likes_received:
+        type: integer
+      rank:
+        description: Rank and LikesReceived are the final ranking, once the event
+          ended.
+        type: integer
+      removed_at:
+        type: string
+    type: object
+  services.ExportEvents:
+    properties:
+      comments:
+        items:
+          $ref: '#/definitions/services.ExportEventComment'
+        type: array
+      invites_received:
+        items:
+          $ref: '#/definitions/services.ExportEventInvite'
+        type: array
+      invites_sent:
+        items:
+          $ref: '#/definitions/services.ExportEventInvite'
+        type: array
+      joined:
+        items:
+          $ref: '#/definitions/services.ExportEventParticipation'
+        type: array
+      likes:
+        items:
+          $ref: '#/definitions/services.ExportEventLike'
+        type: array
+      matches:
+        items:
+          $ref: '#/definitions/services.ExportEventMatch'
+        type: array
+      organized:
+        items:
+          $ref: '#/definitions/services.ExportEventOrganized'
+        type: array
+    type: object
+  services.ExportGroup:
+    properties:
+      entity_id:
+        type: string
+      id:
+        type: string
+      invites_you_created:
+        items:
+          $ref: '#/definitions/services.ExportGroupInvite'
+        type: array
+      joined_at:
+        type: string
+      name:
+        type: string
+      other_members:
+        items:
+          type: string
+        type: array
+      you_are_admin:
+        type: boolean
+      you_created:
+        type: boolean
+    type: object
+  services.ExportGroupInvite:
+    properties:
+      created_at:
+        type: string
+      expires_at:
+        type: string
+      used_at:
+        type: string
+    type: object
+  services.ExportLocation:
+    properties:
+      city:
+        type: string
+      country:
+        type: string
+      latitude:
+        type: number
+      longitude:
+        type: number
+    type: object
+  services.ExportMatch:
+    properties:
+      ended:
+        type: boolean
+      ended_at:
+        type: string
+      matched_at:
+        type: string
+      via:
+        $ref: '#/definitions/services.ExportParty'
+      with:
+        $ref: '#/definitions/services.ExportParty'
+    type: object
+  services.ExportMessage:
+    properties:
+      id:
+        type: string
+      media_url:
+        type: string
+      removed_at:
+        description: RemovedAt is set on a message taken out of the chat that is still
+          kept.
+        type: string
+      reply_to_id:
+        type: string
+      sent_at:
+        type: string
+      text:
+        type: string
+      type:
+        $ref: '#/definitions/entities.MessageType'
+    type: object
+  services.ExportNotificationSetting:
+    properties:
+      enabled:
+        type: boolean
+      title:
+        type: string
+      type:
+        type: string
+    type: object
+  services.ExportOrder:
+    properties:
+      amount:
+        type: number
+      created_at:
+        type: string
+      currency:
+        type: string
+      is_renewal:
+        type: boolean
+      kind:
+        $ref: '#/definitions/entities.ProductKind'
+      method:
+        type: string
+      number:
+        type: string
+      paid_at:
+        type: string
+      platform:
+        $ref: '#/definitions/entities.Platform'
+      product:
+        type: string
+      refunded_at:
+        type: string
+      status:
+        $ref: '#/definitions/entities.OrderStatus'
+    type: object
+  services.ExportParty:
+    properties:
+      entity_id:
+        type: string
+      name:
+        type: string
+      type:
+        description: Type is "user" or "group".
+        type: string
+    type: object
+  services.ExportPhoto:
+    properties:
+      added_at:
+        type: string
+      id:
+        type: string
+      is_main:
+        type: boolean
+      url:
+        description: 'URL is short-lived for private storage: download the file soon.'
+        type: string
+    type: object
+  services.ExportProfile:
+    properties:
+      bio:
+        type: string
+      date_of_birth:
+        description: DateOfBirth is YYYY-MM-DD; nil before onboarding sets it.
+        type: string
+      gender:
+        type: string
+      height_cm:
+        type: integer
+      interested_genders:
+        items:
+          type: string
+        type: array
+      interests:
+        items:
+          type: string
+        type: array
+      languages:
+        items:
+          type: string
+        type: array
+      location:
+        $ref: '#/definitions/services.ExportLocation'
+      name:
+        type: string
+      relationship_type:
+        type: string
+      verification:
+        $ref: '#/definitions/services.ExportVerification'
+    type: object
+  services.ExportPromotionRedemption:
+    properties:
+      at:
+        type: string
+      code:
+        type: string
+      promotion:
+        type: string
+      rewards:
+        items:
+          $ref: '#/definitions/entities.GrantedReward'
+        type: array
+    type: object
+  services.ExportPurchases:
+    properties:
+      balances:
+        items:
+          $ref: '#/definitions/services.ExportBalance'
+        type: array
+      boosts:
+        items:
+          $ref: '#/definitions/services.ExportBoost'
+        type: array
+      orders:
+        items:
+          $ref: '#/definitions/services.ExportOrder'
+        type: array
+      promotion_redemptions:
+        items:
+          $ref: '#/definitions/services.ExportPromotionRedemption'
+        type: array
+      subscriptions:
+        items:
+          $ref: '#/definitions/services.ExportSubscription'
+        type: array
+    type: object
+  services.ExportReport:
+    properties:
+      details:
+        type: string
+      event_id:
+        type: string
+      id:
+        type: string
+      reason:
+        $ref: '#/definitions/entities.ReportReason'
+      reported_at:
+        type: string
+      status:
+        $ref: '#/definitions/entities.ReportStatus'
+      target_name:
+        type: string
+      target_type:
+        type: string
+    type: object
+  services.ExportSignInMethods:
+    properties:
+      has_password:
+        type: boolean
+      providers:
+        items:
+          $ref: '#/definitions/services.ExportSignInProvider'
+        type: array
+    type: object
+  services.ExportSignInProvider:
+    properties:
+      email:
+        type: string
+      linked_at:
+        type: string
+      provider:
+        type: string
+    type: object
+  services.ExportSubscription:
+    properties:
+      active:
+        type: boolean
+      expires_at:
+        type: string
+      plan:
+        type: string
+      source:
+        $ref: '#/definitions/entities.SubscriptionSource'
+      started_at:
+        type: string
+    type: object
+  services.ExportSwipe:
+    properties:
+      at:
+        type: string
+      boosted:
+        type: boolean
+      direction:
+        $ref: '#/definitions/entities.SwipeDirection'
+      from:
+        $ref: '#/definitions/services.ExportParty'
+      target:
+        $ref: '#/definitions/services.ExportParty'
+    type: object
+  services.ExportUnmatch:
+    properties:
+      at:
+        type: string
+      from:
+        $ref: '#/definitions/services.ExportParty'
+      target:
+        $ref: '#/definitions/services.ExportParty'
+    type: object
+  services.ExportVerification:
+    properties:
+      requests:
+        items:
+          $ref: '#/definitions/services.ExportVerificationRequest'
+        type: array
+      verified:
+        type: boolean
+      verified_at:
+        type: string
+    type: object
+  services.ExportVerificationRequest:
+    properties:
+      decided_at:
+        type: string
+      id:
+        type: string
+      mode:
+        $ref: '#/definitions/entities.VerificationMode'
+      review_note:
+        type: string
+      score:
+        description: Score is the face similarity an automatic check found.
+        type: number
+      selfie_deleted_at:
+        type: string
+      selfie_url:
+        description: SelfieURL is a short-lived link to the selfie while it is kept.
+        type: string
+      status:
+        $ref: '#/definitions/entities.VerificationStatus'
+      submitted_at:
+        type: string
+    type: object
   v1.PageResponse:
     properties:
       html:
@@ -4227,6 +4953,36 @@ paths:
       security:
       - BearerAuth: []
       summary: Switch "show when I'm active"
+      tags:
+      - users
+  /users/me/export:
+    get:
+      description: 'Everything Swipee holds about the signed-in user, as a JSON file
+        (swipee-data-<date>.json): account, sign-in methods, devices, notification
+        settings, profile (with coordinates and verification requests), photos, swipes,
+        matches, unmatches, blocks, reports filed, chats, groups, events and purchases.
+        Other people appear by display name and entity id only. In chats only the
+        user''s own messages are included in full; the others'' are counted. Photo,
+        selfie and attachment links are short-lived. Limited to a few downloads a
+        day.'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: The file, sent as an attachment (not in the envelope)
+          schema:
+            $ref: '#/definitions/services.DataExport'
+        "404":
+          description: User not found
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+        "429":
+          description: Too many downloads today
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - BearerAuth: []
+      summary: Download my data
       tags:
       - users
   /users/notifications:

@@ -29,6 +29,7 @@ type Services struct {
 	// RateLimiter lets everything through without Redis.
 	RateLimiter        *middleware.RateLimiter
 	User               *services.UserService
+	DataExport         *services.DataExportService
 	Auth               *services.AuthService
 	Master             *services.MasterService
 	Announcement       *services.AnnouncementService
@@ -142,6 +143,7 @@ func initServices(infra *Infrastructure, repos *Repositories, asynqClient *asynq
 	return &Services{
 		RateLimiter:        rateLimiter,
 		User:               userSvc,
+		DataExport:         services.NewDataExportService(infra.DB, repos.User, repos.Device, repos.Notification, mediaSvc),
 		Auth:               authSvc,
 		Master:             masterSvc,
 		Announcement:       services.NewAnnouncementService(repos.Announcement),

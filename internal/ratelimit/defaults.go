@@ -50,6 +50,7 @@ var Defaults = map[string]Default{
 
 	"profile-update":        user(30, time.Minute),
 	"account-delete":        user(5, time.Hour),
+	"data-export":           user(3, 24*time.Hour), // download my data: each one reads the whole account
 	"sign-in-methods":       user(10, time.Minute), // connecting and disconnecting Google or Apple
 	"verification":          user(10, time.Hour),   // each attempt may run the face matcher
 	"notification-settings": user(60, time.Minute),
