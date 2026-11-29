@@ -223,7 +223,11 @@ func (s *MediaService) createUpload(ctx context.Context, ownerID *uuid.UUID, in 
 		SizeBytes:  in.SizeBytes,
 	}
 	media.ID = uuid.New()
-	media.ObjectKey = fmt.Sprintf("%s/%s/%s%s", in.Purpose, now.UTC().Format("2006/01"), media.ID, mimeExtensions[mimeType])
+	// <visibility>/<purpose>/<year>/<month>/<id><ext>: every public file is
+	// under public/, so a storage can open that prefix alone to the world (an
+	// Oracle pre-authenticated request, an S3 bucket policy) and keep private/
+	// behind signed URLs.
+	media.ObjectKey = fmt.Sprintf("%s/%s/%s/%s%s", policy.Visibility, in.Purpose, now.UTC().Format("2006/01"), media.ID, mimeExtensions[mimeType])
 
 	signed, err := store.PresignPut(ctx, storage.PutRequest{
 		Key:         media.ObjectKey,

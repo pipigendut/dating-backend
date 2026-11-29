@@ -238,7 +238,7 @@ func TestUploadRoutesByVisibility(t *testing.T) {
 	if photo.Storage != "pub" || photo.Bucket != "pub-bucket" || photo.Visibility != entities.MediaVisibilityPublic {
 		t.Fatalf("profile photo stored as %s/%s (%s), want the public storage", photo.Storage, photo.Bucket, photo.Visibility)
 	}
-	if photo.Kind != entities.MediaKindImage || !strings.HasSuffix(photo.ObjectKey, ".jpg") || !strings.HasPrefix(photo.ObjectKey, "profile_photo/") {
+	if photo.Kind != entities.MediaKindImage || !strings.HasSuffix(photo.ObjectKey, ".jpg") || !strings.HasPrefix(photo.ObjectKey, "public/profile_photo/") {
 		t.Fatalf("unexpected kind/key: %s %s", photo.Kind, photo.ObjectKey)
 	}
 	if got, want := f.svc.MediaURL(photo), "https://cdn.test/"+photo.ObjectKey; got != want {
@@ -249,8 +249,35 @@ func TestUploadRoutesByVisibility(t *testing.T) {
 	if video.Storage != "priv" || video.Visibility != entities.MediaVisibilityPrivate || video.Kind != entities.MediaKindVideo {
 		t.Fatalf("chat video stored as %s (%s, %s), want the private storage", video.Storage, video.Visibility, video.Kind)
 	}
+	if !strings.HasPrefix(video.ObjectKey, "private/chat_attachment/") {
+		t.Fatalf("chat video key = %s, want it under private/", video.ObjectKey)
+	}
 	if url := f.svc.MediaURL(video); !strings.Contains(url, "/signed/") {
 		t.Fatalf("private media URL = %q, want a signed URL", url)
+	}
+}
+
+// Every file sits under its visibility, so opening public/ to the world
+// (an Oracle pre-authenticated request, an S3 bucket policy) never exposes a
+// private file.
+func TestObjectKeysStartWithVisibility(t *testing.T) {
+	f := newMediaFixture()
+	user := uuid.New()
+	for purpose, policy := range mediaPolicies {
+		in := CreateUploadInput{Purpose: purpose, MimeType: policy.MimeTypes[0], SizeBytes: 100}
+		var ticket *UploadTicket
+		var err error
+		if policy.AdminOnly {
+			ticket, err = f.svc.CreateAdminUpload(context.Background(), in)
+		} else {
+			ticket, err = f.svc.CreateUpload(context.Background(), &user, in)
+		}
+		if err != nil {
+			t.Fatalf("%s: %v", purpose, err)
+		}
+		if want := string(policy.Visibility) + "/" + string(purpose) + "/"; !strings.HasPrefix(ticket.Media.ObjectKey, want) {
+			t.Fatalf("%s key = %s, want it under %s", purpose, ticket.Media.ObjectKey, want)
+		}
 	}
 }
 

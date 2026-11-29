@@ -201,7 +201,13 @@ What each feature may upload lives in one place, `mediaPolicies` in `internal/se
 | Purpose | Visibility | Limit | Types |
 |---|---|---|---|
 | `profile_photo` | public | 10 MB | JPEG, PNG, WebP |
+| `event_cover` (admin) | public | 5 MB | JPEG, PNG, WebP |
+| `announcement_image` (admin) | public | 5 MB | JPEG, PNG, WebP, GIF |
+| `payment_method_icon` (admin) | public | 1 MB | JPEG, PNG, WebP |
 | `chat_attachment` | private | 50 MB | JPEG, PNG, WebP, GIF, MP4, MOV, WebM |
+| `verification_selfie` | private | 10 MB | JPEG, PNG, WebP |
+
+Files are stored as `<visibility>/<purpose>/<year>/<month>/<media id><ext>`, e.g. `public/profile_photo/2026/11/<id>.jpg` and `private/chat_attachment/2026/11/<id>.mp4`. Public and private media share one bucket, which stays private: only the `public/` prefix is opened to the world (an Oracle pre-authenticated request for objects with prefix `public/`, an S3 bucket policy on `public/*`), and its base URL is the storage's `PUBLIC_URL`. Never make the whole bucket public, or `private/` (chat attachments, verification selfies) becomes readable too.
 
 Public media is served from the storage's `PUBLIC_URL`; private media (and public media on a storage without a `PUBLIC_URL`) through short-lived signed URLs. To let a feature accept a new kind of file, add or edit its entry there.
 
