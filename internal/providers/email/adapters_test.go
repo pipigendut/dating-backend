@@ -9,6 +9,7 @@ import (
 
 	"github.com/pipigendut/dating-backend/internal/providers/email"
 	"github.com/pipigendut/dating-backend/internal/providers/email/brevo"
+	"github.com/pipigendut/dating-backend/internal/providers/email/mailpit"
 	"github.com/pipigendut/dating-backend/internal/providers/email/resend"
 	"github.com/pipigendut/dating-backend/internal/providers/email/zeptomail"
 )
@@ -88,6 +89,21 @@ func TestAdaptersSendWhatTheirAPIsExpect(t *testing.T) {
 			},
 			wantID: "<br_1@smtp-relay>",
 		},
+		{
+			name:   "mailpit",
+			answer: `{"ID":"mp_1"}`,
+			build: func(url string) email.Sender {
+				return mailpit.New(mailpit.Config{URL: url + "/", From: from})
+			},
+			check: func(t *testing.T, p *provider) {
+				to := p.body["To"].([]any)[0].(map[string]any)
+				sender := p.body["From"].(map[string]any)
+				if p.path != "/api/v1/send" || to["Email"] != "ana@example.com" || sender["Email"] != from.Address || p.body["Tags"].([]any)[0] != "verification" {
+					t.Fatalf("path %s, body %v", p.path, p.body)
+				}
+			},
+			wantID: "mp_1",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -126,8 +142,8 @@ func TestRefusalsThatRetryingCannotFixArePermanent(t *testing.T) {
 }
 
 func TestRegistryListsConfiguredProviders(t *testing.T) {
-	r := email.NewRegistry(email.NewLog(), resend.New(resend.Config{APIKey: "k", From: from}))
-	if got := r.Configured(); len(got) != 2 || got[0] != email.Log || got[1] != email.Resend {
+	r := email.NewRegistry(resend.New(resend.Config{APIKey: "k", From: from}), mailpit.New(mailpit.Config{URL: "http://mailpit", From: from}))
+	if got := r.Configured(); len(got) != 2 || got[0] != email.Mailpit || got[1] != email.Resend {
 		t.Fatalf("configured = %v", got)
 	}
 	if _, ok := r.Get(email.Brevo); ok {

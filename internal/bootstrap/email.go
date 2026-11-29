@@ -7,19 +7,17 @@ import (
 
 	"github.com/pipigendut/dating-backend/internal/providers/email"
 	"github.com/pipigendut/dating-backend/internal/providers/email/brevo"
+	"github.com/pipigendut/dating-backend/internal/providers/email/mailpit"
 	"github.com/pipigendut/dating-backend/internal/providers/email/resend"
 	"github.com/pipigendut/dating-backend/internal/providers/email/zeptomail"
 )
 
 // initEmailProviders registers the email providers whose credentials are set.
 // Admins choose among them with the email_provider and
-// email_fallback_provider app configs. The log provider, which prints emails
-// with their codes, exists outside production only.
+// email_fallback_provider app configs. Mailpit, which catches emails in a
+// local inbox, is registered outside production only.
 func initEmailProviders(appEnv string) *email.Registry {
 	registry := email.NewRegistry()
-	if appEnv != "production" {
-		registry.Add(email.NewLog())
-	}
 
 	from := email.From{
 		Address: strings.TrimSpace(os.Getenv("EMAIL_FROM_ADDRESS")),
@@ -37,6 +35,9 @@ func initEmailProviders(appEnv string) *email.Registry {
 	}
 	if key := os.Getenv("BREVO_API_KEY"); key != "" {
 		registry.Add(brevo.New(brevo.Config{APIKey: key, From: from}))
+	}
+	if url := strings.TrimSpace(os.Getenv("MAILPIT_URL")); url != "" && appEnv != "production" {
+		registry.Add(mailpit.New(mailpit.Config{URL: url, From: from}))
 	}
 	log.Printf("Email providers configured: %v", registry.Configured())
 	return registry

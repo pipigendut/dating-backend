@@ -1,5 +1,5 @@
 // Package email sends email through a provider: Resend, ZeptoMail, Brevo, or
-// the log in development.
+// Mailpit in development.
 //
 // An adapter is registered only when its credentials are configured
 // (environment variables), so secrets never live in the database. Which
@@ -64,13 +64,13 @@ const (
 	Resend    = "resend"
 	ZeptoMail = "zeptomail"
 	Brevo     = "brevo"
-	// Log writes the email to the server log instead of sending it. It is only
-	// registered outside production.
-	Log = "log"
+	// Mailpit catches the email in a local inbox instead of delivering it. It
+	// is only registered outside production.
+	Mailpit = "mailpit"
 )
 
 // Codes lists every provider this server knows, configured or not.
-var Codes = []string{Resend, ZeptoMail, Brevo, Log}
+var Codes = []string{Resend, ZeptoMail, Brevo, Mailpit}
 
 // Registry holds the providers whose credentials are configured.
 type Registry struct {

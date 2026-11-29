@@ -84,8 +84,8 @@ var devConfigs = map[string]string{
 	"incoming_like_delay_premium":       "0",
 	"pass_recycle_minutes":              "1",
 	"like_expiry_hours":                 "1",
-	// Emails (and their codes) go to the server log.
-	"email_provider": `"log"`,
+	// Emails (and their codes) are caught by the local Mailpit (MAILPIT_URL).
+	"email_provider": `"mailpit"`,
 }
 
 // AppConfigs returns the app configs with their starting values; development
