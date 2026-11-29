@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -63,6 +64,48 @@ func TestTwoFactorSetupOnFirstSignIn(t *testing.T) {
 	}
 	if _, err := f.auth.SetupTwoFactor(ctx, next.Token); !errors.Is(err, ErrInvalidMFAToken) {
 		t.Fatalf("setting up again with a verify token: err = %v", err)
+	}
+}
+
+// Setup calls that arrive together (React's dev mode runs the page's effect
+// twice) all get the stored secret, so whichever QR code the page shows works.
+func TestConcurrentTwoFactorSetupsAgree(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	a := f.admin(f.role(false))
+	challenge, err := f.auth.Login(ctx, a.Email, testPassword, ClientMeta{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const calls = 8
+	secrets := make(chan string, calls)
+	var wg sync.WaitGroup
+	for range calls {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			e, err := f.auth.SetupTwoFactor(ctx, challenge.Token)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			secrets <- e.Secret
+		}()
+	}
+	wg.Wait()
+	close(secrets)
+
+	var stored entities.Admin
+	f.db.First(&stored, "id = ?", a.ID)
+	want, err := auth.DecryptTOTPSecret(stored.TOTPSecret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for s := range secrets {
+		if s != want {
+			t.Fatalf("a setup call returned %q, but %q is stored", s, want)
+		}
 	}
 }
 

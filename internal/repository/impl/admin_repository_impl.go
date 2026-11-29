@@ -143,9 +143,11 @@ func (r *adminRepository) IsSessionEnded(ctx context.Context, familyID uuid.UUID
 	return ended, err
 }
 
-func (r *adminRepository) SetPendingTOTP(ctx context.Context, adminID uuid.UUID, encryptedSecret string) error {
-	return r.db.WithContext(ctx).Model(&entities.Admin{}).Where("id = ?", adminID).
-		Updates(map[string]any{"totp_secret": encryptedSecret, "totp_enabled_at": nil, "totp_last_step": nil}).Error
+func (r *adminRepository) SetPendingTOTP(ctx context.Context, adminID uuid.UUID, previous, encryptedSecret string) (bool, error) {
+	res := r.db.WithContext(ctx).Model(&entities.Admin{}).
+		Where("id = ? AND totp_enabled_at IS NULL AND COALESCE(totp_secret, '') = ?", adminID, previous).
+		Updates(map[string]any{"totp_secret": encryptedSecret, "totp_last_step": nil})
+	return res.RowsAffected > 0, res.Error
 }
 
 func (r *adminRepository) EnableTOTP(ctx context.Context, adminID uuid.UUID, at time.Time, recoveryCodeHashes []string) error {

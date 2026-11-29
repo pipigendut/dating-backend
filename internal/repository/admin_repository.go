@@ -29,8 +29,11 @@ type AdminRepository interface {
 	// Two-factor authentication. Update never touches these columns, so a
 	// stale copy of the admin cannot undo them.
 
-	// SetPendingTOTP stores a new (encrypted) secret that is not enabled yet.
-	SetPendingTOTP(ctx context.Context, adminID uuid.UUID, encryptedSecret string) error
+	// SetPendingTOTP stores a new (encrypted) secret that is not enabled yet,
+	// in place of previous ("" for none). It reports false, storing nothing,
+	// when 2FA is on or the stored secret is no longer previous: another
+	// request stored one first.
+	SetPendingTOTP(ctx context.Context, adminID uuid.UUID, previous, encryptedSecret string) (bool, error)
 	// EnableTOTP turns 2FA on and replaces the recovery codes, in one go.
 	EnableTOTP(ctx context.Context, adminID uuid.UUID, at time.Time, recoveryCodeHashes []string) error
 	// ClaimTOTPStep records that the code of step was used. It reports false

@@ -113,35 +113,46 @@ func (s *AuthService) Login(ctx context.Context, email, password string, meta Cl
 
 // SetupTwoFactor starts 2FA setup for an admin who has none: it returns the
 // secret to scan. Until setup is confirmed, every call returns the same
-// secret: a page that asks twice (a double click, a reload) must not end up
-// showing a different QR code from the one stored.
+// secret, also when calls arrive together (a double click, React running an
+// effect twice): the page must never show a QR code other than the stored one.
 func (s *AuthService) SetupTwoFactor(ctx context.Context, mfaToken string) (*auth.TOTPEnrollment, error) {
 	admin, err := s.mfaAdmin(ctx, mfaToken, auth.MFASetup)
 	if err != nil {
 		return nil, err
 	}
-	if admin.HasTwoFactor() {
-		return nil, ErrInvalidMFAToken
-	}
-	if admin.TOTPSecret != "" {
-		pending, err := auth.DecryptTOTPSecret(admin.TOTPSecret)
-		if err == nil {
-			return auth.NewTOTPEnrollment(admin.Email, pending)
+	// A concurrent call may store its secret between our read and our write;
+	// then the stored one is read again and returned.
+	for range 3 {
+		if admin.HasTwoFactor() {
+			return nil, ErrInvalidMFAToken
 		}
-		// Unreadable (e.g. ADMIN_TOTP_KEY changed): start over below.
+		if admin.TOTPSecret != "" {
+			pending, err := auth.DecryptTOTPSecret(admin.TOTPSecret)
+			if err == nil {
+				return auth.NewTOTPEnrollment(admin.Email, pending)
+			}
+			// Unreadable (e.g. ADMIN_TOTP_KEY changed): replace it below.
+		}
+		enrollment, err := auth.NewTOTPEnrollment(admin.Email, "")
+		if err != nil {
+			return nil, err
+		}
+		sealed, err := auth.EncryptTOTPSecret(enrollment.Secret)
+		if err != nil {
+			return nil, err
+		}
+		stored, err := s.admins.SetPendingTOTP(ctx, admin.ID, admin.TOTPSecret, sealed)
+		if err != nil {
+			return nil, err
+		}
+		if stored {
+			return enrollment, nil
+		}
+		if admin, err = s.admins.GetByID(ctx, admin.ID); err != nil {
+			return nil, err
+		}
 	}
-	enrollment, err := auth.NewTOTPEnrollment(admin.Email, "")
-	if err != nil {
-		return nil, err
-	}
-	sealed, err := auth.EncryptTOTPSecret(enrollment.Secret)
-	if err != nil {
-		return nil, err
-	}
-	if err := s.admins.SetPendingTOTP(ctx, admin.ID, sealed); err != nil {
-		return nil, err
-	}
-	return enrollment, nil
+	return nil, errors.New("2FA setup: the pending secret keeps changing")
 }
 
 // ActivateTwoFactor confirms setup with a code from the authenticator, turns
