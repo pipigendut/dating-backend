@@ -13,6 +13,8 @@ type MatchResponse struct {
 // IncomingLikeResponse is a like you received. Without the see_likes plan
 // feature it is locked: no entity (who sent it), and blurred_photos stand in.
 type IncomingLikeResponse struct {
+	// ID is the like's own (not who sent it): a stable key across pages.
+	ID     string          `json:"id"`
 	Entity *EntityResponse `json:"entity,omitempty"`
 	Locked bool            `json:"locked"`
 	// BlurredPhotos are tiny JPEG data URLs, one per person (a user, or up to
@@ -25,6 +27,7 @@ type IncomingLikeResponse struct {
 }
 
 type SentLikeResponse struct {
+	ID             string         `json:"id"`
 	Entity         EntityResponse `json:"entity"`
 	IsCrush        bool           `json:"is_crush"`
 	IsBoosted      bool           `json:"is_boosted"`

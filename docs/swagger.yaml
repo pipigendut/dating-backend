@@ -623,6 +623,10 @@ definitions:
         type: array
       entity:
         $ref: '#/definitions/dtov1.EntityResponse'
+      id:
+        description: 'ID is the like''s own (not who sent it): a stable key across
+          pages.'
+        type: string
       is_boosted:
         type: boolean
       is_crush:
@@ -1356,6 +1360,8 @@ definitions:
       entity:
         $ref: '#/definitions/dtov1.EntityResponse'
       expires_at:
+        type: string
+      id:
         type: string
       is_boosted:
         type: boolean
@@ -4752,11 +4758,16 @@ paths:
         Without the see_likes plan feature each like is locked: no entity, and blurred_photos
         instead.'
       parameters:
-      - description: Entity ID to get likes for
+      - default: 20
+        description: Likes per page, 1 to 50
         in: query
-        name: entity_id
-        required: true
-        type: string
+        name: limit
+        type: integer
+      - default: 0
+        description: Likes to skip, newest first
+        in: query
+        name: offset
+        type: integer
       produces:
       - application/json
       responses:
@@ -4782,12 +4793,6 @@ paths:
       - application/json
       description: Returns the total count of unexpired likes and the most recent
         liker's photo, blurred (a tiny JPEG data URL).
-      parameters:
-      - description: Entity ID to get likes summary for
-        in: query
-        name: entity_id
-        required: true
-        type: string
       produces:
       - application/json
       responses:
@@ -4811,11 +4816,16 @@ paths:
       - application/json
       description: Returns a list of entities that the specified entity has liked.
       parameters:
-      - description: Entity ID to get sent likes for
+      - default: 20
+        description: Likes per page, 1 to 50
         in: query
-        name: entity_id
-        required: true
-        type: string
+        name: limit
+        type: integer
+      - default: 0
+        description: Likes to skip, newest first
+        in: query
+        name: offset
+        type: integer
       produces:
       - application/json
       responses:

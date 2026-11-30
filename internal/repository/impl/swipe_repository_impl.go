@@ -41,12 +41,12 @@ func (r *swipeRepository) GetMatch(ctx context.Context, entity1ID, entity2ID uui
 func (r *swipeRepository) GetLikesSent(ctx context.Context, entityIDs []uuid.UUID, limit, offset, expiryHours int) ([]entities.Swipe, error) {
 	var swipes []entities.Swipe
 	err := r.db.WithContext(ctx).
-		Debug().
 		Where("swiper_entity_id IN ? AND direction IN ?", entityIDs, []entities.SwipeDirection{entities.SwipeDirectionLike, entities.SwipeDirectionCrush}).
 		Where("updated_at > NOW() - CAST(? AS FLOAT) * INTERVAL '1 hour'", expiryHours).
 		Where("NOT EXISTS (SELECT 1 FROM matches m WHERE (m.entity1_id = swipes.swiper_entity_id AND m.entity2_id = swipes.swiped_entity_id) OR (m.entity1_id = swipes.swiped_entity_id AND m.entity2_id = swipes.swiper_entity_id))").
 		Where("(swiper_entity_id, swiped_entity_id) NOT IN (?)", blockedPairs(r.db, entityIDs)).
-		Order("updated_at DESC").
+		// id breaks ties, so pages split the same way every time.
+		Order("updated_at DESC, id DESC").
 		Limit(limit).Offset(offset).
 		Find(&swipes).Error
 	return swipes, err
@@ -60,7 +60,8 @@ func (r *swipeRepository) GetLikesYou(ctx context.Context, entityIDs []uuid.UUID
 		Where(likeVisible, delayMinutes, entities.SwipeDirectionCrush, delayMinutes).
 		Where("NOT EXISTS (SELECT 1 FROM matches m WHERE (m.entity1_id = swipes.swiper_entity_id AND m.entity2_id = swipes.swiped_entity_id) OR (m.entity1_id = swipes.swiped_entity_id AND m.entity2_id = swipes.swiper_entity_id))").
 		Where("(swiped_entity_id, swiper_entity_id) NOT IN (?)", blockedPairs(r.db, entityIDs)).
-		Order("updated_at DESC").
+		// id breaks ties, so pages split the same way every time.
+		Order("updated_at DESC, id DESC").
 		Limit(limit).Offset(offset).
 		Find(&swipes).Error
 	return swipes, err

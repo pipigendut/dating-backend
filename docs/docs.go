@@ -3925,11 +3925,18 @@ const docTemplate = `{
                 "summary": "Get incoming likes",
                 "parameters": [
                     {
-                        "type": "string",
-                        "description": "Entity ID to get likes for",
-                        "name": "entity_id",
-                        "in": "query",
-                        "required": true
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Likes per page, 1 to 50",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 0,
+                        "description": "Likes to skip, newest first",
+                        "name": "offset",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -3975,15 +3982,6 @@ const docTemplate = `{
                     "swipe"
                 ],
                 "summary": "Get likes summary (count and last photo)",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Entity ID to get likes summary for",
-                        "name": "entity_id",
-                        "in": "query",
-                        "required": true
-                    }
-                ],
                 "responses": {
                     "200": {
                         "description": "Likes summary data",
@@ -4026,11 +4024,18 @@ const docTemplate = `{
                 "summary": "Get sent likes",
                 "parameters": [
                     {
-                        "type": "string",
-                        "description": "Entity ID to get sent likes for",
-                        "name": "entity_id",
-                        "in": "query",
-                        "required": true
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Likes per page, 1 to 50",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 0,
+                        "description": "Likes to skip, newest first",
+                        "name": "offset",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -5768,6 +5773,10 @@ const docTemplate = `{
                 "entity": {
                     "$ref": "#/definitions/dtov1.EntityResponse"
                 },
+                "id": {
+                    "description": "ID is the like's own (not who sent it): a stable key across pages.",
+                    "type": "string"
+                },
                 "is_boosted": {
                     "type": "boolean"
                 },
@@ -6833,6 +6842,9 @@ const docTemplate = `{
                     "$ref": "#/definitions/dtov1.EntityResponse"
                 },
                 "expires_at": {
+                    "type": "string"
+                },
+                "id": {
                     "type": "string"
                 },
                 "is_boosted": {

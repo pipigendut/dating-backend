@@ -791,3 +791,42 @@ func TestLikesWithoutSeeLikesAreLocked(t *testing.T) {
 		t.Fatalf("with see_likes the likes come from %v, want Alice and Pair", from)
 	}
 }
+
+// Pages of likes split the list the same way every time: together they hold
+// every like once, newest first, each with its own ID.
+func TestIncomingLikesComeInPages(t *testing.T) {
+	ctx := context.Background()
+	f := newSwipeFixture(t)
+	target := f.user("Target")
+	f.subs.seeLikes[target.ID] = true
+	// Same second for all: the order must not depend on the clock alone.
+	for i := 0; i < 5; i++ {
+		liker := f.user(fmt.Sprintf("Liker%d", i))
+		f.subs.crushes[liker.ID] = 1
+		if _, err := f.swipe(liker, liker.EntityID, target.EntityID, entities.SwipeDirectionCrush); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.db.Exec(`UPDATE swipes SET updated_at = date_trunc('second', NOW()) WHERE swiped_entity_id = ?`, target.EntityID)
+
+	seen := map[uuid.UUID]bool{}
+	for offset := 0; offset < 6; offset += 2 {
+		got, err := f.svc.GetIncomingLikes(ctx, target.ID, 2, offset)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := min(2, 5-offset)
+		if len(got) != want {
+			t.Fatalf("page at %d has %d likes, want %d", offset, len(got), want)
+		}
+		for _, l := range got {
+			if l.SwipeID == uuid.Nil || seen[l.SwipeID] {
+				t.Fatalf("like %s missing an ID or on two pages", l.SwipeID)
+			}
+			seen[l.SwipeID] = true
+		}
+	}
+	if len(seen) != 5 {
+		t.Fatalf("pages held %d likes, want all 5", len(seen))
+	}
+}

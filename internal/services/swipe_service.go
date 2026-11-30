@@ -967,6 +967,9 @@ func (s *swipeService) CreateSwipe(ctx context.Context, swiperUserID, swiperEnti
 }
 
 type IncomingLike struct {
+	// SwipeID is the like itself: a key for the list that says nothing of
+	// who sent it.
+	SwipeID        uuid.UUID
 	Entity         entities.Entity
 	User           *entities.User
 	Group          *entities.Group
@@ -1039,6 +1042,7 @@ func (s *swipeService) GetIncomingLikes(ctx context.Context, userID uuid.UUID, l
 		var ent entities.Entity
 		if err := s.db.First(&ent, "id = ?", sw.SwiperEntityID).Error; err == nil {
 			item := IncomingLike{
+				SwipeID:        sw.ID,
 				Entity:         ent,
 				IsCrush:        sw.Direction == entities.SwipeDirectionCrush,
 				IsBoosted:      sw.IsBoosted,
@@ -1132,6 +1136,7 @@ func (s *swipeService) blurredMainPhoto(ctx context.Context, user *entities.User
 }
 
 type SentLike struct {
+	SwipeID        uuid.UUID
 	Entity         entities.Entity
 	User           *entities.User
 	Group          *entities.Group
@@ -1157,6 +1162,7 @@ func (s *swipeService) GetLikesSent(ctx context.Context, userID uuid.UUID, limit
 		var ent entities.Entity
 		if err := s.db.First(&ent, "id = ?", sw.SwipedEntityID).Error; err == nil {
 			item := SentLike{
+				SwipeID:        sw.ID,
 				Entity:         ent,
 				IsCrush:        sw.Direction == entities.SwipeDirectionCrush,
 				IsBoosted:      sw.IsBoosted,

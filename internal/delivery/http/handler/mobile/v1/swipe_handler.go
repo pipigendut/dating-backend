@@ -153,6 +153,12 @@ func (h *SwipeHandler) Swipe(c *gin.Context) {
 	base.OK(c, dtov1.MatchResponse{IsMatch: false})
 }
 
+// Likes lists come in pages of likesPageSize, at most maxLikesPageSize.
+const (
+	likesPageSize    = 20
+	maxLikesPageSize = 50
+)
+
 // GetIncomingLikes godoc
 // @Summary      Get incoming likes
 // @Description  Returns the likes and crushes the user (or their groups) received. Without the see_likes plan feature each like is locked: no entity, and blurred_photos instead.
@@ -160,13 +166,18 @@ func (h *SwipeHandler) Swipe(c *gin.Context) {
 // @Accept       json
 // @Produce      json
 // @Security     BearerAuth
-// @Param        entity_id query string true "Entity ID to get likes for"
+// @Param        limit query int false "Likes per page, 1 to 50" default(20)
+// @Param        offset query int false "Likes to skip, newest first" default(0)
 // @Success      200  {object}  base.BaseResponse{data=[]dtov1.IncomingLikeResponse} "Incoming likes list"
 // @Router       /swipe/likes [get]
 func (h *SwipeHandler) GetIncomingLikes(c *gin.Context) {
 	userID := c.MustGet("userID").(uuid.UUID)
 
-	likes, err := h.swipeService.GetIncomingLikes(c.Request.Context(), userID, 20, 0)
+	limit, offset, ok := page(c, likesPageSize, maxLikesPageSize)
+	if !ok {
+		return
+	}
+	likes, err := h.swipeService.GetIncomingLikes(c.Request.Context(), userID, limit, offset)
 	if err != nil {
 		base.Error(c, http.StatusInternalServerError, "Failed to get incoming likes", err.Error())
 		return
@@ -179,6 +190,7 @@ func (h *SwipeHandler) GetIncomingLikes(c *gin.Context) {
 	var respLikes []dtov1.IncomingLikeResponse
 	for _, like := range likes {
 		resp := dtov1.IncomingLikeResponse{
+			ID:             like.SwipeID.String(),
 			Locked:         like.Locked,
 			BlurredPhotos:  like.BlurredPhotos,
 			IsCrush:        like.IsCrush,
@@ -203,13 +215,18 @@ func (h *SwipeHandler) GetIncomingLikes(c *gin.Context) {
 // @Accept       json
 // @Produce      json
 // @Security     BearerAuth
-// @Param        entity_id query string true "Entity ID to get sent likes for"
+// @Param        limit query int false "Likes per page, 1 to 50" default(20)
+// @Param        offset query int false "Likes to skip, newest first" default(0)
 // @Success      200  {object}  base.BaseResponse{data=[]dtov1.SentLikeResponse} "Sent likes list"
 // @Router       /swipe/likes/sent [get]
 func (h *SwipeHandler) GetLikesSent(c *gin.Context) {
 	userID := c.MustGet("userID").(uuid.UUID)
 
-	likes, err := h.swipeService.GetLikesSent(c.Request.Context(), userID, 20, 0)
+	limit, offset, ok := page(c, likesPageSize, maxLikesPageSize)
+	if !ok {
+		return
+	}
+	likes, err := h.swipeService.GetLikesSent(c.Request.Context(), userID, limit, offset)
 	if err != nil {
 		base.Error(c, http.StatusInternalServerError, "Failed to get sent likes", err.Error())
 		return
@@ -224,6 +241,7 @@ func (h *SwipeHandler) GetLikesSent(c *gin.Context) {
 		entResp := h.entityResponse(&like.Entity, like.User, like.Group, viewer)
 
 		respLikes = append(respLikes, dtov1.SentLikeResponse{
+			ID:             like.SwipeID.String(),
 			Entity:         entResp,
 			IsCrush:        like.IsCrush,
 			IsBoosted:      like.IsBoosted,
@@ -349,7 +367,6 @@ func (h *SwipeHandler) parseUUIDs(strs []string) []uuid.UUID {
 // @Accept       json
 // @Produce      json
 // @Security     BearerAuth
-// @Param        entity_id query string true "Entity ID to get likes summary for"
 // @Success      200  {object}  base.BaseResponse{data=dtov1.LikesSummaryResponse} "Likes summary data"
 // @Router       /swipe/likes/count [get]
 func (h *SwipeHandler) GetLikesCount(c *gin.Context) {
