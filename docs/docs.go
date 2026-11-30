@@ -1780,7 +1780,7 @@ const docTemplate = `{
                 "tags": [
                     "events"
                 ],
-                "summary": "Invite a registered account by its email (organizers)",
+                "summary": "Invite an account by its username (organizers); emails stay private",
                 "parameters": [
                     {
                         "type": "string",
@@ -1790,12 +1790,12 @@ const docTemplate = `{
                         "required": true
                     },
                     {
-                        "description": "Email",
+                        "description": "Username",
                         "name": "request",
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/dtov1.InviteByEmailRequest"
+                            "$ref": "#/definitions/dtov1.InviteByUsernameRequest"
                         }
                     }
                 ],
@@ -1819,7 +1819,7 @@ const docTemplate = `{
                         }
                     },
                     "404": {
-                        "description": "No account with that email",
+                        "description": "No account with that username",
                         "schema": {
                             "$ref": "#/definitions/base.BaseResponse"
                         }
@@ -4543,7 +4543,13 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Invalid request; errors.code underage when the date of birth is under 18, invalid_date_of_birth when it is not a real one",
+                        "description": "Invalid request; errors.code underage when the date of birth is under 18, invalid_date_of_birth when it is not a real one, username_invalid when the username breaks the format",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "errors.code username_taken, or username_too_soon with errors.next_change_at (changed less than 30 days ago)",
                         "schema": {
                             "$ref": "#/definitions/base.BaseResponse"
                         }
@@ -5794,13 +5800,13 @@ const docTemplate = `{
                 }
             }
         },
-        "dtov1.InviteByEmailRequest": {
+        "dtov1.InviteByUsernameRequest": {
             "type": "object",
             "required": [
-                "email"
+                "username"
             ],
             "properties": {
-                "email": {
+                "username": {
                     "type": "string"
                 }
             }
@@ -6226,6 +6232,14 @@ const docTemplate = `{
                     "$ref": "#/definitions/dtov1.UserSubscriptionResponse"
                 },
                 "updated_at": {
+                    "type": "string"
+                },
+                "username": {
+                    "description": "Username is shown to its owner only (organizers invite by it).",
+                    "type": "string"
+                },
+                "username_next_change_at": {
+                    "description": "UsernameNextChangeAt is when the username can be changed again; absent\nwhen it can be changed now.",
                     "type": "string"
                 },
                 "verified_at": {
@@ -7039,6 +7053,10 @@ const docTemplate = `{
                 "status": {
                     "description": "onboarding, active",
                     "type": "string"
+                },
+                "username": {
+                    "description": "a leading @ and capitals are fine",
+                    "type": "string"
                 }
             }
         },
@@ -7534,6 +7552,9 @@ const docTemplate = `{
                 },
                 "status": {
                     "$ref": "#/definitions/entities.UserStatus"
+                },
+                "username": {
+                    "type": "string"
                 }
             }
         },

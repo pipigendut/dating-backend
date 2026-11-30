@@ -4,6 +4,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/pipigendut/dating-backend/internal/username"
+	"gorm.io/gorm"
 )
 
 type UserStatus string
@@ -37,6 +39,12 @@ type User struct {
 	VerifiedAt *time.Time `gorm:"index"`
 	BannedAt   *time.Time
 	BanReason  string
+	// Username is the handle an organizer invites this user by (see package
+	// username), unique among accounts that are not deleted. Lowercase.
+	Username string `gorm:"not null"`
+	// UsernameChangedAt is when the user last chose their username; nil while
+	// it is still the one made for them.
+	UsernameChangedAt *time.Time
 
 	// Associations
 	Entity           *Entity                 `gorm:"foreignKey:EntityID" json:"entity,omitempty"`
@@ -65,6 +73,32 @@ func (u *User) GetMainPhotoProfile() *Photo {
 		}
 	}
 	return &u.Photos[0]
+}
+
+// BeforeCreate gives a new account its ID and a username made from its name
+// (an email sign-up has no name yet: see UserService.UpdateProfile).
+func (u *User) BeforeCreate(tx *gorm.DB) error {
+	if err := u.BaseModel.BeforeCreate(tx); err != nil {
+		return err
+	}
+	if u.Username != "" {
+		return nil
+	}
+	name, err := username.Generate(u.FullName, func(candidate string) (bool, error) {
+		return UsernameTaken(tx.Session(&gorm.Session{NewDB: true}), candidate)
+	})
+	if err != nil {
+		return err
+	}
+	u.Username = name
+	return nil
+}
+
+// UsernameTaken reports whether an account that is not deleted has name.
+func UsernameTaken(db *gorm.DB, name string) (bool, error) {
+	var n int64
+	err := db.Model(&User{}).Where("username = ? AND deleted_at IS NULL", name).Count(&n).Error
+	return n > 0, err
 }
 
 // AuthProvider is a Google or Apple account the user can sign in with. A

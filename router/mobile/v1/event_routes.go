@@ -22,7 +22,7 @@ func registerEventRoutes(v1 *gin.RouterGroup, h *Handlers, cfg RouterConfig) {
 		events.POST("/:id/comments/:comment_id/report", cfg.RateLimiter.For("report"), h.Event.ReportComment)
 
 		// Organizers.
-		events.POST("/:id/invites", cfg.RateLimiter.For("event-invite"), h.Event.InviteByEmail)
+		events.POST("/:id/invites", cfg.RateLimiter.For("event-invite"), h.Event.InviteByUsername)
 		events.POST("/:id/invite-links", cfg.RateLimiter.For("event-invite-link"), h.Event.CreateInviteLink)
 		events.GET("/:id/invites", h.Event.ListInvites)
 		manage := cfg.RateLimiter.For("event-manage")

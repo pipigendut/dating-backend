@@ -594,7 +594,9 @@ CREATE TABLE users (
     status text,
     verified_at timestamp with time zone,
     banned_at timestamp with time zone,
-    ban_reason text DEFAULT ''::text NOT NULL
+    ban_reason text DEFAULT ''::text NOT NULL,
+    username character varying(20) NOT NULL,
+    username_changed_at timestamp with time zone
 );
 
 CREATE TABLE verification_requests (
@@ -1174,6 +1176,8 @@ CREATE INDEX idx_users_created_at ON users USING btree (created_at);
 CREATE INDEX idx_users_date_of_birth ON users USING btree (date_of_birth);
 
 CREATE INDEX idx_users_deleted_at ON users USING btree (deleted_at);
+
+CREATE UNIQUE INDEX idx_users_username ON users USING btree (username) WHERE (deleted_at IS NULL);
 
 CREATE INDEX idx_users_entity_id ON users USING btree (entity_id);
 

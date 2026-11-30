@@ -62,7 +62,7 @@ var (
 	ErrAlreadyParticipant  = errors.New("already taking part in this event")
 	ErrAlreadyInvited      = errors.New("this person already has a pending invitation")
 	ErrOrganizerNotInvited = errors.New("organizers run the event; they cannot be invited to it")
-	ErrInviteeNotFound     = errors.New("no account with that email")
+	ErrInviteeNotFound     = errors.New("no account with that username")
 	ErrEventStatus         = errors.New("the event cannot do this in its current status")
 	ErrInvalidQuota        = errors.New("the quota must be between the number of participants and the event's maximum")
 	ErrParticipantNotFound = errors.New("not a participant of this event")

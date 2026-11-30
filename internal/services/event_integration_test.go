@@ -90,7 +90,7 @@ func (f *eventFixture) event(status entities.EventStatus, quota, maxQuota int, o
 func (f *eventFixture) join(org, u *entities.User, e *entities.Event) {
 	f.t.Helper()
 	ctx := context.Background()
-	inv, err := f.svc.InviteByEmail(ctx, org.ID, e.ID, *u.Email)
+	inv, err := f.svc.InviteByUsername(ctx, org.ID, e.ID, u.Username)
 	if err != nil {
 		f.t.Fatalf("invite %s: %v", u.FullName, err)
 	}
@@ -111,9 +111,9 @@ func TestEventVisibilityAndRoles(t *testing.T) {
 
 	e := f.event(entities.EventStatusPublished, 10, 20, org)
 	f.join(org, alice, e)
-	invite, err := f.svc.InviteByEmail(ctx, org.ID, e.ID, strings.ToUpper(*bob.Email))
+	invite, err := f.svc.InviteByUsername(ctx, org.ID, e.ID, "@"+strings.ToUpper(bob.Username))
 	if err != nil {
-		t.Fatalf("inviting by email (any case): %v", err)
+		t.Fatalf("inviting by username (with @, any case): %v", err)
 	}
 
 	for who, want := range map[*entities.User]EventRole{org: EventRoleOrganizer, alice: EventRoleParticipant, bob: EventRoleInvited} {
@@ -161,7 +161,7 @@ func TestDirectInvites(t *testing.T) {
 	org, org2, alice, bob := f.user("org"), f.user("org2"), f.user("alice"), f.user("bob")
 	e := f.event(entities.EventStatusPublished, 10, 20, org, org2)
 
-	inv, err := f.svc.InviteByEmail(ctx, org.ID, e.ID, *alice.Email)
+	inv, err := f.svc.InviteByUsername(ctx, org.ID, e.ID, alice.Username)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,16 +169,16 @@ func TestDirectInvites(t *testing.T) {
 		t.Fatalf("notifications = %+v", f.notify.calls)
 	}
 	for name, tc := range map[string]struct {
-		by    *entities.User
-		email string
-		want  error
+		by       *entities.User
+		username string
+		want     error
 	}{
-		"twice":              {org2, *alice.Email, ErrAlreadyInvited},
-		"an organizer":       {org, *org2.Email, ErrOrganizerNotInvited},
-		"an unknown email":   {org, "nobody@example.test", ErrInviteeNotFound},
-		"by a non-organizer": {bob, *alice.Email, ErrEventNotFound},
+		"twice":               {org2, alice.Username, ErrAlreadyInvited},
+		"an organizer":        {org, org2.Username, ErrOrganizerNotInvited},
+		"an unknown username": {org, "nobody_here", ErrInviteeNotFound},
+		"by a non-organizer":  {bob, alice.Username, ErrEventNotFound},
 	} {
-		if _, err := f.svc.InviteByEmail(ctx, tc.by.ID, e.ID, tc.email); !errors.Is(err, tc.want) {
+		if _, err := f.svc.InviteByUsername(ctx, tc.by.ID, e.ID, tc.username); !errors.Is(err, tc.want) {
 			t.Errorf("inviting %s: %v, want %v", name, err, tc.want)
 		}
 	}
@@ -193,23 +193,23 @@ func TestDirectInvites(t *testing.T) {
 	if _, err := f.svc.AcceptInvite(ctx, alice.ID, inv.ID); !errors.Is(err, ErrInviteUnusable) {
 		t.Fatalf("accepting twice: %v", err)
 	}
-	if _, err := f.svc.InviteByEmail(ctx, org.ID, e.ID, *alice.Email); !errors.Is(err, ErrAlreadyParticipant) {
+	if _, err := f.svc.InviteByUsername(ctx, org.ID, e.ID, alice.Username); !errors.Is(err, ErrAlreadyParticipant) {
 		t.Fatalf("inviting a participant: %v", err)
 	}
 	// A participant cannot run the event.
-	if _, err := f.svc.InviteByEmail(ctx, alice.ID, e.ID, *bob.Email); !errors.Is(err, ErrNotEventOrganizer) {
+	if _, err := f.svc.InviteByUsername(ctx, alice.ID, e.ID, bob.Username); !errors.Is(err, ErrNotEventOrganizer) {
 		t.Fatalf("a participant inviting: %v", err)
 	}
 
 	// Declining, and an expired invite.
-	inv2, _ := f.svc.InviteByEmail(ctx, org.ID, e.ID, *bob.Email)
+	inv2, _ := f.svc.InviteByUsername(ctx, org.ID, e.ID, bob.Username)
 	if err := f.svc.DeclineInvite(ctx, bob.ID, inv2.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.svc.AcceptInvite(ctx, bob.ID, inv2.ID); !errors.Is(err, ErrInviteUnusable) {
 		t.Fatalf("accepting a declined invite: %v", err)
 	}
-	inv3, err := f.svc.InviteByEmail(ctx, org.ID, e.ID, *bob.Email)
+	inv3, err := f.svc.InviteByUsername(ctx, org.ID, e.ID, bob.Username)
 	if err != nil {
 		t.Fatalf("inviting again after a decline: %v", err)
 	}
@@ -263,7 +263,7 @@ func TestInviteLinksAreSingleUse(t *testing.T) {
 		t.Fatalf("a revoked link worked: %v", err)
 	}
 	// Direct invites cannot be used as links and vice versa.
-	direct, _ := f.svc.InviteByEmail(ctx, org.ID, e.ID, *bob.Email)
+	direct, _ := f.svc.InviteByUsername(ctx, org.ID, e.ID, bob.Username)
 	link3, _ := f.svc.CreateInviteLink(ctx, org.ID, e.ID)
 	if _, err := f.svc.AcceptInvite(ctx, bob.ID, link3.Invite.ID); !errors.Is(err, ErrInviteUnusable) {
 		t.Fatalf("a link accepted as a direct invite: %v", err)

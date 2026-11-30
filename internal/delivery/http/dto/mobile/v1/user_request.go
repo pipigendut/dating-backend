@@ -2,6 +2,7 @@ package dtov1
 
 type UpdateProfileRequest struct {
 	FullName         *string         `json:"full_name"`
+	Username         *string         `json:"username"`      // a leading @ and capitals are fine
 	DateOfBirth      *string         `json:"date_of_birth"` // YYYY-MM-DD
 	Status           *string         `json:"status"`        // onboarding, active
 	Gender           *string         `json:"gender"`

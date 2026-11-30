@@ -93,8 +93,10 @@ type EventJoinedResponse struct {
 	EventID uuid.UUID `json:"event_id"`
 }
 
-type InviteByEmailRequest struct {
-	Email string `json:"email" binding:"required,email"`
+// InviteByUsernameRequest: the invitee's username, as they gave it (a
+// leading @ and capitals are fine).
+type InviteByUsernameRequest struct {
+	Username string `json:"username" binding:"required"`
 }
 
 type SetQuotaRequest struct {

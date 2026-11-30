@@ -53,6 +53,7 @@ type ExportAccount struct {
 	ID                   uuid.UUID                   `json:"id"`
 	EntityID             uuid.UUID                   `json:"entity_id"`
 	Email                *string                     `json:"email"`
+	Username             string                      `json:"username"`
 	CreatedAt            time.Time                   `json:"created_at"`
 	Status               entities.UserStatus         `json:"status"`
 	LastActiveAt         time.Time                   `json:"last_active_at"`
@@ -478,7 +479,7 @@ func (b *exportBuild) userNames(ids []uuid.UUID) (map[uuid.UUID]string, error) {
 func (s *DataExportService) account(b *exportBuild) (ExportAccount, error) {
 	u := b.user
 	a := ExportAccount{
-		ID: u.ID, EntityID: u.EntityID, Email: u.Email, CreatedAt: u.CreatedAt, Status: u.Status,
+		ID: u.ID, EntityID: u.EntityID, Email: u.Email, Username: u.Username, CreatedAt: u.CreatedAt, Status: u.Status,
 		LastActiveAt: u.LastActiveAt, ShowActive: u.ShowActive,
 		SignInMethods: ExportSignInMethods{HasPassword: u.PasswordHash != nil && *u.PasswordHash != "", Providers: []ExportSignInProvider{}},
 		Devices:       []ExportDevice{}, NotificationSettings: []ExportNotificationSetting{},

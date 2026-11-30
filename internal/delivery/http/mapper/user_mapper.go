@@ -6,6 +6,7 @@ import (
 
 	dtov1 "github.com/pipigendut/dating-backend/internal/delivery/http/dto/mobile/v1"
 	"github.com/pipigendut/dating-backend/internal/entities"
+	"github.com/pipigendut/dating-backend/internal/username"
 )
 
 // Viewer is the signed-in user looking at other users: their saved location
@@ -22,30 +23,45 @@ func ViewerOf(u *entities.User) Viewer {
 
 // ToOwnProfileResponse maps the signed-in user's own profile. Never use it for
 // anyone else: it has their email, date of birth and coordinates.
+// usernameNextChange is when u may change their username again, or nil when
+// they may now.
+func usernameNextChange(u *entities.User, now time.Time) *time.Time {
+	if u.UsernameChangedAt == nil {
+		return nil
+	}
+	next := u.UsernameChangedAt.Add(username.ChangeEvery)
+	if !now.Before(next) {
+		return nil
+	}
+	return &next
+}
+
 func ToOwnProfileResponse(u *entities.User, storage StorageURLProvider) dtov1.OwnProfileResponse {
 	resp := dtov1.OwnProfileResponse{
-		ID:                u.ID,
-		EntityID:          u.EntityID,
-		Email:             u.Email,
-		Status:            u.Status,
-		FullName:          u.FullName,
-		DateOfBirth:       u.DateOfBirth,
-		Bio:               u.Bio,
-		HeightCM:          u.HeightCM,
-		Gender:            gender(u),
-		RelationshipType:  relationshipType(u),
-		LocationCity:      u.LocationCity,
-		LocationCountry:   u.LocationCountry,
-		Latitude:          u.Latitude,
-		Longitude:         u.Longitude,
-		Age:               age(u),
-		VerifiedAt:        u.VerifiedAt,
-		CreatedAt:         u.CreatedAt,
-		UpdatedAt:         u.UpdatedAt,
-		InterestedGenders: make([]dtov1.MasterItemResponse, 0, len(u.InterestedGenders)),
-		Interests:         interests(u),
-		Languages:         languages(u),
-		Consumables:       make([]dtov1.ConsumableItemResponse, 0, len(u.Consumables)),
+		ID:                   u.ID,
+		EntityID:             u.EntityID,
+		Email:                u.Email,
+		Username:             u.Username,
+		UsernameNextChangeAt: usernameNextChange(u, time.Now()),
+		Status:               u.Status,
+		FullName:             u.FullName,
+		DateOfBirth:          u.DateOfBirth,
+		Bio:                  u.Bio,
+		HeightCM:             u.HeightCM,
+		Gender:               gender(u),
+		RelationshipType:     relationshipType(u),
+		LocationCity:         u.LocationCity,
+		LocationCountry:      u.LocationCountry,
+		Latitude:             u.Latitude,
+		Longitude:            u.Longitude,
+		Age:                  age(u),
+		VerifiedAt:           u.VerifiedAt,
+		CreatedAt:            u.CreatedAt,
+		UpdatedAt:            u.UpdatedAt,
+		InterestedGenders:    make([]dtov1.MasterItemResponse, 0, len(u.InterestedGenders)),
+		Interests:            interests(u),
+		Languages:            languages(u),
+		Consumables:          make([]dtov1.ConsumableItemResponse, 0, len(u.Consumables)),
 	}
 	resp.Photos, resp.MainPhoto = photos(u, storage)
 	for _, g := range u.InterestedGenders {

@@ -188,28 +188,28 @@ func (h *EventHandler) ListParticipants(c *gin.Context) {
 	base.OK(c, dtov1.EventParticipantPage{Items: items, Page: page.Number, PageSize: page.Size, Total: total})
 }
 
-// InviteByEmail godoc
-// @Summary  Invite a registered account by its email (organizers)
+// InviteByUsername godoc
+// @Summary  Invite an account by its username (organizers); emails stay private
 // @Tags     events
 // @Security BearerAuth
 // @Param    id path string true "Event ID"
-// @Param    request body dtov1.InviteByEmailRequest true "Email"
+// @Param    request body dtov1.InviteByUsernameRequest true "Username"
 // @Success  200 {object} base.BaseResponse{data=dtov1.EventInviteResponse}
-// @Failure  404 {object} base.BaseResponse "No account with that email"
+// @Failure  404 {object} base.BaseResponse "No account with that username"
 // @Failure  409 {object} base.BaseResponse "Full, already invited or taking part"
 // @Router   /events/{id}/invites [post]
-func (h *EventHandler) InviteByEmail(c *gin.Context) {
+func (h *EventHandler) InviteByUsername(c *gin.Context) {
 	userID := c.MustGet("userID").(uuid.UUID)
 	id, ok := pathUUID(c, "id")
 	if !ok {
 		return
 	}
-	var req dtov1.InviteByEmailRequest
+	var req dtov1.InviteByUsernameRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		base.Error(c, http.StatusBadRequest, "Invalid request", err.Error())
 		return
 	}
-	invite, err := h.events.InviteByEmail(c.Request.Context(), userID, id, req.Email)
+	invite, err := h.events.InviteByUsername(c.Request.Context(), userID, id, req.Username)
 	if err != nil {
 		eventError(c, err)
 		return

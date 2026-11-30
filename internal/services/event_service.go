@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/pipigendut/dating-backend/internal/entities"
 	"github.com/pipigendut/dating-backend/internal/repository"
+	"github.com/pipigendut/dating-backend/internal/username"
 	"github.com/pipigendut/dating-backend/internal/weblinks"
 	"gorm.io/gorm"
 )
@@ -226,13 +227,14 @@ func (s *EventService) canInvite(ctx context.Context, event *entities.Event) err
 	return nil
 }
 
-// InviteByEmail invites a registered account, found by its exact email.
-func (s *EventService) InviteByEmail(ctx context.Context, organizerID, eventID uuid.UUID, email string) (*entities.EventInvite, error) {
+// InviteByUsername invites the account with this username (as typed: a
+// leading @ and capitals are fine). Organizers never see or type an email.
+func (s *EventService) InviteByUsername(ctx context.Context, organizerID, eventID uuid.UUID, name string) (*entities.EventInvite, error) {
 	event, err := s.organized(ctx, organizerID, eventID)
 	if err != nil {
 		return nil, err
 	}
-	invitee, err := s.users.GetByEmail(strings.TrimSpace(email))
+	invitee, err := s.users.GetByUsername(username.Normalize(name))
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, ErrInviteeNotFound
 	}

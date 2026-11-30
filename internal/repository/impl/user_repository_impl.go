@@ -118,6 +118,18 @@ func (r *userRepo) Update(user *entities.User) error {
 	})
 }
 
+func (r *userRepo) GetByUsername(name string) (*entities.User, error) {
+	var user entities.User
+	if err := r.db.First(&user, "username = ? AND deleted_at IS NULL", name).Error; err != nil {
+		return nil, err
+	}
+	return &user, nil
+}
+
+func (r *userRepo) UsernameTaken(name string) (bool, error) {
+	return entities.UsernameTaken(r.db, name)
+}
+
 func (r *userRepo) GetByEmail(email string) (*entities.User, error) {
 	var user entities.User
 	err := r.db.First(&user, "LOWER(email) = LOWER(?)", email).Error
@@ -240,6 +252,7 @@ func (r *userRepo) Anonymize(id uuid.UUID) ([]uuid.UUID, error) {
 		// UpdateColumns: no hooks, and NULLs written as such.
 		return tx.Model(&entities.User{}).Where("id = ?", id).UpdateColumns(map[string]any{
 			"email":                nil,
+			"username":             "",
 			"password_hash":        nil,
 			"full_name":            DeletedUserName,
 			"bio":                  "",

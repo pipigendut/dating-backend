@@ -13,6 +13,7 @@ import (
 	"github.com/pipigendut/dating-backend/internal/entities"
 	appErrors "github.com/pipigendut/dating-backend/internal/infra/errors"
 	"github.com/pipigendut/dating-backend/internal/services"
+	"github.com/pipigendut/dating-backend/internal/username"
 )
 
 func NewUserHandler(userService *services.UserService, storageService *services.MediaService, verifyService *services.VerificationService, entitySvc services.EntityService, blocks blockChecker) *UserHandler {
@@ -108,7 +109,8 @@ func (h *UserHandler) GetProfile(c *gin.Context) {
 // @Security     BearerAuth
 // @Param        request body dtov1.UpdateProfileRequest true "Profile update details"
 // @Success      200  {object}  base.BaseResponse{data=dtov1.OwnProfileResponse} "Updated profile"
-// @Failure      400  {object}  base.BaseResponse "Invalid request; errors.code underage when the date of birth is under 18, invalid_date_of_birth when it is not a real one"
+// @Failure      400  {object}  base.BaseResponse "Invalid request; errors.code underage when the date of birth is under 18, invalid_date_of_birth when it is not a real one, username_invalid when the username breaks the format"
+// @Failure      409  {object}  base.BaseResponse "errors.code username_taken, or username_too_soon with errors.next_change_at (changed less than 30 days ago)"
 // @Router       /users/profile [patch]
 func (h *UserHandler) UpdateProfile(c *gin.Context) {
 	userID := c.MustGet("userID").(uuid.UUID)
@@ -130,6 +132,7 @@ func (h *UserHandler) UpdateProfile(c *gin.Context) {
 
 	serviceReq := services.UpdateProfileRequest{
 		FullName:         req.FullName,
+		Username:         req.Username,
 		DateOfBirth:      req.DateOfBirth,
 		Gender:           req.Gender,
 		HeightCM:         req.HeightCM,
@@ -155,6 +158,9 @@ func (h *UserHandler) UpdateProfile(c *gin.Context) {
 			base.Error(c, http.StatusBadRequest, err.Error(), gin.H{"code": code})
 			return
 		}
+		if usernameError(c, err) {
+			return
+		}
 		if appErr, ok := err.(*appErrors.AppError); ok {
 			base.Error(c, appErr.Code, appErr.Message, nil)
 			return
@@ -170,6 +176,22 @@ func (h *UserHandler) UpdateProfile(c *gin.Context) {
 	}
 
 	base.OK(c, mapper.ToOwnProfileResponse(updatedUser, h.storageService))
+}
+
+// usernameError answers a refused username, reporting whether err was one.
+func usernameError(c *gin.Context, err error) bool {
+	var tooSoon *services.UsernameTooSoonError
+	switch {
+	case errors.Is(err, username.ErrInvalid):
+		base.Error(c, http.StatusBadRequest, err.Error(), gin.H{"code": "username_invalid"})
+	case errors.Is(err, services.ErrUsernameTaken):
+		base.Error(c, http.StatusConflict, err.Error(), gin.H{"code": "username_taken"})
+	case errors.As(err, &tooSoon):
+		base.Error(c, http.StatusConflict, err.Error(), gin.H{"code": "username_too_soon", "next_change_at": tooSoon.Next})
+	default:
+		return false
+	}
+	return true
 }
 
 // dateOfBirthErrorCode is the errors.code of a refused date of birth.

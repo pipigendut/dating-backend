@@ -638,12 +638,12 @@ definitions:
       target_entity_id:
         type: string
     type: object
-  dtov1.InviteByEmailRequest:
+  dtov1.InviteByUsernameRequest:
     properties:
-      email:
+      username:
         type: string
     required:
-    - email
+    - username
     type: object
   dtov1.InviteToGroupRequest:
     properties:
@@ -928,6 +928,14 @@ definitions:
       subscription:
         $ref: '#/definitions/dtov1.UserSubscriptionResponse'
       updated_at:
+        type: string
+      username:
+        description: Username is shown to its owner only (organizers invite by it).
+        type: string
+      username_next_change_at:
+        description: |-
+          UsernameNextChangeAt is when the username can be changed again; absent
+          when it can be changed now.
         type: string
       verified_at:
         type: string
@@ -1495,6 +1503,9 @@ definitions:
       status:
         description: onboarding, active
         type: string
+      username:
+        description: a leading @ and capitals are fine
+        type: string
     type: object
   dtov1.UserSubscriptionResponse:
     properties:
@@ -1849,6 +1860,8 @@ definitions:
         $ref: '#/definitions/services.ExportSignInMethods'
       status:
         $ref: '#/definitions/entities.UserStatus'
+      username:
+        type: string
     type: object
   services.ExportAnnouncementView:
     properties:
@@ -3460,12 +3473,12 @@ paths:
         name: id
         required: true
         type: string
-      - description: Email
+      - description: Username
         in: body
         name: request
         required: true
         schema:
-          $ref: '#/definitions/dtov1.InviteByEmailRequest'
+          $ref: '#/definitions/dtov1.InviteByUsernameRequest'
       responses:
         "200":
           description: OK
@@ -3477,7 +3490,7 @@ paths:
                   $ref: '#/definitions/dtov1.EventInviteResponse'
               type: object
         "404":
-          description: No account with that email
+          description: No account with that username
           schema:
             $ref: '#/definitions/base.BaseResponse'
         "409":
@@ -3486,7 +3499,7 @@ paths:
             $ref: '#/definitions/base.BaseResponse'
       security:
       - BearerAuth: []
-      summary: Invite a registered account by its email (organizers)
+      summary: Invite an account by its username (organizers); emails stay private
       tags:
       - events
   /events/{id}/invites/{invite_id}:
@@ -5151,7 +5164,13 @@ paths:
               type: object
         "400":
           description: Invalid request; errors.code underage when the date of birth
-            is under 18, invalid_date_of_birth when it is not a real one
+            is under 18, invalid_date_of_birth when it is not a real one, username_invalid
+            when the username breaks the format
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+        "409":
+          description: errors.code username_taken, or username_too_soon with errors.next_change_at
+            (changed less than 30 days ago)
           schema:
             $ref: '#/definitions/base.BaseResponse'
       security:

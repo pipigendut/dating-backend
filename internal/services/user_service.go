@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"encoding/json"
+	stderrors "errors"
 	"fmt"
 	"log"
 	"strings"
@@ -10,11 +11,13 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hibiken/asynq"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/pipigendut/dating-backend/internal/background"
 	"github.com/pipigendut/dating-backend/internal/background/jobs"
 	"github.com/pipigendut/dating-backend/internal/entities"
 	"github.com/pipigendut/dating-backend/internal/infra/errors"
 	"github.com/pipigendut/dating-backend/internal/repository"
+	"github.com/pipigendut/dating-backend/internal/username"
 )
 
 type WsDisconnecter interface {
@@ -22,7 +25,9 @@ type WsDisconnecter interface {
 }
 
 type UpdateProfileRequest struct {
-	FullName         *string
+	FullName *string
+	// Username is the user choosing their username (see package username).
+	Username         *string
 	DateOfBirth      *string // YYYY-MM-DD
 	Status           *entities.UserStatus
 	Gender           *string
@@ -37,6 +42,17 @@ type UpdateProfileRequest struct {
 	Interests        *[]string
 	Languages        *[]string
 	Photos           *[]PhotoDTO
+}
+
+// ErrUsernameTaken: another account has that username.
+var ErrUsernameTaken = stderrors.New("that username is taken")
+
+// UsernameTooSoonError: the username was changed less than
+// username.ChangeEvery ago; the next change is allowed at Next.
+type UsernameTooSoonError struct{ Next time.Time }
+
+func (e *UsernameTooSoonError) Error() string {
+	return "the username can be changed again on " + e.Next.Format("2 Jan 2006")
 }
 
 type UserService struct {
@@ -95,6 +111,7 @@ func (u *UserService) UpdateProfile(userID uuid.UUID, data UpdateProfileRequest)
 	if err != nil {
 		return errors.NewNotFound("user not found")
 	}
+	nameBefore := user.FullName
 
 	if data.Status != nil {
 		if user.Status == entities.UserStatusBanned ||
@@ -148,6 +165,9 @@ func (u *UserService) UpdateProfile(userID uuid.UUID, data UpdateProfileRequest)
 
 	if data.FullName != nil {
 		user.FullName = *data.FullName
+	}
+	if err := u.applyUsername(user, nameBefore, data.Username, time.Now()); err != nil {
+		return err
 	}
 	if data.DateOfBirth != nil {
 		dob, err := time.Parse("2006-01-02", *data.DateOfBirth)
@@ -269,6 +289,9 @@ func (u *UserService) UpdateProfile(userID uuid.UUID, data UpdateProfileRequest)
 
 	// The repository removes photo rows that are no longer in the list.
 	if err := u.repo.Update(user); err != nil {
+		if isUsernameTaken(err) {
+			return ErrUsernameTaken // taken in the meantime
+		}
 		return err
 	}
 
@@ -278,6 +301,52 @@ func (u *UserService) UpdateProfile(userID uuid.UUID, data UpdateProfileRequest)
 		}
 	}
 	return nil
+}
+
+// applyUsername sets user's username: the one they chose (chosen), or, for
+// an account named for the first time (an email sign-up finishing
+// onboarding) whose username is still the one made for it, one made from
+// the new name.
+func (u *UserService) applyUsername(user *entities.User, nameBefore string, chosen *string, now time.Time) error {
+	if chosen == nil {
+		if nameBefore == "" && user.FullName != "" && user.UsernameChangedAt == nil {
+			name, err := username.Generate(user.FullName, u.repo.UsernameTaken)
+			if err != nil {
+				return err
+			}
+			user.Username = name
+		}
+		return nil
+	}
+
+	name := username.Normalize(*chosen)
+	if name == user.Username {
+		return nil
+	}
+	if err := username.Validate(name); err != nil {
+		return err
+	}
+	if user.UsernameChangedAt != nil {
+		if next := user.UsernameChangedAt.Add(username.ChangeEvery); now.Before(next) {
+			return &UsernameTooSoonError{Next: next}
+		}
+	}
+	taken, err := u.repo.UsernameTaken(name)
+	if err != nil {
+		return err
+	}
+	if taken {
+		return ErrUsernameTaken
+	}
+	user.Username = name
+	user.UsernameChangedAt = &now
+	return nil
+}
+
+// isUsernameTaken: err is the unique index on usernames refusing a write.
+func isUsernameTaken(err error) bool {
+	var pg *pgconn.PgError
+	return stderrors.As(err, &pg) && pg.Code == "23505" && pg.ConstraintName == "idx_users_username"
 }
 
 // DeleteAccount anonymizes the account at once (repository Anonymize) and
