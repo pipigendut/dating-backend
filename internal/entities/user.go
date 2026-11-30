@@ -34,11 +34,15 @@ type User struct {
 	LastActiveAt       time.Time  `gorm:"index"`
 	// ShowActive: the people this user chats with see when they are online or
 	// were last active; when off, this user does not see theirs either.
-	ShowActive bool       `gorm:"not null;default:true"`
-	Status     UserStatus `gorm:"index"`
-	VerifiedAt *time.Time `gorm:"index"`
-	BannedAt   *time.Time
-	BanReason  string
+	ShowActive bool `gorm:"not null;default:true"`
+	// HiddenFromSwipe: the user turned Show me in Swipe off (here for events
+	// only): they are in nobody's Swipe deck and don't swipe. Their events,
+	// matches and chats are untouched.
+	HiddenFromSwipe bool       `gorm:"not null;default:false"`
+	Status          UserStatus `gorm:"index"`
+	VerifiedAt      *time.Time `gorm:"index"`
+	BannedAt        *time.Time
+	BanReason       string
 	// Username is the handle an organizer invites this user by (see package
 	// username), unique among accounts that are not deleted. Lowercase.
 	Username string `gorm:"not null"`

@@ -603,6 +603,7 @@ CREATE TABLE users (
     relationship_type_id uuid,
     last_active_at timestamp with time zone,
     show_active boolean DEFAULT true NOT NULL,
+    hidden_from_swipe boolean DEFAULT false NOT NULL,
     status text,
     verified_at timestamp with time zone,
     banned_at timestamp with time zone,

@@ -42,6 +42,7 @@ type UpdateProfileRequest struct {
 	Interests        *[]string
 	Languages        *[]string
 	Photos           *[]PhotoDTO
+	ShowInSwipe      *bool
 }
 
 // ErrUsernameTaken: another account has that username.
@@ -184,6 +185,9 @@ func (u *UserService) UpdateProfile(userID uuid.UUID, data UpdateProfileRequest)
 	}
 	if data.Bio != nil {
 		user.Bio = *data.Bio
+	}
+	if data.ShowInSwipe != nil {
+		user.HiddenFromSwipe = !*data.ShowInSwipe
 	}
 	if data.LocationCity != nil {
 		user.LocationCity = *data.LocationCity

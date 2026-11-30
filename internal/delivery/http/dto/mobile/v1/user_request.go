@@ -17,4 +17,6 @@ type UpdateProfileRequest struct {
 	Interests        *[]string       `json:"interests" binding:"omitempty,min=3,max=5"`
 	Languages        *[]string       `json:"languages"`
 	Photos           *[]PhotoRequest `json:"photos"` // List of photo objects
+	// ShowInSwipe: in Swipe, or events only (hidden from Swipe).
+	ShowInSwipe *bool `json:"show_in_swipe"`
 }

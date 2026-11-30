@@ -454,6 +454,7 @@ func registrationProfile(r dtov1.RegistrationProfileRequest) services.Registrati
 		Bio:             r.Bio,
 		InterestedIn:    r.InterestedIn,
 		LookingFor:      r.LookingFor,
+		ShowInSwipe:     r.ShowInSwipe,
 		LocationCity:    r.LocationCity,
 		LocationCountry: r.LocationCountry,
 		Latitude:        r.Latitude,

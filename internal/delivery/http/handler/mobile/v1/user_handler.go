@@ -146,6 +146,7 @@ func (h *UserHandler) UpdateProfile(c *gin.Context) {
 		Interests:        req.Interests,
 		Languages:        req.Languages,
 		Photos:           photosDTO,
+		ShowInSwipe:      req.ShowInSwipe,
 	}
 
 	if req.Status != nil {

@@ -65,6 +65,8 @@ type OwnProfileResponse struct {
 	UpdatedAt            time.Time                 `json:"updated_at"`
 	Subscription         *UserSubscriptionResponse `json:"subscription,omitempty"`
 	Consumables          []ConsumableItemResponse  `json:"consumables"`
+	// ShowInSwipe: false while the user is hidden from Swipe (events only).
+	ShowInSwipe bool `json:"show_in_swipe"`
 }
 
 // PublicProfileResponse is another user as the app shows them. It has no

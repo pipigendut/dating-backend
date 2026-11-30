@@ -39,6 +39,8 @@ type RegistrationProfileRequest struct {
 	Interests       *[]string       `json:"interests" binding:"omitempty,min=3,max=5"`
 	Languages       *[]string       `json:"languages"`
 	Photos          *[]PhotoRequest `json:"photos"`
+	// ShowInSwipe: false for people here for events only. Absent means true.
+	ShowInSwipe *bool `json:"show_in_swipe"`
 }
 
 type RegisterEmailRequest struct {

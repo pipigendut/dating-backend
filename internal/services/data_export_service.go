@@ -58,6 +58,7 @@ type ExportAccount struct {
 	Status               entities.UserStatus         `json:"status"`
 	LastActiveAt         time.Time                   `json:"last_active_at"`
 	ShowActive           bool                        `json:"show_active"`
+	ShowInSwipe          bool                        `json:"show_in_swipe"`
 	SignInMethods        ExportSignInMethods         `json:"sign_in_methods"`
 	Devices              []ExportDevice              `json:"devices"`
 	NotificationSettings []ExportNotificationSetting `json:"notification_settings"`
@@ -490,7 +491,7 @@ func (s *DataExportService) account(b *exportBuild) (ExportAccount, error) {
 	u := b.user
 	a := ExportAccount{
 		ID: u.ID, EntityID: u.EntityID, Email: u.Email, Username: u.Username, CreatedAt: u.CreatedAt, Status: u.Status,
-		LastActiveAt: u.LastActiveAt, ShowActive: u.ShowActive,
+		LastActiveAt: u.LastActiveAt, ShowActive: u.ShowActive, ShowInSwipe: !u.HiddenFromSwipe,
 		SignInMethods: ExportSignInMethods{HasPassword: u.PasswordHash != nil && *u.PasswordHash != "", Providers: []ExportSignInProvider{}},
 		Devices:       []ExportDevice{}, NotificationSettings: []ExportNotificationSetting{},
 	}

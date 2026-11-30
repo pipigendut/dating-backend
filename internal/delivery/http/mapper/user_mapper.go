@@ -44,6 +44,7 @@ func ToOwnProfileResponse(u *entities.User, storage StorageURLProvider) dtov1.Ow
 		Username:             u.Username,
 		UsernameNextChangeAt: usernameNextChange(u, time.Now()),
 		Status:               u.Status,
+		ShowInSwipe:          !u.HiddenFromSwipe,
 		FullName:             u.FullName,
 		DateOfBirth:          u.DateOfBirth,
 		Bio:                  u.Bio,

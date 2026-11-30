@@ -22,6 +22,9 @@ var (
 	// Rewinding a pass.
 	ErrRewindNotInPlan = errors.New("rewind is part of a subscription")
 	ErrNothingToRewind = errors.New("only your last swipe can be rewound")
+	// ErrHiddenFromSwipe: the user turned Show me in Swipe off (events only),
+	// so they neither appear in decks nor swipe.
+	ErrHiddenFromSwipe = errors.New("turn on Show me in Swipe to swipe")
 	ErrRewindOnlyPass  = errors.New("only a pass can be rewound: a like has already been sent")
 
 	ErrFaceVerificationLimitExceeded = errors.New("daily face verification limit exceeded")

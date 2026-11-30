@@ -151,6 +151,7 @@ type RegistrationProfile struct {
 	Bio             *string
 	InterestedIn    *string
 	LookingFor      *string
+	ShowInSwipe     *bool
 	LocationCity    *string
 	LocationCountry *string
 	Latitude        *float64
@@ -408,6 +409,7 @@ func (u *AuthService) newAccount(ctx context.Context, email string, passwordHash
 		Latitude:        p.Latitude,
 		Longitude:       p.Longitude,
 		GenderID:        parseUUIDPtr(p.Gender),
+		HiddenFromSwipe: p.ShowInSwipe != nil && !*p.ShowInSwipe,
 	}
 	user.ID = userID
 

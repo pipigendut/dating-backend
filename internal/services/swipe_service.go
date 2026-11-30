@@ -204,6 +204,9 @@ func (s *swipeService) GetSwipeUserCandidates(ctx context.Context, userID uuid.U
 	if filter.SwiperEntityID == uuid.Nil {
 		return nil, errors.New("swiper_entity_id is required")
 	}
+	if err := s.requireInSwipe(ctx, userID); err != nil {
+		return nil, err
+	}
 
 	// 1. Configs
 	cooldownBoost := s.config.Float("swipe_impression_cooldown_boost")
@@ -262,7 +265,7 @@ func (s *swipeService) GetSwipeUserCandidates(ctx context.Context, userID uuid.U
 				ri.last_shown,
 				{{dist}} AS dist
 			FROM entities e
-			JOIN users u ON (e.type = 'user' AND u.entity_id = e.id AND u.deleted_at IS NULL AND u.status = 'active')
+			JOIN users u ON (e.type = 'user' AND u.entity_id = e.id AND u.deleted_at IS NULL AND u.status = 'active' AND NOT u.hidden_from_swipe)
 			LEFT JOIN recent_impressions ri ON ri.shown_entity_id = e.id
 			LEFT JOIN recent_unmatches ru ON ru.target_entity_id = e.id
 			WHERE e.id != ?
@@ -414,6 +417,9 @@ func (s *swipeService) GetSwipeGroupCandidates(ctx context.Context, userID uuid.
 	if filter.SwiperEntityID == uuid.Nil {
 		return nil, errors.New("swiper_entity_id is required")
 	}
+	if err := s.requireInSwipe(ctx, userID); err != nil {
+		return nil, err
+	}
 
 	// 1. Configs
 	cooldownBoost := s.config.Float("swipe_impression_cooldown_boost")
@@ -492,8 +498,8 @@ func (s *swipeService) GetSwipeGroupCandidates(ctx context.Context, userID uuid.
 			LEFT JOIN recent_unmatches ru ON ru.target_entity_id = e.id
 			WHERE e.id != ?
 			AND (
-				(e.type = 'user' AND u.status = 'active') OR 
-				(e.type = 'group' AND uo.id IS NOT NULL)
+				(e.type = 'user' AND u.status = 'active' AND NOT u.hidden_from_swipe) OR
+				(e.type = 'group' AND uo.id IS NOT NULL AND NOT uo.hidden_from_swipe)
 			)
 			AND NOT EXISTS (
 				SELECT 1 FROM swipes s 
@@ -681,6 +687,18 @@ func (s *swipeService) GetSwipeGroupCandidates(ctx context.Context, userID uuid.
 	return candidates, nil
 }
 
+// requireInSwipe refuses a user who turned Show me in Swipe off.
+func (s *swipeService) requireInSwipe(ctx context.Context, userID uuid.UUID) error {
+	var hidden bool
+	if err := s.db.WithContext(ctx).Model(&entities.User{}).Where("id = ?", userID).Select("hidden_from_swipe").Scan(&hidden).Error; err != nil {
+		return err
+	}
+	if hidden {
+		return ErrHiddenFromSwipe
+	}
+	return nil
+}
+
 func (s *swipeService) CreateSwipe(ctx context.Context, swiperUserID, swiperEntityID, swipedEntityID uuid.UUID, direction entities.SwipeDirection) (*entities.Match, *entities.Entity, error) {
 	// 1. Verify user has permission to swipe as this entity
 	var swiperEnt entities.Entity
@@ -704,6 +722,24 @@ func (s *swipeService) CreateSwipe(ctx context.Context, swiperUserID, swiperEnti
 		if count == 0 {
 			return nil, nil, ErrNotEntityOwner
 		}
+	}
+
+	// Swipe is for people in it: the swiper, and the target (a user, or a
+	// group whose creator is).
+	if err := s.requireInSwipe(ctx, swiperUserID); err != nil {
+		return nil, nil, err
+	}
+	var inSwipe bool
+	if err := s.db.WithContext(ctx).Raw(`SELECT EXISTS (
+		SELECT 1 FROM entities e
+		LEFT JOIN users u ON e.type = 'user' AND u.entity_id = e.id
+		LEFT JOIN groups g ON e.type = 'group' AND g.entity_id = e.id
+		LEFT JOIN users uo ON uo.id = g.created_by
+		WHERE e.id = ? AND NOT COALESCE(u.hidden_from_swipe, uo.hidden_from_swipe, true))`, swipedEntityID).Scan(&inSwipe).Error; err != nil {
+		return nil, nil, err
+	}
+	if !inSwipe {
+		return nil, nil, ErrEntityNotFound
 	}
 
 	// The two sides blocked each other: treat the target as gone.

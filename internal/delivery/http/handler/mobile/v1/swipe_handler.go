@@ -83,6 +83,10 @@ func (h *SwipeHandler) GetCandidates(c *gin.Context) {
 		candidates, err = h.swipeService.GetSwipeUserCandidates(c.Request.Context(), userID, svcFilter, 10)
 	}
 
+	if errors.Is(err, services.ErrHiddenFromSwipe) {
+		base.Error(c, http.StatusForbidden, err.Error(), gin.H{"code": "hidden_from_swipe"})
+		return
+	}
 	if err != nil {
 		base.Error(c, http.StatusInternalServerError, "Failed to get swipe candidates", err.Error())
 		return
@@ -120,6 +124,10 @@ func (h *SwipeHandler) Swipe(c *gin.Context) {
 	}
 
 	match, matchedEntity, err := h.swipeService.CreateSwipe(c.Request.Context(), userID, req.SwiperEntityID, req.SwipedEntityID, req.Direction)
+	if errors.Is(err, services.ErrHiddenFromSwipe) {
+		base.Error(c, http.StatusForbidden, err.Error(), gin.H{"code": "hidden_from_swipe"})
+		return
+	}
 	if err != nil {
 		base.Error(c, swipeErrorStatus(err), err.Error(), "Failed to record swipe")
 		return
