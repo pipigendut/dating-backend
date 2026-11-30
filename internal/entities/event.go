@@ -18,6 +18,17 @@ const (
 	EventStatusCancelled EventStatus = "cancelled" // called off by an admin
 )
 
+// EventVisibility is who can find an event in the app.
+type EventVisibility string
+
+const (
+	// EventPublic: listed for everyone, who can request to join.
+	EventPublic EventVisibility = "public"
+	// EventPrivate: listed only for its participants, invitees and
+	// organizers; reached otherwise through its share link.
+	EventPrivate EventVisibility = "private"
+)
+
 // Event is an isolated space with its own participants, run by organizers.
 type Event struct {
 	ID           uuid.UUID `gorm:"type:uuid;primaryKey"`
@@ -32,6 +43,11 @@ type Event struct {
 	Status       EventStatus
 	Quota        int
 	MaxQuota     int
+	Visibility   EventVisibility
+	// ShareToken is the event's reusable share link (weblinks.EventShare):
+	// whoever opens it can request to join. Organizers replace it to stop a
+	// link that went too far; nil until first asked for.
+	ShareToken *string
 	// The event's theme in the app, as #RRGGBB.
 	PrimaryColor   string
 	SecondaryColor string
@@ -61,6 +77,12 @@ func (e *Event) AcceptsMembers() bool {
 	return e.Status == EventStatusPublished || e.Status == EventStatusOngoing || e.Status == EventStatusEnded
 }
 
+// TakesRequests reports whether people can ask to join: while it is
+// announced or running.
+func (e *Event) TakesRequests() bool {
+	return e.Status == EventStatusPublished || e.Status == EventStatusOngoing
+}
+
 type EventOrganizer struct {
 	EventID        uuid.UUID `gorm:"type:uuid;primaryKey"`
 	UserID         uuid.UUID `gorm:"type:uuid;primaryKey"`
@@ -71,13 +93,6 @@ type EventOrganizer struct {
 }
 
 func (EventOrganizer) TableName() string { return "event_organizers" }
-
-type EventInviteKind string
-
-const (
-	EventInviteDirect EventInviteKind = "direct" // to one account
-	EventInviteLink   EventInviteKind = "link"   // a single-use link
-)
 
 type EventInviteStatus string
 
@@ -91,23 +106,20 @@ const (
 // EventInviteTTL is how long an invite can be used.
 const EventInviteTTL = 7 * 24 * time.Hour
 
+// EventInvite is an organizer inviting one account (by its username): it
+// joins as soon as it accepts.
 type EventInvite struct {
 	ID            uuid.UUID `gorm:"type:uuid;primaryKey"`
 	CreatedAt     time.Time
 	EventID       uuid.UUID  `gorm:"type:uuid"`
 	InviterUserID *uuid.UUID `gorm:"type:uuid"`
-	Kind          EventInviteKind
-	InviteeUserID *uuid.UUID `gorm:"type:uuid"`
-	// TokenHash is the SHA-256 of a link's token; the token itself is never stored.
-	TokenHash    *string
-	Status       EventInviteStatus
-	ExpiresAt    time.Time
-	RespondedAt  *time.Time
-	UsedByUserID *uuid.UUID `gorm:"type:uuid"`
+	InviteeUserID uuid.UUID  `gorm:"type:uuid"`
+	Status        EventInviteStatus
+	ExpiresAt     time.Time
+	RespondedAt   *time.Time
 
 	Event   *Event `gorm:"foreignKey:EventID"`
 	Invitee *User  `gorm:"foreignKey:InviteeUserID"`
-	UsedBy  *User  `gorm:"foreignKey:UsedByUserID"`
 }
 
 func (EventInvite) TableName() string { return "event_invites" }
@@ -123,7 +135,8 @@ type EventParticipant struct {
 	EventID          uuid.UUID `gorm:"type:uuid"`
 	EntityID         uuid.UUID `gorm:"type:uuid"`
 	JoinedAt         time.Time
-	InviteID         *uuid.UUID `gorm:"type:uuid"`
+	InviteID         *uuid.UUID `gorm:"type:uuid"` // joined by accepting this invite
+	JoinRequestID    *uuid.UUID `gorm:"type:uuid"` // or by this request being approved
 	RemovedAt        *time.Time
 	RemovedByUserID  *uuid.UUID `gorm:"type:uuid"`
 	RemovedByAdminID *uuid.UUID `gorm:"type:uuid"`
@@ -132,6 +145,41 @@ type EventParticipant struct {
 }
 
 func (EventParticipant) TableName() string { return "event_participants" }
+
+type EventJoinRequestStatus string
+
+const (
+	EventRequestPending   EventJoinRequestStatus = "pending"
+	EventRequestApproved  EventJoinRequestStatus = "approved"
+	EventRequestRejected  EventJoinRequestStatus = "rejected"
+	EventRequestCancelled EventJoinRequestStatus = "cancelled"
+)
+
+// EventJoinRequestVia is where a request was made from.
+type EventJoinRequestVia string
+
+const (
+	EventRequestViaList EventJoinRequestVia = "list" // a public event, from the app
+	EventRequestViaLink EventJoinRequestVia = "link" // the event's share link
+)
+
+// EventJoinRequest is someone asking to join; an organizer approves it (they
+// join) or rejects it (they can ask again after a cooldown). One pending per
+// person and event.
+type EventJoinRequest struct {
+	ID              uuid.UUID `gorm:"type:uuid;primaryKey"`
+	CreatedAt       time.Time
+	EventID         uuid.UUID `gorm:"type:uuid"`
+	UserID          uuid.UUID `gorm:"type:uuid"`
+	Via             EventJoinRequestVia
+	Status          EventJoinRequestStatus
+	DecidedAt       *time.Time
+	DecidedByUserID *uuid.UUID `gorm:"type:uuid"`
+
+	User *User `gorm:"foreignKey:UserID"`
+}
+
+func (EventJoinRequest) TableName() string { return "event_join_requests" }
 
 // EventLike is a participant liking another, once.
 type EventLike struct {

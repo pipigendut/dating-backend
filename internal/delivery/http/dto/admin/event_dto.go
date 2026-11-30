@@ -7,16 +7,19 @@ import (
 )
 
 type SaveEventRequest struct {
-	Title          string     `json:"title" binding:"required"`
-	Description    string     `json:"description"`
-	Location       string     `json:"location"`
-	StartsAt       time.Time  `json:"starts_at" binding:"required"`
-	EndsAt         time.Time  `json:"ends_at" binding:"required"`
-	Quota          int        `json:"quota" binding:"required"`
-	MaxQuota       int        `json:"max_quota" binding:"required"`
-	PrimaryColor   string     `json:"primary_color" binding:"required"`
-	SecondaryColor string     `json:"secondary_color" binding:"required"`
-	CoverMediaID   *uuid.UUID `json:"cover_media_id"`
+	Title          string    `json:"title" binding:"required"`
+	Description    string    `json:"description"`
+	Location       string    `json:"location"`
+	StartsAt       time.Time `json:"starts_at" binding:"required"`
+	EndsAt         time.Time `json:"ends_at" binding:"required"`
+	Quota          int       `json:"quota" binding:"required"`
+	MaxQuota       int       `json:"max_quota" binding:"required"`
+	PrimaryColor   string    `json:"primary_color" binding:"required"`
+	SecondaryColor string    `json:"secondary_color" binding:"required"`
+	// Visibility: public (listed in the app, people request to join) or
+	// private (invitations and the share link only).
+	Visibility   string     `json:"visibility" binding:"required,oneof=public private"`
+	CoverMediaID *uuid.UUID `json:"cover_media_id"`
 }
 
 type EventOrganizerRequest struct {
@@ -43,6 +46,7 @@ type EventResponse struct {
 	MaxQuota         int                      `json:"max_quota"`
 	PrimaryColor     string                   `json:"primary_color"`
 	SecondaryColor   string                   `json:"secondary_color"`
+	Visibility       string                   `json:"visibility"`
 	ParticipantKind  string                   `json:"participant_kind"`
 	ParticipantCount *int64                   `json:"participant_count,omitempty"`
 	Organizers       []EventOrganizerResponse `json:"organizers,omitempty"`
@@ -71,13 +75,11 @@ type EventPerson struct {
 
 type EventInviteResponse struct {
 	ID        uuid.UUID    `json:"id"`
-	Kind      string       `json:"kind"`
 	Status    string       `json:"status"`
 	Expired   bool         `json:"expired"`
 	CreatedAt time.Time    `json:"created_at"`
 	ExpiresAt time.Time    `json:"expires_at"`
 	Invitee   *EventPerson `json:"invitee,omitempty"`
-	UsedBy    *EventPerson `json:"used_by,omitempty"`
 }
 
 type EventResultResponse struct {

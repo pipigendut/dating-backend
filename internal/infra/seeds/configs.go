@@ -31,6 +31,8 @@ var appConfigs = []entities.AppConfig{
 	{Key: "like_expiry_hours", Value: "72"}, // 3 days
 	{Key: "max_limit_likes_free", Value: "50"},
 	{Key: "like_limit_window_minutes", Value: "1440"}, // 1 day
+	// Events: minutes after a rejected request to join before asking again.
+	{Key: "event_request_cooldown_minutes", Value: "60"},
 	// Verification, boosts, sign-up.
 	// face_verification_mode: "auto_onnx" (the ONNX face matcher decides),
 	// "auto_mock" (every selfie is approved) or "manual" (an admin reviews each

@@ -236,9 +236,11 @@ type ExportEvents struct {
 	Organized       []ExportEventOrganized     `json:"organized"`
 	InvitesSent     []ExportEventInvite        `json:"invites_sent"`
 	InvitesReceived []ExportEventInvite        `json:"invites_received"`
-	Likes           []ExportEventLike          `json:"likes"`
-	Matches         []ExportEventMatch         `json:"matches"`
-	Comments        []ExportEventComment       `json:"comments"`
+	// JoinRequests are the requests to join that the user made.
+	JoinRequests []ExportEventJoinRequest `json:"join_requests"`
+	Likes        []ExportEventLike        `json:"likes"`
+	Matches      []ExportEventMatch       `json:"matches"`
+	Comments     []ExportEventComment     `json:"comments"`
 }
 
 type ExportEventParticipation struct {
@@ -257,10 +259,18 @@ type ExportEventOrganized struct {
 	Since   time.Time `json:"since"`
 }
 
+type ExportEventJoinRequest struct {
+	EventID   uuid.UUID                       `json:"event_id"`
+	Event     string                          `json:"event"`
+	Via       entities.EventJoinRequestVia    `json:"via"`
+	Status    entities.EventJoinRequestStatus `json:"status"`
+	At        time.Time                       `json:"at"`
+	DecidedAt *time.Time                      `json:"decided_at"`
+}
+
 type ExportEventInvite struct {
-	EventID uuid.UUID                `json:"event_id"`
-	Event   string                   `json:"event"`
-	Kind    entities.EventInviteKind `json:"kind"`
+	EventID uuid.UUID `json:"event_id"`
+	Event   string    `json:"event"`
 	// Other is the invitee (an invite sent) or the inviter (one received).
 	Other       *string                    `json:"other"`
 	Status      entities.EventInviteStatus `json:"status"`
@@ -830,6 +840,7 @@ func (s *DataExportService) events(b *exportBuild, out *DataExport) error {
 		organized []entities.EventOrganizer
 		sent      []entities.EventInvite
 		received  []entities.EventInvite
+		requests  []entities.EventJoinRequest
 		likes     []entities.EventLike
 		matches   []entities.EventMatch
 		comments  []entities.EventComment
@@ -839,7 +850,8 @@ func (s *DataExportService) events(b *exportBuild, out *DataExport) error {
 		b.db.Where("entity_id = ?", myEntity).Find(&results),
 		b.db.Where("user_id = ?", me).Order("created_at").Find(&organized),
 		b.db.Where("inviter_user_id = ?", me).Order("created_at").Find(&sent),
-		b.db.Where("invitee_user_id = ? OR used_by_user_id = ?", me, me).Order("created_at").Find(&received),
+		b.db.Where("invitee_user_id = ?", me).Order("created_at").Find(&received),
+		b.db.Where("user_id = ?", me).Order("created_at").Find(&requests),
 		b.db.Where("liker_entity_id = ?", myEntity).Order("created_at").Find(&likes),
 		b.db.Where("entity1_id = ? OR entity2_id = ?", myEntity, myEntity).Order("created_at").Find(&matches),
 		b.db.Where("author_user_id = ?", me).Order("created_at").Find(&comments),
@@ -857,10 +869,13 @@ func (s *DataExportService) events(b *exportBuild, out *DataExport) error {
 	for _, o := range organized {
 		eventIDs = append(eventIDs, o.EventID)
 	}
+	for _, q := range requests {
+		eventIDs = append(eventIDs, q.EventID)
+	}
 	for _, list := range [][]entities.EventInvite{sent, received} {
 		for _, i := range list {
 			eventIDs = append(eventIDs, i.EventID)
-			for _, id := range []*uuid.UUID{i.InviterUserID, i.InviteeUserID, i.UsedByUserID} {
+			for _, id := range []*uuid.UUID{i.InviterUserID, &i.InviteeUserID} {
 				if id != nil && *id != me {
 					userIDs = append(userIDs, *id)
 				}
@@ -894,7 +909,7 @@ func (s *DataExportService) events(b *exportBuild, out *DataExport) error {
 	}
 	ev := ExportEvents{
 		Joined: []ExportEventParticipation{}, Organized: []ExportEventOrganized{}, InvitesSent: []ExportEventInvite{},
-		InvitesReceived: []ExportEventInvite{}, Likes: []ExportEventLike{}, Matches: []ExportEventMatch{}, Comments: []ExportEventComment{},
+		InvitesReceived: []ExportEventInvite{}, JoinRequests: []ExportEventJoinRequest{}, Likes: []ExportEventLike{}, Matches: []ExportEventMatch{}, Comments: []ExportEventComment{},
 	}
 	for _, p := range joined {
 		row := ExportEventParticipation{EventID: p.EventID, Event: titles[p.EventID], JoinedAt: p.JoinedAt, RemovedAt: p.RemovedAt}
@@ -917,14 +932,19 @@ func (s *DataExportService) events(b *exportBuild, out *DataExport) error {
 	}
 	for _, i := range sent {
 		ev.InvitesSent = append(ev.InvitesSent, ExportEventInvite{
-			EventID: i.EventID, Event: titles[i.EventID], Kind: i.Kind, Other: nameOf(i.InviteeUserID, i.UsedByUserID),
+			EventID: i.EventID, Event: titles[i.EventID], Other: nameOf(&i.InviteeUserID),
 			Status: i.Status, At: i.CreatedAt, RespondedAt: i.RespondedAt,
 		})
 	}
 	for _, i := range received {
 		ev.InvitesReceived = append(ev.InvitesReceived, ExportEventInvite{
-			EventID: i.EventID, Event: titles[i.EventID], Kind: i.Kind, Other: nameOf(i.InviterUserID),
+			EventID: i.EventID, Event: titles[i.EventID], Other: nameOf(i.InviterUserID),
 			Status: i.Status, At: i.CreatedAt, RespondedAt: i.RespondedAt,
+		})
+	}
+	for _, q := range requests {
+		ev.JoinRequests = append(ev.JoinRequests, ExportEventJoinRequest{
+			EventID: q.EventID, Event: titles[q.EventID], Via: q.Via, Status: q.Status, At: q.CreatedAt, DecidedAt: q.DecidedAt,
 		})
 	}
 	for _, l := range likes {

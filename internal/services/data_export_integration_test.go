@@ -75,7 +75,7 @@ func TestDataExportHoldsTheUsersDataAndNotOthers(t *testing.T) {
 
 	// A group with Bima, an event with a like and a comment.
 	group := s.group("Weekend crew", me, other)
-	event := entities.Event{ID: uuid.New(), Title: "Jazz Night " + sub, Status: entities.EventStatusOngoing, StartsAt: time.Now(), EndsAt: time.Now().Add(time.Hour), ParticipantKind: entities.EntityTypeUser, Quota: 10, MaxQuota: 10, PrimaryColor: "#F59E0B", SecondaryColor: "#1E1B4B", Settings: map[string]any{}}
+	event := entities.Event{ID: uuid.New(), Title: "Jazz Night " + sub, Status: entities.EventStatusOngoing, StartsAt: time.Now(), EndsAt: time.Now().Add(time.Hour), ParticipantKind: entities.EntityTypeUser, Visibility: entities.EventPrivate, Quota: 10, MaxQuota: 10, PrimaryColor: "#F59E0B", SecondaryColor: "#1E1B4B", Settings: map[string]any{}}
 	must(db.Create(&event).Error)
 	for _, u := range []*entities.User{me, other} {
 		must(db.Create(&entities.EventParticipant{ID: uuid.New(), EventID: event.ID, EntityID: u.EntityID, JoinedAt: time.Now()}).Error)

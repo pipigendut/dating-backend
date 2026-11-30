@@ -4,7 +4,7 @@ import "testing"
 
 func TestLinks(t *testing.T) {
 	t.Setenv(Env, "https://app.example.com/")
-	if got, want := EventInvite("a_b-1"), "https://app.example.com/event-invite/a_b-1"; got != want {
+	if got, want := EventShare("a_b-1"), "https://app.example.com/event-invite/a_b-1"; got != want {
 		t.Fatalf("EventInvite = %q, want %q", got, want)
 	}
 	if got, want := GroupInvite("x/y"), "https://app.example.com/invite/x%2Fy"; got != want {

@@ -80,14 +80,14 @@ var Defaults = map[string]Default{
 
 	"purchase": user(10, time.Minute), // payment orders and boosts
 
-	"event-like":            user(120, time.Minute), // like and unlike
-	"event-comment":         user(30, time.Minute),
-	"event-comment-delete":  user(60, time.Minute),
-	"event-invite":          user(60, time.Hour),
-	"event-invite-link":     user(60, time.Hour),
-	"event-invite-link-use": user(30, time.Minute),
-	"event-invite-answer":   user(30, time.Minute),
-	"event-manage":          user(60, time.Minute), // organizer actions
+	"event-like":           user(120, time.Minute), // like and unlike
+	"event-comment":        user(30, time.Minute),
+	"event-comment-delete": user(60, time.Minute),
+	"event-invite":         user(60, time.Hour),
+	"event-share-link":     user(30, time.Minute), // opening one, and asking to join from it
+	"event-request":        user(30, time.Hour),   // asking to join a public event, and cancelling
+	"event-invite-answer":  user(30, time.Minute),
+	"event-manage":         user(60, time.Minute), // organizer actions
 
 	// ---- admin dashboard (per address) ----
 	"admin-login":      ip(10, time.Minute), // the account also locks after failures

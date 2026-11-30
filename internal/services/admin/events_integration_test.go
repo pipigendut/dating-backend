@@ -23,7 +23,7 @@ func validEvent() SaveEventInput {
 	start := time.Now().Add(24 * time.Hour).Truncate(time.Second)
 	return SaveEventInput{
 		Title: " Jakarta speed dating ", Location: "Kemang", StartsAt: start, EndsAt: start.Add(3 * time.Hour),
-		Quota: 20, MaxQuota: 50, PrimaryColor: "e11d48", SecondaryColor: "#fdf2f8",
+		Quota: 20, MaxQuota: 50, PrimaryColor: "e11d48", SecondaryColor: "#fdf2f8", Visibility: entities.EventPrivate,
 	}
 }
 
@@ -40,6 +40,7 @@ func TestAdminEventLifecycle(t *testing.T) {
 		"ends before it starts": func(in *SaveEventInput) { in.EndsAt = in.StartsAt.Add(-time.Hour) },
 		"max below quota":       func(in *SaveEventInput) { in.MaxQuota = 5 },
 		"a bad color":           func(in *SaveEventInput) { in.PrimaryColor = "red" },
+		"no visibility":         func(in *SaveEventInput) { in.Visibility = "" },
 		"a zero quota":          func(in *SaveEventInput) { in.Quota = 0 },
 	} {
 		in := validEvent()

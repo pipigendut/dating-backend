@@ -63,6 +63,10 @@ var (
 	ErrAlreadyInvited      = errors.New("this person already has a pending invitation")
 	ErrOrganizerNotInvited = errors.New("organizers run the event; they cannot be invited to it")
 	ErrInviteeNotFound     = errors.New("no account with that username")
+	ErrInvitedToEvent      = errors.New("you're invited to this event: accept the invitation")
+	ErrAlreadyRequested    = errors.New("you already asked to join this event")
+	ErrRequestNotFound     = errors.New("no pending request to join")
+	ErrShareLinkUnusable   = errors.New("this link no longer works")
 	ErrEventStatus         = errors.New("the event cannot do this in its current status")
 	ErrInvalidQuota        = errors.New("the quota must be between the number of participants and the event's maximum")
 	ErrParticipantNotFound = errors.New("not a participant of this event")
@@ -105,3 +109,11 @@ type TooManyMessagesError struct {
 
 func (e *TooManyMessagesError) Error() string        { return ErrTooManyMessages.Error() }
 func (e *TooManyMessagesError) Is(target error) bool { return target == ErrTooManyMessages }
+
+// RequestCooldownError: the person's last request to join was rejected less
+// than the cooldown ago; they can ask again at RetryAt.
+type RequestCooldownError struct{ RetryAt time.Time }
+
+func (e *RequestCooldownError) Error() string {
+	return "you can ask to join this event again later"
+}

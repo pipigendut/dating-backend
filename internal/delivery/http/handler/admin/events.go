@@ -17,7 +17,7 @@ func (h *Handler) toEvent(e *entities.Event, count *int64) admindto.EventRespons
 	out := admindto.EventResponse{
 		ID: e.ID, Title: e.Title, Description: e.Description, Location: e.Location,
 		StartsAt: e.StartsAt, EndsAt: e.EndsAt, Status: string(e.Status), Quota: e.Quota, MaxQuota: e.MaxQuota,
-		PrimaryColor: e.PrimaryColor, SecondaryColor: e.SecondaryColor, ParticipantKind: string(e.ParticipantKind),
+		PrimaryColor: e.PrimaryColor, SecondaryColor: e.SecondaryColor, Visibility: string(e.Visibility), ParticipantKind: string(e.ParticipantKind),
 		ParticipantCount: count, CreatedAt: e.CreatedAt, PublishedAt: e.PublishedAt, StartedAt: e.StartedAt,
 		EndedAt: e.EndedAt, CancelledAt: e.CancelledAt,
 	}
@@ -50,7 +50,7 @@ func eventInput(r admindto.SaveEventRequest) adminsvc.SaveEventInput {
 	return adminsvc.SaveEventInput{
 		Title: r.Title, Description: r.Description, Location: r.Location, StartsAt: r.StartsAt, EndsAt: r.EndsAt,
 		Quota: r.Quota, MaxQuota: r.MaxQuota, PrimaryColor: r.PrimaryColor, SecondaryColor: r.SecondaryColor,
-		CoverMediaID: r.CoverMediaID,
+		Visibility: entities.EventVisibility(r.Visibility), CoverMediaID: r.CoverMediaID,
 	}
 }
 
@@ -297,9 +297,9 @@ func (h *Handler) ListEventInvites(c *gin.Context) {
 	}
 	base.OK(c, paginated(mapEach(invites, func(i *entities.EventInvite) admindto.EventInviteResponse {
 		return admindto.EventInviteResponse{
-			ID: i.ID, Kind: string(i.Kind), Status: string(i.Status),
+			ID: i.ID, Status: string(i.Status),
 			Expired:   i.Status == entities.EventInvitePending && !now.Before(i.ExpiresAt),
-			CreatedAt: i.CreatedAt, ExpiresAt: i.ExpiresAt, Invitee: person(i.Invitee), UsedBy: person(i.UsedBy),
+			CreatedAt: i.CreatedAt, ExpiresAt: i.ExpiresAt, Invitee: person(i.Invitee),
 		}
 	}), p, total))
 }

@@ -13,7 +13,6 @@ import (
 	"github.com/pipigendut/dating-backend/internal/entities"
 	"github.com/pipigendut/dating-backend/internal/repository"
 	"github.com/pipigendut/dating-backend/internal/repository/impl"
-	"github.com/pipigendut/dating-backend/internal/weblinks"
 )
 
 // invitesSent records event notifications.
@@ -63,7 +62,7 @@ func newEventFixture(t *testing.T) *eventFixture {
 	n := &invitesSent{}
 	users := impl.NewUserRepo(f.db)
 	reports := NewReportService(impl.NewReportRepository(f.db), impl.NewEntityRepository(f.db), f.blocks()).WithEvents(repo, users)
-	return &eventFixture{swipeFixture: f, svc: NewEventService(repo, users, impl.NewBlockRepository(f.db), reports, n), repo: repo, notify: n}
+	return &eventFixture{swipeFixture: f, svc: NewEventService(repo, users, impl.NewBlockRepository(f.db), reports, n, newTestConfig(nil)), repo: repo, notify: n}
 }
 
 // event creates an event in the given status, run by the given organizers.
@@ -73,7 +72,7 @@ func (f *eventFixture) event(status entities.EventStatus, quota, maxQuota int, o
 	e := &entities.Event{
 		Title: "Speed dating " + uuid.NewString()[:4], StartsAt: time.Now(), EndsAt: time.Now().Add(3 * time.Hour),
 		Status: status, Quota: quota, MaxQuota: maxQuota, PrimaryColor: "#E11D48", SecondaryColor: "#FDF2F8",
-		ParticipantKind: entities.EntityTypeUser, Settings: map[string]any{},
+		ParticipantKind: entities.EntityTypeUser, Visibility: entities.EventPrivate, Settings: map[string]any{},
 	}
 	if err := f.repo.Create(ctx, e); err != nil {
 		f.t.Fatal(err)
@@ -132,7 +131,7 @@ func TestEventVisibilityAndRoles(t *testing.T) {
 		t.Fatalf("an invitee sees the participants: %v", err)
 	}
 
-	mine := func(u *entities.User) repository.MyEvents {
+	mine := func(u *entities.User) *EventsOverview {
 		m, err := f.svc.MyEvents(ctx, u.ID)
 		if err != nil {
 			t.Fatal(err)
@@ -219,72 +218,18 @@ func TestDirectInvites(t *testing.T) {
 	}
 }
 
-func TestInviteLinksAreSingleUse(t *testing.T) {
-	t.Setenv(weblinks.Env, "https://app.example.com")
-	ctx := context.Background()
-	f := newEventFixture(t)
-	org, alice, bob := f.user("org"), f.user("alice"), f.user("bob")
-	e := f.event(entities.EventStatusPublished, 10, 20, org)
-
-	link, err := f.svc.CreateInviteLink(ctx, org.ID, e.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if link.URL != "https://app.example.com/event-invite/"+link.Token || len(link.Token) < 40 {
-		t.Fatalf("link = %+v", link)
-	}
-	// Only the hash is stored.
-	if n := f.count("SELECT count(*) FROM event_invites WHERE token_hash = ?", link.Token); n != 0 {
-		t.Fatal("the raw token is stored")
-	}
-	if p, err := f.svc.PreviewLink(ctx, link.Token); err != nil || !p.Usable || p.Event.ID != e.ID {
-		t.Fatalf("preview = %+v, %v", p, err)
-	}
-
-	if id, err := f.svc.AcceptLink(ctx, alice.ID, link.Token); err != nil || id != e.ID {
-		t.Fatalf("alice using the link: %v, %v", id, err)
-	}
-	if _, err := f.svc.AcceptLink(ctx, bob.ID, link.Token); !errors.Is(err, ErrInviteUnusable) {
-		t.Fatalf("a used link worked again: %v", err)
-	}
-	if p, _ := f.svc.PreviewLink(ctx, link.Token); p.Usable {
-		t.Fatal("a used link previews as usable")
-	}
-	if _, err := f.svc.AcceptLink(ctx, bob.ID, "not-a-token"); !errors.Is(err, ErrInviteUnusable) {
-		t.Fatalf("a made-up token: %v", err)
-	}
-
-	// A revoked link is dead.
-	link2, _ := f.svc.CreateInviteLink(ctx, org.ID, e.ID)
-	if err := f.svc.RevokeInvite(ctx, org.ID, e.ID, link2.Invite.ID); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.svc.AcceptLink(ctx, bob.ID, link2.Token); !errors.Is(err, ErrInviteUnusable) {
-		t.Fatalf("a revoked link worked: %v", err)
-	}
-	// Direct invites cannot be used as links and vice versa.
-	direct, _ := f.svc.InviteByUsername(ctx, org.ID, e.ID, bob.Username)
-	link3, _ := f.svc.CreateInviteLink(ctx, org.ID, e.ID)
-	if _, err := f.svc.AcceptInvite(ctx, bob.ID, link3.Invite.ID); !errors.Is(err, ErrInviteUnusable) {
-		t.Fatalf("a link accepted as a direct invite: %v", err)
-	}
-	if _, err := f.svc.AcceptInvite(ctx, bob.ID, direct.ID); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// burstJoin has n people use n links at the same moment and returns how
-// many joined and how many found the event full.
-func (f *eventFixture) burstJoin(org *entities.User, e *entities.Event, n int) (tokens []string, people []*entities.User, errs []error) {
+// burstJoin has n invited people accept at the same moment and returns
+// their invites and what each got.
+func (f *eventFixture) burstJoin(org *entities.User, e *entities.Event, n int) (invites []uuid.UUID, people []*entities.User, errs []error) {
 	f.t.Helper()
 	ctx := context.Background()
 	for i := range n {
-		link, err := f.svc.CreateInviteLink(ctx, org.ID, e.ID)
+		u := f.user(fmt.Sprintf("p%d", i))
+		inv, err := f.svc.InviteByUsername(ctx, org.ID, e.ID, u.Username)
 		if err != nil {
 			f.t.Fatal(err)
 		}
-		tokens = append(tokens, link.Token)
-		people = append(people, f.user(fmt.Sprintf("p%d", i)))
+		invites, people = append(invites, inv.ID), append(people, u)
 	}
 	var wg sync.WaitGroup
 	gate := make(chan struct{})
@@ -294,12 +239,12 @@ func (f *eventFixture) burstJoin(org *entities.User, e *entities.Event, n int) (
 		go func(i int) {
 			defer wg.Done()
 			<-gate // all start together
-			_, errs[i] = f.svc.AcceptLink(ctx, people[i].ID, tokens[i])
+			_, errs[i] = f.svc.AcceptInvite(ctx, people[i].ID, invites[i])
 		}(i)
 	}
 	close(gate)
 	wg.Wait()
-	return tokens, people, errs
+	return invites, people, errs
 }
 
 func TestEventQuotaHoldsUnderConcurrentJoins(t *testing.T) {
@@ -310,12 +255,12 @@ func TestEventQuotaHoldsUnderConcurrentJoins(t *testing.T) {
 
 	// A race is a matter of timing, so try a few bursts.
 	var e *entities.Event
-	var tokens []string
+	var invites []uuid.UUID
 	var people []*entities.User
 	var errs []error
 	for round := range 4 {
 		e = f.event(entities.EventStatusPublished, 1, 3, org)
-		tokens, people, errs = f.burstJoin(org, e, n)
+		invites, people, errs = f.burstJoin(org, e, n)
 		joined, full := 0, 0
 		for _, err := range errs {
 			switch {
@@ -332,8 +277,8 @@ func TestEventQuotaHoldsUnderConcurrentJoins(t *testing.T) {
 		}
 	}
 	// No room: no new invites either.
-	if _, err := f.svc.CreateInviteLink(ctx, org.ID, e.ID); !errors.Is(err, ErrEventFull) {
-		t.Fatalf("a link for a full event: %v", err)
+	if _, err := f.svc.InviteByUsername(ctx, org.ID, e.ID, f.user("late").Username); !errors.Is(err, ErrEventFull) {
+		t.Fatalf("an invite to a full event: %v", err)
 	}
 
 	// The organizer raises the quota, within the maximum.
@@ -346,10 +291,10 @@ func TestEventQuotaHoldsUnderConcurrentJoins(t *testing.T) {
 	if err := f.svc.SetQuota(ctx, org.ID, e.ID, 3); err != nil {
 		t.Fatal(err)
 	}
-	// The unused links still work now there is room.
+	// The invites still pending work now there is room.
 	for i, err := range errs {
 		if errors.Is(err, ErrEventFull) {
-			if _, err := f.svc.AcceptLink(ctx, people[i].ID, tokens[i]); err != nil {
+			if _, err := f.svc.AcceptInvite(ctx, people[i].ID, invites[i]); err != nil {
 				t.Fatalf("after raising the quota: %v", err)
 			}
 			break
@@ -416,9 +361,13 @@ func TestEventStatusFlow(t *testing.T) {
 
 	// A cancelled event takes nobody.
 	cancelled := f.event(entities.EventStatusPublished, 5, 5, org)
-	link, _ := f.svc.CreateInviteLink(ctx, org.ID, cancelled.ID)
+	carol := f.user("carol")
+	invite, err := f.svc.InviteByUsername(ctx, org.ID, cancelled.ID, carol.Username)
+	if err != nil {
+		t.Fatal(err)
+	}
 	f.db.Exec("UPDATE events SET status = 'cancelled' WHERE id = ?", cancelled.ID)
-	if _, err := f.svc.AcceptLink(ctx, bob.ID, link.Token); !errors.Is(err, ErrInviteUnusable) && !errors.Is(err, ErrEventNotJoinable) {
+	if _, err := f.svc.AcceptInvite(ctx, carol.ID, invite.ID); !errors.Is(err, ErrInviteUnusable) && !errors.Is(err, ErrEventNotJoinable) {
 		t.Fatalf("joining a cancelled event: %v", err)
 	}
 }

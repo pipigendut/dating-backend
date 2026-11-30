@@ -14,6 +14,11 @@ func registerEventRoutes(v1 *gin.RouterGroup, h *Handlers, cfg RouterConfig) {
 		events.GET("/:id/matches", h.Event.ListMatches)
 		events.GET("/:id/results", h.Event.GetResults)
 
+		// Requests to join (public events).
+		request := cfg.RateLimiter.For("event-request")
+		events.POST("/:id/requests", request, h.Event.RequestToJoin)
+		events.DELETE("/:id/requests", request, h.Event.CancelRequest)
+
 		// Participants.
 		events.POST("/:id/participants/:entity_id/like", cfg.RateLimiter.For("event-like"), h.Event.LikeParticipant)
 		events.DELETE("/:id/participants/:entity_id/like", cfg.RateLimiter.For("event-like"), h.Event.UnlikeParticipant)
@@ -23,9 +28,12 @@ func registerEventRoutes(v1 *gin.RouterGroup, h *Handlers, cfg RouterConfig) {
 
 		// Organizers.
 		events.POST("/:id/invites", cfg.RateLimiter.For("event-invite"), h.Event.InviteByUsername)
-		events.POST("/:id/invite-links", cfg.RateLimiter.For("event-invite-link"), h.Event.CreateInviteLink)
 		events.GET("/:id/invites", h.Event.ListInvites)
+		events.GET("/:id/requests", h.Event.ListRequests)
+		events.GET("/:id/share-link", h.Event.GetShareLink)
 		manage := cfg.RateLimiter.For("event-manage")
+		events.POST("/:id/share-link", manage, h.Event.NewShareLink)
+		events.POST("/:id/requests/decide", manage, h.Event.DecideRequests)
 		events.DELETE("/:id/invites/:invite_id", manage, h.Event.RevokeInvite)
 		events.PATCH("/:id/quota", manage, h.Event.SetQuota)
 		events.DELETE("/:id/participants/:entity_id", manage, h.Event.RemoveParticipant)
@@ -40,9 +48,10 @@ func registerEventRoutes(v1 *gin.RouterGroup, h *Handlers, cfg RouterConfig) {
 		answer := cfg.RateLimiter.For("event-invite-answer")
 		invites.POST("/:invite_id/accept", answer, h.Event.AcceptInvite)
 		invites.POST("/:invite_id/decline", answer, h.Event.DeclineInvite)
+		// The share link: see the event, ask to join.
 		links := invites.Group("/links")
-		links.Use(cfg.RateLimiter.For("event-invite-link-use"))
-		links.GET("/:token", h.Event.PreviewInviteLink)
-		links.POST("/:token/accept", h.Event.AcceptInviteLink)
+		links.Use(cfg.RateLimiter.For("event-share-link"))
+		links.GET("/:token", h.Event.PreviewShareLink)
+		links.POST("/:token/request", h.Event.RequestByShareLink)
 	}
 }

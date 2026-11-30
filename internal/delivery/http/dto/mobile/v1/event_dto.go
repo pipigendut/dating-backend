@@ -14,7 +14,8 @@ type EventSummary struct {
 	CoverURL       string    `json:"cover_url,omitempty"`
 	StartsAt       time.Time `json:"starts_at"`
 	EndsAt         time.Time `json:"ends_at"`
-	Status         string    `json:"status"` // published, ongoing, ended or cancelled
+	Status         string    `json:"status"`     // published, ongoing, ended or cancelled
+	Visibility     string    `json:"visibility"` // public or private
 	PrimaryColor   string    `json:"primary_color"`
 	SecondaryColor string    `json:"secondary_color"`
 }
@@ -26,11 +27,30 @@ type EventResponse struct {
 	Quota            int    `json:"quota"`
 	MaxQuota         int    `json:"max_quota"`
 	ParticipantCount int64  `json:"participant_count"`
-	// MyRole is organizer, participant or invited.
+	// MyRole is organizer, participant, invited, or visitor (not in it: a
+	// public event, or a private one opened from its share link).
 	MyRole string `json:"my_role"`
 	// InviteID is the pending invite to accept or decline, when invited.
-	InviteID   *uuid.UUID       `json:"invite_id,omitempty"`
-	Organizers []EventPersonDTO `json:"organizers"`
+	InviteID *uuid.UUID `json:"invite_id,omitempty"`
+	// MyRequest is a visitor's request to join, when pending or rejected
+	// within the cooldown; absent when they can request.
+	MyRequest *JoinRequestStateDTO `json:"my_request,omitempty"`
+	// PendingRequests is how many requests wait for an answer (organizers).
+	PendingRequests int64            `json:"pending_requests"`
+	Organizers      []EventPersonDTO `json:"organizers"`
+}
+
+// JoinRequestStateDTO is where the user's request to join stands.
+type JoinRequestStateDTO struct {
+	Status string `json:"status"` // pending or rejected
+	// RetryAt is when a rejected person can ask again.
+	RetryAt *time.Time `json:"retry_at,omitempty"`
+}
+
+// PublicEventDTO is a public event the user can request to join.
+type PublicEventDTO struct {
+	Event     EventSummary         `json:"event"`
+	MyRequest *JoinRequestStateDTO `json:"my_request,omitempty"`
 }
 
 type EventPersonDTO struct {
@@ -49,6 +69,8 @@ type MyEventsResponse struct {
 	Invitations   []EventInvitationDTO `json:"invitations"`
 	Participating []EventSummary       `json:"participating"`
 	Organizing    []EventSummary       `json:"organizing"`
+	// Public: public events taking requests that the user is not in.
+	Public []PublicEventDTO `json:"public"`
 }
 
 type EventParticipantResponse struct {
@@ -67,26 +89,55 @@ type EventParticipantResponse struct {
 // EventInviteResponse is an invite as its organizers see it.
 type EventInviteResponse struct {
 	ID        uuid.UUID       `json:"id"`
-	Kind      string          `json:"kind"`   // direct or link
 	Status    string          `json:"status"` // pending, accepted, declined or revoked
 	Expired   bool            `json:"expired"`
 	CreatedAt time.Time       `json:"created_at"`
 	ExpiresAt time.Time       `json:"expires_at"`
 	Invitee   *EventPersonDTO `json:"invitee,omitempty"`
-	UsedBy    *EventPersonDTO `json:"used_by,omitempty"`
 }
 
-// EventInviteLinkResponse is a new single-use link; the URL is shown once.
-type EventInviteLinkResponse struct {
-	InviteID  uuid.UUID `json:"invite_id"`
-	URL       string    `json:"url"`
-	Token     string    `json:"token"`
-	ExpiresAt time.Time `json:"expires_at"`
+// EventShareLinkResponse is the event's share link: whoever opens it can
+// request to join.
+type EventShareLinkResponse struct {
+	URL string `json:"url"`
 }
 
-type EventLinkPreviewResponse struct {
-	Event  EventSummary `json:"event"`
-	Usable bool         `json:"usable"`
+// JoinRequestItem is a pending request, as organizers see it.
+type JoinRequestItem struct {
+	ID        uuid.UUID `json:"id"`
+	CreatedAt time.Time `json:"created_at"`
+	Via       string    `json:"via"` // list (a public event) or link (the share link)
+	UserID    uuid.UUID `json:"user_id"`
+	EntityID  uuid.UUID `json:"entity_id"`
+	Name      string    `json:"name"`
+	// Username: organizers see requesters' usernames, to know who asks.
+	Username   string              `json:"username"`
+	Age        int                 `json:"age"`
+	Gender     *MasterItemResponse `json:"gender,omitempty"`
+	PhotoURL   string              `json:"photo_url,omitempty"`
+	IsVerified bool                `json:"is_verified"`
+}
+
+// JoinRequestPage is one page of pending requests.
+type JoinRequestPage struct {
+	Items    []JoinRequestItem `json:"items"`
+	Page     int               `json:"page"`
+	PageSize int               `json:"page_size"`
+	Total    int64             `json:"total"`
+}
+
+// DecideRequestsRequest approves or rejects requests.
+type DecideRequestsRequest struct {
+	RequestIDs []uuid.UUID `json:"request_ids" binding:"required,min=1,max=100"`
+	Approve    *bool       `json:"approve" binding:"required"`
+}
+
+// DecideRequestsResponse is what was decided; Full approvals stay pending
+// (the event is full).
+type DecideRequestsResponse struct {
+	Approved int `json:"approved"`
+	Rejected int `json:"rejected"`
+	Full     int `json:"full"`
 }
 
 type EventJoinedResponse struct {

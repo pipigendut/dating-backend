@@ -46,7 +46,10 @@ type SaveEventInput struct {
 	MaxQuota       int
 	PrimaryColor   string
 	SecondaryColor string
-	CoverMediaID   *uuid.UUID
+	// Visibility: public (listed for everyone, who can request to join) or
+	// private (invitations and the share link only).
+	Visibility   entities.EventVisibility
+	CoverMediaID *uuid.UUID
 }
 
 // EventDetail is an event with its participant count.
@@ -85,6 +88,8 @@ func (in *SaveEventInput) validate() error {
 		return fmt.Errorf("%w: quota must be between 1 and 100000", ErrValidation)
 	case in.MaxQuota < in.Quota || in.MaxQuota > 100000:
 		return fmt.Errorf("%w: the maximum quota must be at least the quota (and at most 100000)", ErrValidation)
+	case in.Visibility != entities.EventPublic && in.Visibility != entities.EventPrivate:
+		return fmt.Errorf("%w: visibility must be public or private", ErrValidation)
 	}
 	var err error
 	if in.PrimaryColor, err = normalizeColor("primary_color", in.PrimaryColor); err != nil {
@@ -186,6 +191,7 @@ func (s *EventService) apply(ctx context.Context, event *entities.Event, in Save
 	event.StartsAt, event.EndsAt = in.StartsAt, in.EndsAt
 	event.Quota, event.MaxQuota = in.Quota, in.MaxQuota
 	event.PrimaryColor, event.SecondaryColor = in.PrimaryColor, in.SecondaryColor
+	event.Visibility = in.Visibility
 	event.UpdatedAt = s.now()
 	return nil
 }

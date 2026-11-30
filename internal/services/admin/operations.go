@@ -162,6 +162,7 @@ var configSpecs = map[string]configSpec{
 	"max_limit_likes_free":                {"Likes a user may send within like_limit_window_minutes when their plan has no unlimited_likes (passes are not limited; crushes do not count)", nil, "int"},
 	"like_limit_window_minutes":           {"The window of max_limit_likes_free, rolling: 60 = per hour, 1440 = per day, 10080 = per week", nil, "int"},
 	"like_expiry_hours":                   {"Hours before an unanswered like expires", nil, "int"},
+	"event_request_cooldown_minutes":      {"Minutes after an organizer rejects a request to join an event before that person can ask again", nil, "int"},
 	"boost_duration_minutes":              {"How long a boost lasts", nil, "int"},
 	"pass_recycle_minutes":                {"Minutes before a passed profile can be shown again", nil, "int"},
 	"incoming_like_delay_free":            {"Minutes before a free user sees a like (in Likes You, the count and the notification); crushes show at once", nil, "int"},

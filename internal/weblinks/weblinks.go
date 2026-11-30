@@ -32,8 +32,9 @@ func page(path string) string {
 	return strings.TrimRight(os.Getenv(Env), "/") + path
 }
 
-// EventInvite opens an event invite link.
-func EventInvite(token string) string { return page("/event-invite/" + url.PathEscape(token)) }
+// EventShare opens an event's share link: whoever opens it can request to
+// join.
+func EventShare(token string) string { return page("/event-invite/" + url.PathEscape(token)) }
 
 // GroupInvite opens a group invite.
 func GroupInvite(token string) string { return page("/invite/" + url.PathEscape(token)) }

@@ -155,7 +155,7 @@ func initServices(infra *Infrastructure, repos *Repositories, configSvc services
 		Mail:               mailSvc,
 		Block:              blockSvc,
 		Report:             reportSvc,
-		Event:              services.NewEventService(repos.Event, repos.User, repos.Block, reportSvc, notifySvc),
+		Event:              services.NewEventService(repos.Event, repos.User, repos.Block, reportSvc, notifySvc, configSvc),
 		Payments:           payments.NewService(infra.DB, initPaymentProviders()),
 	}
 }

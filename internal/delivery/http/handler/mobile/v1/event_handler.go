@@ -27,10 +27,16 @@ func NewEventHandler(events *services.EventService, storage storageUsecase, user
 }
 
 func eventError(c *gin.Context, err error) {
+	var cooldown *services.RequestCooldownError
+	if errors.As(err, &cooldown) {
+		base.Error(c, http.StatusConflict, err.Error(), gin.H{"code": "request_cooldown", "retry_at": cooldown.RetryAt})
+		return
+	}
 	status := http.StatusInternalServerError
 	switch {
 	case errors.Is(err, services.ErrEventNotFound), errors.Is(err, services.ErrParticipantNotFound),
-		errors.Is(err, services.ErrInviteeNotFound), errors.Is(err, services.ErrCommentNotFound):
+		errors.Is(err, services.ErrInviteeNotFound), errors.Is(err, services.ErrCommentNotFound),
+		errors.Is(err, services.ErrRequestNotFound), errors.Is(err, services.ErrShareLinkUnusable):
 		status = http.StatusNotFound
 	case errors.Is(err, services.ErrNotEventOrganizer), errors.Is(err, services.ErrNotEventParticipant):
 		status = http.StatusForbidden
@@ -40,7 +46,8 @@ func eventError(c *gin.Context, err error) {
 		status = http.StatusBadRequest
 	case errors.Is(err, services.ErrEventFull), errors.Is(err, services.ErrAlreadyParticipant),
 		errors.Is(err, services.ErrAlreadyInvited), errors.Is(err, services.ErrEventStatus),
-		errors.Is(err, services.ErrEventNotJoinable), errors.Is(err, services.ErrInviteUnusable):
+		errors.Is(err, services.ErrEventNotJoinable), errors.Is(err, services.ErrInviteUnusable),
+		errors.Is(err, services.ErrAlreadyRequested), errors.Is(err, services.ErrInvitedToEvent):
 		status = http.StatusConflict
 	case errors.Is(err, services.ErrOrganizerNotInvited), errors.Is(err, services.ErrInvalidQuota):
 		status = http.StatusBadRequest
@@ -56,12 +63,19 @@ func eventError(c *gin.Context, err error) {
 func (h *EventHandler) summary(e *entities.Event) dtov1.EventSummary {
 	out := dtov1.EventSummary{
 		ID: e.ID, Title: e.Title, Location: e.Location, StartsAt: e.StartsAt, EndsAt: e.EndsAt,
-		Status: string(e.Status), PrimaryColor: e.PrimaryColor, SecondaryColor: e.SecondaryColor,
+		Status: string(e.Status), Visibility: string(e.Visibility), PrimaryColor: e.PrimaryColor, SecondaryColor: e.SecondaryColor,
 	}
 	if e.Cover != nil {
 		out.CoverURL = h.storage.MediaURL(e.Cover)
 	}
 	return out
+}
+
+func requestState(st *services.JoinRequestState) *dtov1.JoinRequestStateDTO {
+	if st == nil {
+		return nil
+	}
+	return &dtov1.JoinRequestStateDTO{Status: string(st.Status), RetryAt: st.RetryAt}
 }
 
 func person(u *entities.User) *dtov1.EventPersonDTO {
@@ -87,7 +101,7 @@ func pageOf(c *gin.Context) repository.Page {
 }
 
 // MyEvents godoc
-// @Summary  Your events: invitations, events you take part in, events you organize
+// @Summary  Event mode: your invitations, events you take part in or organize, and public events to request
 // @Tags     events
 // @Security BearerAuth
 // @Success  200 {object} base.BaseResponse{data=dtov1.MyEventsResponse}
@@ -103,6 +117,7 @@ func (h *EventHandler) MyEvents(c *gin.Context) {
 		Invitations:   make([]dtov1.EventInvitationDTO, 0, len(mine.Invitations)),
 		Participating: make([]dtov1.EventSummary, 0, len(mine.Participating)),
 		Organizing:    make([]dtov1.EventSummary, 0, len(mine.Organizing)),
+		Public:        make([]dtov1.PublicEventDTO, 0, len(mine.Public)),
 	}
 	for i := range mine.Invitations {
 		inv := &mine.Invitations[i]
@@ -116,11 +131,19 @@ func (h *EventHandler) MyEvents(c *gin.Context) {
 	for i := range mine.Organizing {
 		out.Organizing = append(out.Organizing, h.summary(&mine.Organizing[i]))
 	}
+	for i := range mine.Public {
+		e := &mine.Public[i]
+		item := dtov1.PublicEventDTO{Event: h.summary(e)}
+		if st, ok := mine.Requests[e.ID]; ok {
+			item.MyRequest = requestState(&st)
+		}
+		out.Public = append(out.Public, item)
+	}
 	base.OK(c, out)
 }
 
 // GetEvent godoc
-// @Summary  One event, for its organizers, participants and invitees
+// @Summary  One event, for its organizers, participants and invitees, and for anyone if it is public
 // @Tags     events
 // @Security BearerAuth
 // @Param    id path string true "Event ID"
@@ -138,10 +161,15 @@ func (h *EventHandler) GetEvent(c *gin.Context) {
 		eventError(c, err)
 		return
 	}
+	base.OK(c, h.eventResponse(view))
+}
+
+func (h *EventHandler) eventResponse(view *services.EventView) dtov1.EventResponse {
 	e := view.Event
 	out := dtov1.EventResponse{
 		EventSummary: h.summary(e), Description: e.Description, Quota: e.Quota, MaxQuota: e.MaxQuota,
 		ParticipantCount: view.ParticipantCount, MyRole: string(view.Role), InviteID: view.InviteID,
+		MyRequest: requestState(view.Request), PendingRequests: view.PendingRequests,
 		Organizers: make([]dtov1.EventPersonDTO, 0, len(e.Organizers)),
 	}
 	for _, o := range e.Organizers {
@@ -149,7 +177,7 @@ func (h *EventHandler) GetEvent(c *gin.Context) {
 			out.Organizers = append(out.Organizers, *p)
 		}
 	}
-	base.OK(c, out)
+	return out
 }
 
 // ListParticipants godoc
@@ -219,31 +247,184 @@ func (h *EventHandler) InviteByUsername(c *gin.Context) {
 
 func inviteResponse(i *entities.EventInvite, now time.Time) dtov1.EventInviteResponse {
 	return dtov1.EventInviteResponse{
-		ID: i.ID, Kind: string(i.Kind), Status: string(i.Status),
+		ID: i.ID, Status: string(i.Status),
 		Expired:   i.Status == entities.EventInvitePending && !now.Before(i.ExpiresAt),
-		CreatedAt: i.CreatedAt, ExpiresAt: i.ExpiresAt, Invitee: person(i.Invitee), UsedBy: person(i.UsedBy),
+		CreatedAt: i.CreatedAt, ExpiresAt: i.ExpiresAt, Invitee: person(i.Invitee),
 	}
 }
 
-// CreateInviteLink godoc
-// @Summary  Make a single-use invite link (organizers); the URL is shown once
+// GetShareLink godoc
+// @Summary  The event's share link (organizers); made on first use
+// @Description  Whoever opens the link can request to join; organizers approve them.
 // @Tags     events
 // @Security BearerAuth
 // @Param    id path string true "Event ID"
-// @Success  200 {object} base.BaseResponse{data=dtov1.EventInviteLinkResponse}
-// @Router   /events/{id}/invite-links [post]
-func (h *EventHandler) CreateInviteLink(c *gin.Context) {
+// @Success  200 {object} base.BaseResponse{data=dtov1.EventShareLinkResponse}
+// @Router   /events/{id}/share-link [get]
+func (h *EventHandler) GetShareLink(c *gin.Context) {
 	userID := c.MustGet("userID").(uuid.UUID)
 	id, ok := pathUUID(c, "id")
 	if !ok {
 		return
 	}
-	link, err := h.events.CreateInviteLink(c.Request.Context(), userID, id)
+	url, err := h.events.ShareLink(c.Request.Context(), userID, id)
 	if err != nil {
 		eventError(c, err)
 		return
 	}
-	base.OK(c, dtov1.EventInviteLinkResponse{InviteID: link.Invite.ID, URL: link.URL, Token: link.Token, ExpiresAt: link.Invite.ExpiresAt})
+	base.OK(c, dtov1.EventShareLinkResponse{URL: url})
+}
+
+// NewShareLink godoc
+// @Summary  Replace the event's share link (organizers): the old one stops working
+// @Tags     events
+// @Security BearerAuth
+// @Param    id path string true "Event ID"
+// @Success  200 {object} base.BaseResponse{data=dtov1.EventShareLinkResponse}
+// @Router   /events/{id}/share-link [post]
+func (h *EventHandler) NewShareLink(c *gin.Context) {
+	userID := c.MustGet("userID").(uuid.UUID)
+	id, ok := pathUUID(c, "id")
+	if !ok {
+		return
+	}
+	url, err := h.events.NewShareLink(c.Request.Context(), userID, id)
+	if err != nil {
+		eventError(c, err)
+		return
+	}
+	base.OK(c, dtov1.EventShareLinkResponse{URL: url})
+}
+
+// RequestToJoin godoc
+// @Summary  Ask to join a public event; its organizers approve or reject
+// @Tags     events
+// @Security BearerAuth
+// @Param    id path string true "Event ID"
+// @Success  200 {object} base.BaseResponse{data=dtov1.JoinRequestStateDTO}
+// @Failure  409 {object} base.BaseResponse "Already in, invited or asked; or errors.code request_cooldown with errors.retry_at"
+// @Router   /events/{id}/requests [post]
+func (h *EventHandler) RequestToJoin(c *gin.Context) {
+	userID := c.MustGet("userID").(uuid.UUID)
+	id, ok := pathUUID(c, "id")
+	if !ok {
+		return
+	}
+	request, err := h.events.RequestToJoin(c.Request.Context(), userID, id)
+	if err != nil {
+		eventError(c, err)
+		return
+	}
+	base.OK(c, dtov1.JoinRequestStateDTO{Status: string(request.Status)})
+}
+
+// CancelRequest godoc
+// @Summary  Withdraw your pending request to join
+// @Tags     events
+// @Security BearerAuth
+// @Param    id path string true "Event ID"
+// @Success  200 {object} base.BaseResponse
+// @Router   /events/{id}/requests [delete]
+func (h *EventHandler) CancelRequest(c *gin.Context) {
+	userID := c.MustGet("userID").(uuid.UUID)
+	id, ok := pathUUID(c, "id")
+	if !ok {
+		return
+	}
+	if err := h.events.CancelRequest(c.Request.Context(), userID, id); err != nil {
+		eventError(c, err)
+		return
+	}
+	base.OK(c, nil)
+}
+
+// ListRequests godoc
+// @Summary  Pending requests to join, oldest first (organizers)
+// @Tags     events
+// @Security BearerAuth
+// @Param    id path string true "Event ID"
+// @Param    q query string false "Name or username (a leading @ is fine)"
+// @Param    min_age query int false "Youngest age"
+// @Param    max_age query int false "Oldest age"
+// @Param    gender query string false "Gender ID"
+// @Param    page query int false "Page"
+// @Param    page_size query int false "Page size"
+// @Success  200 {object} base.BaseResponse{data=dtov1.JoinRequestPage}
+// @Router   /events/{id}/requests [get]
+func (h *EventHandler) ListRequests(c *gin.Context) {
+	userID := c.MustGet("userID").(uuid.UUID)
+	id, ok := pathUUID(c, "id")
+	if !ok {
+		return
+	}
+	filter := repository.JoinRequestFilter{Search: c.Query("q"), Page: pageOf(c)}
+	for name, dst := range map[string]*int{"min_age": &filter.MinAge, "max_age": &filter.MaxAge} {
+		if v := c.Query(name); v != "" {
+			n, err := strconv.Atoi(v)
+			if err != nil || n < entities.MinimumAge || n > entities.MaximumAge {
+				base.Error(c, http.StatusBadRequest, "Invalid "+name, nil)
+				return
+			}
+			*dst = n
+		}
+	}
+	if v := c.Query("gender"); v != "" {
+		gender, err := uuid.Parse(v)
+		if err != nil {
+			base.Error(c, http.StatusBadRequest, "Invalid gender", nil)
+			return
+		}
+		filter.GenderID = &gender
+	}
+	rows, total, err := h.events.Requests(c.Request.Context(), userID, id, filter)
+	if err != nil {
+		eventError(c, err)
+		return
+	}
+	now := time.Now()
+	items := make([]dtov1.JoinRequestItem, 0, len(rows))
+	for _, r := range rows {
+		item := dtov1.JoinRequestItem{
+			ID: r.ID, CreatedAt: r.CreatedAt, Via: string(r.Via), UserID: r.UserID, EntityID: r.EntityID,
+			Name: r.Name, Username: r.Username, Age: entities.AgeOf(r.DateOfBirth, now), IsVerified: r.VerifiedAt != nil,
+		}
+		if r.GenderName != "" {
+			item.Gender = &dtov1.MasterItemResponse{Name: r.GenderName, Icon: r.GenderIcon}
+		}
+		if r.Photo != nil {
+			item.PhotoURL = h.storage.MediaURL(r.Photo)
+		}
+		items = append(items, item)
+	}
+	base.OK(c, dtov1.JoinRequestPage{Items: items, Page: filter.Page.Number, PageSize: filter.Page.Size, Total: total})
+}
+
+// DecideRequests godoc
+// @Summary  Approve or reject requests to join (organizers), one or many
+// @Description  Approved people join at once, oldest request first; past the quota the rest stay pending (full).
+// @Tags     events
+// @Security BearerAuth
+// @Param    id path string true "Event ID"
+// @Param    request body dtov1.DecideRequestsRequest true "Requests and the answer"
+// @Success  200 {object} base.BaseResponse{data=dtov1.DecideRequestsResponse}
+// @Router   /events/{id}/requests/decide [post]
+func (h *EventHandler) DecideRequests(c *gin.Context) {
+	userID := c.MustGet("userID").(uuid.UUID)
+	id, ok := pathUUID(c, "id")
+	if !ok {
+		return
+	}
+	var req dtov1.DecideRequestsRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		base.Error(c, http.StatusBadRequest, "Invalid request", err.Error())
+		return
+	}
+	out, err := h.events.DecideRequests(c.Request.Context(), userID, id, req.RequestIDs, *req.Approve)
+	if err != nil {
+		eventError(c, err)
+		return
+	}
+	base.OK(c, dtov1.DecideRequestsResponse{Approved: len(out.Approved), Rejected: len(out.Rejected), Full: out.Full})
 }
 
 // ListInvites godoc
@@ -422,36 +603,38 @@ func (h *EventHandler) DeclineInvite(c *gin.Context) {
 	base.OK(c, nil)
 }
 
-// PreviewInviteLink godoc
-// @Summary  The event an invite link leads to, without using the link
+// PreviewShareLink godoc
+// @Summary  The event a share link leads to, as you see it (a visitor if you are not in it)
 // @Tags     events
 // @Security BearerAuth
 // @Param    token path string true "Link token"
-// @Success  200 {object} base.BaseResponse{data=dtov1.EventLinkPreviewResponse}
+// @Success  200 {object} base.BaseResponse{data=dtov1.EventResponse}
+// @Failure  404 {object} base.BaseResponse "The link was replaced, or the event is gone"
 // @Router   /event-invites/links/{token} [get]
-func (h *EventHandler) PreviewInviteLink(c *gin.Context) {
-	preview, err := h.events.PreviewLink(c.Request.Context(), c.Param("token"))
+func (h *EventHandler) PreviewShareLink(c *gin.Context) {
+	userID := c.MustGet("userID").(uuid.UUID)
+	view, err := h.events.PreviewShareLink(c.Request.Context(), userID, c.Param("token"))
 	if err != nil {
 		eventError(c, err)
 		return
 	}
-	base.OK(c, dtov1.EventLinkPreviewResponse{Event: h.summary(preview.Event), Usable: preview.Usable})
+	base.OK(c, h.eventResponse(view))
 }
 
-// AcceptInviteLink godoc
-// @Summary  Join an event with an invite link (single use)
+// RequestByShareLink godoc
+// @Summary  Ask to join the event a share link leads to (public or private); its organizers approve or reject
 // @Tags     events
 // @Security BearerAuth
 // @Param    token path string true "Link token"
-// @Success  200 {object} base.BaseResponse{data=dtov1.EventJoinedResponse}
-// @Failure  409 {object} base.BaseResponse "Already used, expired, revoked, or the event is full"
-// @Router   /event-invites/links/{token}/accept [post]
-func (h *EventHandler) AcceptInviteLink(c *gin.Context) {
+// @Success  200 {object} base.BaseResponse{data=dtov1.JoinRequestStateDTO}
+// @Failure  409 {object} base.BaseResponse "Already in, invited or asked; or errors.code request_cooldown with errors.retry_at"
+// @Router   /event-invites/links/{token}/request [post]
+func (h *EventHandler) RequestByShareLink(c *gin.Context) {
 	userID := c.MustGet("userID").(uuid.UUID)
-	eventID, err := h.events.AcceptLink(c.Request.Context(), userID, c.Param("token"))
+	request, err := h.events.RequestByShareLink(c.Request.Context(), userID, c.Param("token"))
 	if err != nil {
 		eventError(c, err)
 		return
 	}
-	base.OK(c, dtov1.EventJoinedResponse{EventID: eventID})
+	base.OK(c, dtov1.JoinRequestStateDTO{Status: string(request.Status)})
 }

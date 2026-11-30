@@ -167,15 +167,10 @@ CREATE TABLE event_invites (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     event_id uuid NOT NULL,
     inviter_user_id uuid,
-    kind character varying(10) NOT NULL,
-    invitee_user_id uuid,
-    token_hash character(64),
+    invitee_user_id uuid NOT NULL,
     status character varying(20) DEFAULT 'pending'::character varying NOT NULL,
     expires_at timestamp with time zone NOT NULL,
     responded_at timestamp with time zone,
-    used_by_user_id uuid,
-    CONSTRAINT chk_event_invites_kind CHECK (((((kind)::text = 'direct'::text) AND (invitee_user_id IS NOT NULL) AND (token_hash IS NULL)) OR (((kind)::text = 'link'::text) AND (invitee_user_id IS NULL) AND (token_hash IS NOT NULL)))),
-    CONSTRAINT event_invites_kind_check CHECK (((kind)::text = ANY ((ARRAY['direct'::character varying, 'link'::character varying])::text[]))),
     CONSTRAINT event_invites_status_check CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'accepted'::character varying, 'declined'::character varying, 'revoked'::character varying])::text[])))
 );
 
@@ -203,12 +198,26 @@ CREATE TABLE event_organizers (
     added_by_admin_id uuid
 );
 
+CREATE TABLE event_join_requests (
+    id uuid NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    event_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    via character varying(10) NOT NULL,
+    status character varying(20) DEFAULT 'pending'::character varying NOT NULL,
+    decided_at timestamp with time zone,
+    decided_by_user_id uuid,
+    CONSTRAINT event_join_requests_status_check CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'approved'::character varying, 'rejected'::character varying, 'cancelled'::character varying])::text[]))),
+    CONSTRAINT event_join_requests_via_check CHECK (((via)::text = ANY ((ARRAY['list'::character varying, 'link'::character varying])::text[])))
+);
+
 CREATE TABLE event_participants (
     id uuid NOT NULL,
     event_id uuid NOT NULL,
     entity_id uuid NOT NULL,
     joined_at timestamp with time zone DEFAULT now() NOT NULL,
     invite_id uuid,
+    join_request_id uuid,
     removed_at timestamp with time zone,
     removed_by_user_id uuid,
     removed_by_admin_id uuid
@@ -235,6 +244,8 @@ CREATE TABLE events (
     status character varying(20) DEFAULT 'draft'::character varying NOT NULL,
     quota integer NOT NULL,
     max_quota integer NOT NULL,
+    visibility character varying(10) DEFAULT 'private'::character varying NOT NULL,
+    share_token character varying(64),
     primary_color character(7) NOT NULL,
     secondary_color character(7) NOT NULL,
     participant_kind character varying(20) DEFAULT 'user'::character varying NOT NULL,
@@ -250,7 +261,8 @@ CREATE TABLE events (
     CONSTRAINT events_primary_color_check CHECK ((primary_color ~ '^#[0-9A-F]{6}$'::text)),
     CONSTRAINT events_quota_check CHECK ((quota > 0)),
     CONSTRAINT events_secondary_color_check CHECK ((secondary_color ~ '^#[0-9A-F]{6}$'::text)),
-    CONSTRAINT events_status_check CHECK (((status)::text = ANY ((ARRAY['draft'::character varying, 'published'::character varying, 'ongoing'::character varying, 'ended'::character varying, 'cancelled'::character varying])::text[])))
+    CONSTRAINT events_status_check CHECK (((status)::text = ANY ((ARRAY['draft'::character varying, 'published'::character varying, 'ongoing'::character varying, 'ended'::character varying, 'cancelled'::character varying])::text[]))),
+    CONSTRAINT events_visibility_check CHECK (((visibility)::text = ANY ((ARRAY['public'::character varying, 'private'::character varying])::text[])))
 );
 
 CREATE TABLE group_invites (
@@ -672,8 +684,8 @@ ALTER TABLE ONLY event_comments
 ALTER TABLE ONLY event_invites
     ADD CONSTRAINT event_invites_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY event_invites
-    ADD CONSTRAINT event_invites_token_hash_key UNIQUE (token_hash);
+ALTER TABLE ONLY event_join_requests
+    ADD CONSTRAINT event_join_requests_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY event_likes
     ADD CONSTRAINT event_likes_pkey PRIMARY KEY (event_id, liker_entity_id, liked_entity_id);
@@ -692,6 +704,9 @@ ALTER TABLE ONLY event_results
 
 ALTER TABLE ONLY events
     ADD CONSTRAINT events_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY events
+    ADD CONSTRAINT events_share_token_key UNIQUE (share_token);
 
 ALTER TABLE ONLY group_invites
     ADD CONSTRAINT group_invites_pkey PRIMARY KEY (id);
@@ -950,6 +965,14 @@ CREATE INDEX idx_event_results_rank ON event_results USING btree (event_id, rank
 
 CREATE INDEX idx_events_status_starts ON events USING btree (status, starts_at);
 
+CREATE INDEX idx_events_public ON events USING btree (starts_at) WHERE ((visibility)::text = 'public'::text);
+
+CREATE INDEX idx_event_join_requests_event ON event_join_requests USING btree (event_id, status, created_at);
+
+CREATE INDEX idx_event_join_requests_user ON event_join_requests USING btree (user_id, event_id, created_at DESC);
+
+CREATE UNIQUE INDEX uq_event_join_requests_pending ON event_join_requests USING btree (event_id, user_id) WHERE ((status)::text = 'pending'::text);
+
 CREATE INDEX idx_group_invites_created_at ON group_invites USING btree (created_at);
 
 CREATE INDEX idx_group_invites_expires_at ON group_invites USING btree (expires_at);
@@ -1205,7 +1228,7 @@ CREATE INDEX idx_verification_requests_status ON verification_requests USING btr
 
 CREATE INDEX idx_verification_requests_user_id ON verification_requests USING btree (user_id);
 
-CREATE UNIQUE INDEX uq_event_invites_pending_direct ON event_invites USING btree (event_id, invitee_user_id) WHERE (((kind)::text = 'direct'::text) AND ((status)::text = 'pending'::text));
+CREATE UNIQUE INDEX uq_event_invites_pending ON event_invites USING btree (event_id, invitee_user_id) WHERE ((status)::text = 'pending'::text);
 
 CREATE UNIQUE INDEX uq_user_reports_open ON user_reports USING btree (reporter_user_id, reported_entity_id) WHERE ((status)::text = 'open'::text);
 
@@ -1284,8 +1307,14 @@ ALTER TABLE ONLY event_invites
 ALTER TABLE ONLY event_invites
     ADD CONSTRAINT event_invites_inviter_user_id_fkey FOREIGN KEY (inviter_user_id) REFERENCES users(id) ON DELETE SET NULL;
 
-ALTER TABLE ONLY event_invites
-    ADD CONSTRAINT event_invites_used_by_user_id_fkey FOREIGN KEY (used_by_user_id) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE ONLY event_join_requests
+    ADD CONSTRAINT event_join_requests_event_id_fkey FOREIGN KEY (event_id) REFERENCES events(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY event_join_requests
+    ADD CONSTRAINT event_join_requests_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY event_join_requests
+    ADD CONSTRAINT event_join_requests_decided_by_user_id_fkey FOREIGN KEY (decided_by_user_id) REFERENCES users(id) ON DELETE SET NULL;
 
 ALTER TABLE ONLY event_likes
     ADD CONSTRAINT event_likes_event_id_fkey FOREIGN KEY (event_id) REFERENCES events(id) ON DELETE CASCADE;
@@ -1322,6 +1351,9 @@ ALTER TABLE ONLY event_participants
 
 ALTER TABLE ONLY event_participants
     ADD CONSTRAINT event_participants_invite_id_fkey FOREIGN KEY (invite_id) REFERENCES event_invites(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY event_participants
+    ADD CONSTRAINT event_participants_join_request_id_fkey FOREIGN KEY (join_request_id) REFERENCES event_join_requests(id) ON DELETE SET NULL;
 
 ALTER TABLE ONLY event_participants
     ADD CONSTRAINT event_participants_removed_by_admin_id_fkey FOREIGN KEY (removed_by_admin_id) REFERENCES admins(id) ON DELETE SET NULL;

@@ -44,7 +44,6 @@ type EventRepository interface {
 	// the person already has a pending direct invite to the event.
 	CreateInvite(ctx context.Context, invite *entities.EventInvite) (bool, error)
 	GetInvite(ctx context.Context, id uuid.UUID) (*entities.EventInvite, error)
-	GetInviteByTokenHash(ctx context.Context, tokenHash string) (*entities.EventInvite, error)
 	ListInvites(ctx context.Context, eventID uuid.UUID, page Page) ([]entities.EventInvite, int64, error)
 	// RevokeInvite revokes a pending invite of the event and reports whether
 	// there was one.
@@ -52,12 +51,34 @@ type EventRepository interface {
 	// DeclineInvite declines a pending direct invite addressed to userID.
 	DeclineInvite(ctx context.Context, inviteID, userID uuid.UUID, at time.Time) (bool, error)
 	// AcceptInvite turns an invite into participation, atomically: the event
-	// row is locked so two people accepting at once cannot pass the quota, and
-	// a link can be used once.
+	// row is locked so two people accepting at once cannot pass the quota.
 	AcceptInvite(ctx context.Context, inviteID, userID, entityID uuid.UUID, at time.Time) (JoinOutcome, error)
 
 	// MyEvents lists what a user sees under Events in the app.
 	MyEvents(ctx context.Context, userID uuid.UUID, entityIDs []uuid.UUID, now time.Time) (MyEvents, error)
+
+	// GetByShareToken returns the event whose share link has this token (with
+	// its cover and organizers), or gorm.ErrRecordNotFound.
+	GetByShareToken(ctx context.Context, token string) (*entities.Event, error)
+	// SetShareToken replaces the event's share token.
+	SetShareToken(ctx context.Context, eventID uuid.UUID, token string) error
+	// LatestJoinRequests returns userID's newest request to each of the events.
+	LatestJoinRequests(ctx context.Context, userID uuid.UUID, eventIDs []uuid.UUID) (map[uuid.UUID]entities.EventJoinRequest, error)
+	// CreateJoinRequest stores a pending request. It reports false, storing
+	// nothing, when the person already has one pending for the event.
+	CreateJoinRequest(ctx context.Context, request *entities.EventJoinRequest) (bool, error)
+	// CancelJoinRequest cancels userID's pending request and reports whether
+	// there was one.
+	CancelJoinRequest(ctx context.Context, eventID, userID uuid.UUID, at time.Time) (bool, error)
+	// ListJoinRequests returns the pending requests, oldest first, of people
+	// whose accounts are active.
+	ListJoinRequests(ctx context.Context, filter JoinRequestFilter) ([]JoinRequestRow, int64, error)
+	CountPendingJoinRequests(ctx context.Context, eventID uuid.UUID) (int64, error)
+	// DecideJoinRequests approves or rejects pending requests of the event, in
+	// the order they were made. Approving adds the person as a participant
+	// with the event locked, so the quota holds; past it, requests stay
+	// pending (Full).
+	DecideJoinRequests(ctx context.Context, eventID uuid.UUID, requestIDs []uuid.UUID, approve bool, byUser uuid.UUID, at time.Time) (JoinDecision, error)
 	// ParticipantUserIDs returns the users behind the active participants.
 	ParticipantUserIDs(ctx context.Context, eventID uuid.UUID) ([]uuid.UUID, error)
 	// EntityUserIDs returns the users behind an entity.
@@ -198,4 +219,43 @@ type MyEvents struct {
 	Invitations   []entities.EventInvite // with Event loaded
 	Participating []entities.Event
 	Organizing    []entities.Event
+	// Public: public events taking requests that the user is not in, does not
+	// organize and is not invited to, soonest first.
+	Public []entities.Event
+}
+
+// JoinRequestFilter narrows the pending requests an organizer sees.
+type JoinRequestFilter struct {
+	EventID uuid.UUID
+	// Search matches the name or the username (a leading @ is fine).
+	Search string
+	// MinAge and MaxAge bound the age (0: no bound), on Today's date.
+	MinAge, MaxAge int
+	Today          time.Time
+	GenderID       *uuid.UUID
+	Page           Page
+}
+
+// JoinRequestRow is a pending request with who made it.
+type JoinRequestRow struct {
+	ID          uuid.UUID
+	CreatedAt   time.Time
+	Via         entities.EventJoinRequestVia
+	UserID      uuid.UUID
+	EntityID    uuid.UUID
+	Name        string
+	Username    string
+	DateOfBirth *time.Time
+	VerifiedAt  *time.Time
+	GenderName  string
+	GenderIcon  string
+	Photo       *entities.Media `gorm:"-"`
+}
+
+// JoinDecision is what deciding requests did.
+type JoinDecision struct {
+	// Approved and Rejected are the users whose requests were decided.
+	Approved, Rejected []uuid.UUID
+	// Full is how many approvals were left pending: the event was full.
+	Full int
 }

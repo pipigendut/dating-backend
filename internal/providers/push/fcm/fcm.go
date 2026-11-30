@@ -52,7 +52,8 @@ func getChannelID(data map[string]string) string {
 			channelID = "channel_crushes"
 		case "new_message":
 			channelID = "channel_messages"
-		case "event_invite", "event_match", "event_comment", "event_results", "event_message":
+		case "event_invite", "event_match", "event_comment", "event_results", "event_message",
+			"event_request", "event_request_approved", "event_request_rejected":
 			// Event notices get their own channel (the app creates it).
 			channelID = "channel_events"
 		case "verification_result", "report_reviewed":

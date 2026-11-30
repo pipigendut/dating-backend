@@ -3,9 +3,7 @@ package services
 import (
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/base64"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"log"
@@ -26,7 +24,10 @@ type EventRole string
 const (
 	EventRoleOrganizer   EventRole = "organizer"
 	EventRoleParticipant EventRole = "participant"
-	EventRoleInvited     EventRole = "invited" // has a pending direct invite
+	EventRoleInvited     EventRole = "invited" // has a pending invite
+	// EventRoleVisitor: someone not in the event looking at it, a public one
+	// or a private one opened from its share link. They can request to join.
+	EventRoleVisitor EventRole = "visitor"
 )
 
 // eventNotifier sends event notifications.
@@ -43,11 +44,12 @@ type EventService struct {
 	blocks  repository.BlockRepository
 	reports *ReportService // may be nil
 	notify  eventNotifier  // may be nil
+	config  ConfigService
 	now     func() time.Time
 }
 
-func NewEventService(events repository.EventRepository, users repository.UserRepository, blocks repository.BlockRepository, reports *ReportService, notify eventNotifier) *EventService {
-	return &EventService{events: events, users: users, blocks: blocks, reports: reports, notify: notify, now: time.Now}
+func NewEventService(events repository.EventRepository, users repository.UserRepository, blocks repository.BlockRepository, reports *ReportService, notify eventNotifier, config ConfigService) *EventService {
+	return &EventService{events: events, users: users, blocks: blocks, reports: reports, notify: notify, config: config, now: time.Now}
 }
 
 // EventView is an event as one user sees it.
@@ -55,8 +57,20 @@ type EventView struct {
 	Event            *entities.Event
 	Role             EventRole
 	ParticipantCount int64
-	// InviteID is the user's pending direct invite, when Role is invited.
+	// InviteID is the user's pending invite, when Role is invited.
 	InviteID *uuid.UUID
+	// Request is a visitor's request to join, when it is pending or was
+	// rejected less than the cooldown ago; nil when they can request.
+	Request *JoinRequestState
+	// PendingRequests is how many wait for an answer (organizers).
+	PendingRequests int64
+}
+
+// JoinRequestState is where someone's request to join stands.
+type JoinRequestState struct {
+	Status entities.EventJoinRequestStatus // pending or rejected
+	// RetryAt is when a rejected person can ask again.
+	RetryAt *time.Time
 }
 
 // memberEntity is the entity a user takes part with: their own (solo) one.
@@ -112,16 +126,84 @@ func (s *EventService) role(ctx context.Context, event *entities.Event, userID u
 			return EventRoleInvited, &id, nil
 		}
 	}
+	if event.Visibility == entities.EventPublic && event.TakesRequests() {
+		return EventRoleVisitor, nil, nil
+	}
 	return "", nil, ErrEventNotFound
 }
 
-// MyEvents lists a user's invitations, events and organized events.
-func (s *EventService) MyEvents(ctx context.Context, userID uuid.UUID) (repository.MyEvents, error) {
+// EventsOverview is event mode's list: the user's invitations, events and
+// organized events, and the public ones they can request, with where their
+// requests to those stand.
+type EventsOverview struct {
+	repository.MyEvents
+	// Requests holds the public events' request states (missing: can request).
+	Requests map[uuid.UUID]JoinRequestState
+}
+
+// MyEvents lists what event mode shows a user.
+func (s *EventService) MyEvents(ctx context.Context, userID uuid.UUID) (*EventsOverview, error) {
 	entityID, err := s.memberEntity(userID)
 	if err != nil {
-		return repository.MyEvents{}, err
+		return nil, err
 	}
-	return s.events.MyEvents(ctx, userID, []uuid.UUID{entityID}, s.now())
+	mine, err := s.events.MyEvents(ctx, userID, []uuid.UUID{entityID}, s.now())
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]uuid.UUID, len(mine.Public))
+	for i := range mine.Public {
+		ids[i] = mine.Public[i].ID
+	}
+	latest, err := s.events.LatestJoinRequests(ctx, userID, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := &EventsOverview{MyEvents: mine, Requests: map[uuid.UUID]JoinRequestState{}}
+	for id, q := range latest {
+		if st := s.requestState(&q); st != nil {
+			out.Requests[id] = *st
+		}
+	}
+	return out, nil
+}
+
+// requestState is where request q stands, or nil when its person can ask
+// (again): it was cancelled, approved (and they left), or rejected longer
+// than the cooldown ago.
+func (s *EventService) requestState(q *entities.EventJoinRequest) *JoinRequestState {
+	switch q.Status {
+	case entities.EventRequestPending:
+		return &JoinRequestState{Status: q.Status}
+	case entities.EventRequestRejected:
+		if q.DecidedAt == nil {
+			return nil
+		}
+		retry := q.DecidedAt.Add(s.requestCooldown())
+		if s.now().Before(retry) {
+			return &JoinRequestState{Status: q.Status, RetryAt: &retry}
+		}
+	}
+	return nil
+}
+
+// requestCooldown is how long after a rejection someone can ask again (the
+// event_request_cooldown_minutes app config).
+func (s *EventService) requestCooldown() time.Duration {
+	return time.Duration(s.config.Int("event_request_cooldown_minutes")) * time.Minute
+}
+
+// latestRequest is userID's request state for the event.
+func (s *EventService) latestRequest(ctx context.Context, eventID, userID uuid.UUID) (*JoinRequestState, error) {
+	latest, err := s.events.LatestJoinRequests(ctx, userID, []uuid.UUID{eventID})
+	if err != nil {
+		return nil, err
+	}
+	q, ok := latest[eventID]
+	if !ok {
+		return nil, nil
+	}
+	return s.requestState(&q), nil
 }
 
 // Get returns an event for someone who organizes it, takes part in it, or is
@@ -135,11 +217,27 @@ func (s *EventService) Get(ctx context.Context, userID, eventID uuid.UUID) (*Eve
 	if err != nil {
 		return nil, err
 	}
-	count, err := s.events.CountParticipants(ctx, eventID)
+	return s.view(ctx, event, role, inviteID, userID)
+}
+
+// view is the event as userID sees it in their role.
+func (s *EventService) view(ctx context.Context, event *entities.Event, role EventRole, inviteID *uuid.UUID, userID uuid.UUID) (*EventView, error) {
+	count, err := s.events.CountParticipants(ctx, event.ID)
 	if err != nil {
 		return nil, err
 	}
-	return &EventView{Event: event, Role: role, ParticipantCount: count, InviteID: inviteID}, nil
+	v := &EventView{Event: event, Role: role, ParticipantCount: count, InviteID: inviteID}
+	switch role {
+	case EventRoleVisitor:
+		if v.Request, err = s.latestRequest(ctx, event.ID, userID); err != nil {
+			return nil, err
+		}
+	case EventRoleOrganizer:
+		if v.PendingRequests, err = s.events.CountPendingJoinRequests(ctx, event.ID); err != nil {
+			return nil, err
+		}
+	}
+	return v, nil
 }
 
 // ParticipantList is a page of participants and which of them the viewer
@@ -166,6 +264,8 @@ func (s *EventService) Participants(ctx context.Context, userID, eventID uuid.UU
 	var me *uuid.UUID
 	switch role {
 	case EventRoleOrganizer:
+	case EventRoleVisitor:
+		return nil, ErrNotEventParticipant
 	case EventRoleParticipant:
 		entityID, err := s.memberEntity(userID)
 		if err != nil {
@@ -262,8 +362,8 @@ func (s *EventService) InviteByUsername(ctx context.Context, organizerID, eventI
 
 	now := s.now()
 	invite := &entities.EventInvite{
-		EventID: eventID, InviterUserID: &organizerID, Kind: entities.EventInviteDirect,
-		InviteeUserID: &invitee.ID, Status: entities.EventInvitePending, ExpiresAt: now.Add(entities.EventInviteTTL),
+		EventID: eventID, InviterUserID: &organizerID,
+		InviteeUserID: invitee.ID, Status: entities.EventInvitePending, ExpiresAt: now.Add(entities.EventInviteTTL),
 		CreatedAt: now,
 	}
 	created, err := s.events.CreateInvite(ctx, invite)
@@ -284,46 +384,6 @@ func (s *EventService) InviteByUsername(ctx context.Context, organizerID, eventI
 	return invite, nil
 }
 
-// InviteLink is a new single-use link. Token is shown once; only its hash
-// is stored.
-type InviteLink struct {
-	Invite *entities.EventInvite
-	Token  string
-	URL    string
-}
-
-// CreateInviteLink makes a single-use invite link.
-func (s *EventService) CreateInviteLink(ctx context.Context, organizerID, eventID uuid.UUID) (*InviteLink, error) {
-	event, err := s.organized(ctx, organizerID, eventID)
-	if err != nil {
-		return nil, err
-	}
-	if err := s.canInvite(ctx, event); err != nil {
-		return nil, err
-	}
-	raw := make([]byte, 32)
-	if _, err := rand.Read(raw); err != nil {
-		return nil, err
-	}
-	token := base64.RawURLEncoding.EncodeToString(raw)
-	hash := hashInviteToken(token)
-	now := s.now()
-	invite := &entities.EventInvite{
-		EventID: eventID, InviterUserID: &organizerID, Kind: entities.EventInviteLink,
-		TokenHash: &hash, Status: entities.EventInvitePending, ExpiresAt: now.Add(entities.EventInviteTTL),
-		CreatedAt: now,
-	}
-	if _, err := s.events.CreateInvite(ctx, invite); err != nil {
-		return nil, err
-	}
-	return &InviteLink{Invite: invite, Token: token, URL: weblinks.EventInvite(token)}, nil
-}
-
-func hashInviteToken(token string) string {
-	sum := sha256.Sum256([]byte(token))
-	return hex.EncodeToString(sum[:])
-}
-
 // Invites lists the event's invites, for its organizers.
 func (s *EventService) Invites(ctx context.Context, organizerID, eventID uuid.UUID, page repository.Page) ([]entities.EventInvite, int64, error) {
 	if _, err := s.organized(ctx, organizerID, eventID); err != nil {
@@ -332,7 +392,7 @@ func (s *EventService) Invites(ctx context.Context, organizerID, eventID uuid.UU
 	return s.events.ListInvites(ctx, eventID, page)
 }
 
-// RevokeInvite withdraws a pending invite or link.
+// RevokeInvite withdraws a pending invite.
 func (s *EventService) RevokeInvite(ctx context.Context, organizerID, eventID, inviteID uuid.UUID) error {
 	if _, err := s.organized(ctx, organizerID, eventID); err != nil {
 		return err
@@ -407,9 +467,194 @@ func (s *EventService) move(ctx context.Context, organizerID, eventID uuid.UUID,
 	return nil
 }
 
+// ---- share link and requests to join ---------------------------------------
+
+// ShareLink is the event's share link, made on first use. Whoever opens it
+// can request to join.
+func (s *EventService) ShareLink(ctx context.Context, organizerID, eventID uuid.UUID) (string, error) {
+	event, err := s.organized(ctx, organizerID, eventID)
+	if err != nil {
+		return "", err
+	}
+	if event.ShareToken != nil {
+		return weblinks.EventShare(*event.ShareToken), nil
+	}
+	return s.newShareLink(ctx, event.ID)
+}
+
+// NewShareLink replaces the event's share link: the old one stops working.
+func (s *EventService) NewShareLink(ctx context.Context, organizerID, eventID uuid.UUID) (string, error) {
+	if _, err := s.organized(ctx, organizerID, eventID); err != nil {
+		return "", err
+	}
+	return s.newShareLink(ctx, eventID)
+}
+
+func (s *EventService) newShareLink(ctx context.Context, eventID uuid.UUID) (string, error) {
+	raw := make([]byte, 24)
+	if _, err := rand.Read(raw); err != nil {
+		return "", err
+	}
+	token := base64.RawURLEncoding.EncodeToString(raw)
+	if err := s.events.SetShareToken(ctx, eventID, token); err != nil {
+		return "", err
+	}
+	return weblinks.EventShare(token), nil
+}
+
+// sharedEvent is the event a share link leads to.
+func (s *EventService) sharedEvent(ctx context.Context, token string) (*entities.Event, error) {
+	event, err := s.events.GetByShareToken(ctx, strings.TrimSpace(token))
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrShareLinkUnusable
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !event.IsVisibleInApp() {
+		return nil, ErrShareLinkUnusable
+	}
+	return event, nil
+}
+
+// PreviewShareLink is the event a share link leads to, as userID sees it:
+// someone not in a private event sees it too, as a visitor.
+func (s *EventService) PreviewShareLink(ctx context.Context, userID uuid.UUID, token string) (*EventView, error) {
+	event, err := s.sharedEvent(ctx, token)
+	if err != nil {
+		return nil, err
+	}
+	role, inviteID, err := s.role(ctx, event, userID)
+	if errors.Is(err, ErrEventNotFound) {
+		role, err = EventRoleVisitor, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return s.view(ctx, event, role, inviteID, userID)
+}
+
+// RequestToJoin asks to join a public event, from the app.
+func (s *EventService) RequestToJoin(ctx context.Context, userID, eventID uuid.UUID) (*entities.EventJoinRequest, error) {
+	event, err := s.load(ctx, eventID)
+	if err != nil {
+		return nil, err
+	}
+	if event.Visibility != entities.EventPublic {
+		// A private event is asked for through its share link only.
+		if _, _, err := s.role(ctx, event, userID); err != nil {
+			return nil, err
+		}
+		return nil, ErrEventNotJoinable
+	}
+	return s.request(ctx, event, userID, entities.EventRequestViaList)
+}
+
+// RequestByShareLink asks to join the event a share link leads to.
+func (s *EventService) RequestByShareLink(ctx context.Context, userID uuid.UUID, token string) (*entities.EventJoinRequest, error) {
+	event, err := s.sharedEvent(ctx, token)
+	if err != nil {
+		return nil, err
+	}
+	return s.request(ctx, event, userID, entities.EventRequestViaLink)
+}
+
+func (s *EventService) request(ctx context.Context, event *entities.Event, userID uuid.UUID, via entities.EventJoinRequestVia) (*entities.EventJoinRequest, error) {
+	if !event.TakesRequests() {
+		return nil, ErrEventNotJoinable
+	}
+	role, _, err := s.role(ctx, event, userID)
+	if err != nil && !errors.Is(err, ErrEventNotFound) {
+		return nil, err
+	}
+	switch role {
+	case EventRoleOrganizer:
+		return nil, ErrOrganizerNotInvited
+	case EventRoleParticipant:
+		return nil, ErrAlreadyParticipant
+	case EventRoleInvited:
+		return nil, ErrInvitedToEvent
+	}
+	state, err := s.latestRequest(ctx, event.ID, userID)
+	if err != nil {
+		return nil, err
+	}
+	if state != nil {
+		if state.Status == entities.EventRequestPending {
+			return nil, ErrAlreadyRequested
+		}
+		return nil, &RequestCooldownError{RetryAt: *state.RetryAt}
+	}
+
+	request := &entities.EventJoinRequest{
+		EventID: event.ID, UserID: userID, Via: via, Status: entities.EventRequestPending, CreatedAt: s.now(),
+	}
+	created, err := s.events.CreateJoinRequest(ctx, request)
+	if err != nil {
+		return nil, err
+	}
+	if !created {
+		return nil, ErrAlreadyRequested
+	}
+	organizers := make([]uuid.UUID, len(event.Organizers))
+	for i, o := range event.Organizers {
+		organizers[i] = o.UserID
+	}
+	name := "Someone"
+	if u, err := s.users.GetByID(userID); err == nil && u.FullName != "" {
+		name = u.FullName
+	}
+	s.notice(ctx, organizers, "New request to join", fmt.Sprintf("%s wants to join %s.", name, event.Title),
+		map[string]string{"notification_type": "event_request", "event_id": event.ID.String()})
+	return request, nil
+}
+
+// CancelRequest withdraws userID's pending request.
+func (s *EventService) CancelRequest(ctx context.Context, userID, eventID uuid.UUID) error {
+	ok, err := s.events.CancelJoinRequest(ctx, eventID, userID, s.now())
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return ErrRequestNotFound
+	}
+	return nil
+}
+
+// Requests lists the pending requests to join, for organizers.
+func (s *EventService) Requests(ctx context.Context, organizerID, eventID uuid.UUID, filter repository.JoinRequestFilter) ([]repository.JoinRequestRow, int64, error) {
+	if _, err := s.organized(ctx, organizerID, eventID); err != nil {
+		return nil, 0, err
+	}
+	filter.EventID, filter.Today = eventID, s.now()
+	return s.events.ListJoinRequests(ctx, filter)
+}
+
+// DecideRequests approves or rejects pending requests, for organizers.
+// Approvals past the quota stay pending (Full in the result).
+func (s *EventService) DecideRequests(ctx context.Context, organizerID, eventID uuid.UUID, requestIDs []uuid.UUID, approve bool) (repository.JoinDecision, error) {
+	event, err := s.organized(ctx, organizerID, eventID)
+	if err != nil {
+		return repository.JoinDecision{}, err
+	}
+	if approve && !event.TakesRequests() {
+		return repository.JoinDecision{}, ErrEventNotJoinable
+	}
+	out, err := s.events.DecideJoinRequests(ctx, eventID, requestIDs, approve, organizerID, s.now())
+	if err != nil {
+		return out, err
+	}
+	data := func(kind string) map[string]string {
+		return map[string]string{"notification_type": kind, "event_id": eventID.String()}
+	}
+	s.notice(ctx, out.Approved, "You're in 🎉", fmt.Sprintf("Your request to join %s was approved.", event.Title), data("event_request_approved"))
+	s.notice(ctx, out.Rejected, "Request not approved", fmt.Sprintf("The organizers of %s didn't approve your request this time.", event.Title), data("event_request_rejected"))
+	return out, nil
+}
+
 // ---- invitees ---------------------------------------------------------------
 
-// AcceptInvite accepts a direct invite addressed to userID.
+// AcceptInvite accepts an invite addressed to userID.
 func (s *EventService) AcceptInvite(ctx context.Context, userID, inviteID uuid.UUID) (uuid.UUID, error) {
 	invite, err := s.events.GetInvite(ctx, inviteID)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -418,13 +663,13 @@ func (s *EventService) AcceptInvite(ctx context.Context, userID, inviteID uuid.U
 	if err != nil {
 		return uuid.Nil, err
 	}
-	if invite.Kind != entities.EventInviteDirect || invite.InviteeUserID == nil || *invite.InviteeUserID != userID {
+	if invite.InviteeUserID != userID {
 		return uuid.Nil, ErrInviteUnusable
 	}
 	return invite.EventID, s.join(ctx, userID, invite.ID)
 }
 
-// DeclineInvite declines a direct invite addressed to userID.
+// DeclineInvite declines an invite addressed to userID.
 func (s *EventService) DeclineInvite(ctx context.Context, userID, inviteID uuid.UUID) error {
 	ok, err := s.events.DeclineInvite(ctx, inviteID, userID, s.now())
 	if err != nil {
@@ -434,44 +679,6 @@ func (s *EventService) DeclineInvite(ctx context.Context, userID, inviteID uuid.
 		return ErrInviteUnusable
 	}
 	return nil
-}
-
-// LinkPreview is what an invite link leads to, before accepting it.
-type LinkPreview struct {
-	Event  *entities.Event
-	Usable bool
-}
-
-func (s *EventService) linkInvite(ctx context.Context, token string) (*entities.EventInvite, error) {
-	invite, err := s.events.GetInviteByTokenHash(ctx, hashInviteToken(strings.TrimSpace(token)))
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, ErrInviteUnusable
-	}
-	if err != nil {
-		return nil, err
-	}
-	if invite.Kind != entities.EventInviteLink || invite.Event == nil || !invite.Event.IsVisibleInApp() {
-		return nil, ErrInviteUnusable
-	}
-	return invite, nil
-}
-
-// PreviewLink shows the event a link invites to, without using it.
-func (s *EventService) PreviewLink(ctx context.Context, token string) (*LinkPreview, error) {
-	invite, err := s.linkInvite(ctx, token)
-	if err != nil {
-		return nil, err
-	}
-	return &LinkPreview{Event: invite.Event, Usable: invite.IsUsable(s.now()) && invite.Event.AcceptsMembers()}, nil
-}
-
-// AcceptLink joins the event a link invites to, using the link up.
-func (s *EventService) AcceptLink(ctx context.Context, userID uuid.UUID, token string) (uuid.UUID, error) {
-	invite, err := s.linkInvite(ctx, token)
-	if err != nil {
-		return uuid.Nil, err
-	}
-	return invite.EventID, s.join(ctx, userID, invite.ID)
 }
 
 func (s *EventService) join(ctx context.Context, userID, inviteID uuid.UUID) error {
