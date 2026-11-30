@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/pipigendut/dating-backend/internal/entities"
+	"github.com/pipigendut/dating-backend/internal/imagepreview"
 	"github.com/pipigendut/dating-backend/internal/providers/storage"
 	"github.com/pipigendut/dating-backend/internal/repository"
 	"gorm.io/gorm"
@@ -450,6 +451,32 @@ func (s *MediaService) MediaURL(media *entities.Media) string {
 		return ""
 	}
 	return url
+}
+
+// BlurredPreview returns the image's blurred stand-in (see imagepreview): the
+// stored one, or one made from the file and stored. "" for media that is not
+// a ready image in our storage.
+func (s *MediaService) BlurredPreview(ctx context.Context, media *entities.Media) (string, error) {
+	if media == nil || media.Kind != entities.MediaKindImage || media.Status != entities.MediaStatusReady || media.IsExternal() {
+		return "", nil
+	}
+	if media.BlurredPreview != "" {
+		return media.BlurredPreview, nil
+	}
+	file, err := s.Open(ctx, media)
+	if err != nil {
+		return "", err
+	}
+	defer file.Close()
+	preview, err := imagepreview.Blurred(file)
+	if err != nil {
+		return "", fmt.Errorf("media %s: %w", media.ID, err)
+	}
+	if err := s.repo.SetBlurredPreview(ctx, media.ID, preview); err != nil {
+		return "", err
+	}
+	media.BlurredPreview = preview
+	return preview, nil
 }
 
 // Open streams the file's content from storage.

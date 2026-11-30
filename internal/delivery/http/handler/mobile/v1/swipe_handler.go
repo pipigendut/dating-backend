@@ -155,7 +155,7 @@ func (h *SwipeHandler) Swipe(c *gin.Context) {
 
 // GetIncomingLikes godoc
 // @Summary      Get incoming likes
-// @Description  Returns a list of entities that have liked or crushed on the specified entity.
+// @Description  Returns the likes and crushes the user (or their groups) received. Without the see_likes plan feature each like is locked: no entity, and blurred_photos instead.
 // @Tags         swipe
 // @Accept       json
 // @Produce      json
@@ -178,15 +178,19 @@ func (h *SwipeHandler) GetIncomingLikes(c *gin.Context) {
 	}
 	var respLikes []dtov1.IncomingLikeResponse
 	for _, like := range likes {
-		entResp := h.entityResponse(&like.Entity, like.User, like.Group, viewer)
-
-		respLikes = append(respLikes, dtov1.IncomingLikeResponse{
-			Entity:         entResp,
+		resp := dtov1.IncomingLikeResponse{
+			Locked:         like.Locked,
+			BlurredPhotos:  like.BlurredPhotos,
 			IsCrush:        like.IsCrush,
 			IsBoosted:      like.IsBoosted,
 			SwipeTime:      like.CreatedAt.Format(time.RFC3339),
 			TargetEntityID: like.TargetEntityID.String(),
-		})
+		}
+		if !like.Locked {
+			entResp := h.entityResponse(&like.Entity, like.User, like.Group, viewer)
+			resp.Entity = &entResp
+		}
+		respLikes = append(respLikes, resp)
 	}
 
 	base.OK(c, respLikes)
@@ -340,7 +344,7 @@ func (h *SwipeHandler) parseUUIDs(strs []string) []uuid.UUID {
 
 // GetLikesCount godoc
 // @Summary      Get likes summary (count and last photo)
-// @Description  Returns the total count of unexpired likes and the photo of the most recent liker for the specified entity.
+// @Description  Returns the total count of unexpired likes and the most recent liker's photo, blurred (a tiny JPEG data URL).
 // @Tags         swipe
 // @Accept       json
 // @Produce      json
@@ -359,7 +363,7 @@ func (h *SwipeHandler) GetLikesCount(c *gin.Context) {
 
 	base.OK(c, dtov1.LikesSummaryResponse{
 		Count:     summary.Count,
-		LastPhoto: h.storageService.MediaURL(summary.LastPhoto),
+		LastPhoto: summary.LastPhotoPreview,
 	})
 }
 

@@ -34,6 +34,10 @@ func (r *mediaRepository) Update(ctx context.Context, media *entities.Media) err
 	return r.db.WithContext(ctx).Save(media).Error
 }
 
+func (r *mediaRepository) SetBlurredPreview(ctx context.Context, id uuid.UUID, preview string) error {
+	return r.db.WithContext(ctx).Model(&entities.Media{}).Where("id = ?", id).Update("blurred_preview", preview).Error
+}
+
 func (r *mediaRepository) Delete(ctx context.Context, id uuid.UUID) error {
 	return r.db.WithContext(ctx).Delete(&entities.Media{}, "id = ?", id).Error
 }

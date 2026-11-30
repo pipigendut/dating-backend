@@ -12,6 +12,8 @@ type MediaRepository interface {
 	Create(ctx context.Context, media *entities.Media) error
 	GetByID(ctx context.Context, id uuid.UUID) (*entities.Media, error)
 	Update(ctx context.Context, media *entities.Media) error
+	// SetBlurredPreview stores the media's blurred preview, and nothing else.
+	SetBlurredPreview(ctx context.Context, id uuid.UUID, preview string) error
 	Delete(ctx context.Context, id uuid.UUID) error
 	// ListUnattachedBefore returns media no feature has referenced and that was
 	// created before cutoff: abandoned or never-finished uploads.

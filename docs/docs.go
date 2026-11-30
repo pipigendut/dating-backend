@@ -3912,7 +3912,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns a list of entities that have liked or crushed on the specified entity.",
+                "description": "Returns the likes and crushes the user (or their groups) received. Without the see_likes plan feature each like is locked: no entity, and blurred_photos instead.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3964,7 +3964,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns the total count of unexpired likes and the photo of the most recent liker for the specified entity.",
+                "description": "Returns the total count of unexpired likes and the most recent liker's photo, blurred (a tiny JPEG data URL).",
                 "consumes": [
                     "application/json"
                 ],
@@ -5758,6 +5758,13 @@ const docTemplate = `{
         "dtov1.IncomingLikeResponse": {
             "type": "object",
             "properties": {
+                "blurred_photos": {
+                    "description": "BlurredPhotos are tiny JPEG data URLs, one per person (a user, or up to\nfour group members), for the app to scale up blurred. Locked likes only.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "entity": {
                     "$ref": "#/definitions/dtov1.EntityResponse"
                 },
@@ -5765,6 +5772,9 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "is_crush": {
+                    "type": "boolean"
+                },
+                "locked": {
                     "type": "boolean"
                 },
                 "swipe_time": {
@@ -5804,6 +5814,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "last_photo": {
+                    "description": "LastPhoto is the most recent liker's main photo, blurred (a tiny JPEG\ndata URL), or \"\": it never shows who it is.",
                     "type": "string"
                 }
             }

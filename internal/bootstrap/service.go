@@ -114,7 +114,7 @@ func initServices(infra *Infrastructure, repos *Repositories, configSvc services
 	groupSvc := services.NewGroupService(repos.Group, repos.Entity, repos.User)
 
 	subscriptionService := services.NewSubscriptionService(repos.Subscription, repos.User, repos.Redis, configSvc, repos.Entity)
-	swipeSvc := services.NewSwipeService(infra.DB, configSvc, chatSvc, subscriptionService, notifySvc, repos.Swipe, repos.User, repos.Entity, repos.Group)
+	swipeSvc := services.NewSwipeService(infra.DB, configSvc, chatSvc, subscriptionService, notifySvc, repos.Swipe, repos.User, repos.Entity, repos.Group, mediaSvc)
 	notifConfigSvc := services.NewNotificationConfigService(repos.Notification)
 
 	// Gif Service Setup

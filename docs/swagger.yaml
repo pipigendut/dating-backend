@@ -614,11 +614,20 @@ definitions:
     type: object
   dtov1.IncomingLikeResponse:
     properties:
+      blurred_photos:
+        description: |-
+          BlurredPhotos are tiny JPEG data URLs, one per person (a user, or up to
+          four group members), for the app to scale up blurred. Locked likes only.
+        items:
+          type: string
+        type: array
       entity:
         $ref: '#/definitions/dtov1.EntityResponse'
       is_boosted:
         type: boolean
       is_crush:
+        type: boolean
+      locked:
         type: boolean
       swipe_time:
         type: string
@@ -644,6 +653,9 @@ definitions:
       count:
         type: integer
       last_photo:
+        description: |-
+          LastPhoto is the most recent liker's main photo, blurred (a tiny JPEG
+          data URL), or "": it never shows who it is.
         type: string
     type: object
   dtov1.LinkSignInMethodRequest:
@@ -4736,8 +4748,9 @@ paths:
     get:
       consumes:
       - application/json
-      description: Returns a list of entities that have liked or crushed on the specified
-        entity.
+      description: 'Returns the likes and crushes the user (or their groups) received.
+        Without the see_likes plan feature each like is locked: no entity, and blurred_photos
+        instead.'
       parameters:
       - description: Entity ID to get likes for
         in: query
@@ -4767,8 +4780,8 @@ paths:
     get:
       consumes:
       - application/json
-      description: Returns the total count of unexpired likes and the photo of the
-        most recent liker for the specified entity.
+      description: Returns the total count of unexpired likes and the most recent
+        liker's photo, blurred (a tiny JPEG data URL).
       parameters:
       - description: Entity ID to get likes summary for
         in: query

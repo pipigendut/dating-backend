@@ -362,7 +362,8 @@ CREATE TABLE media (
     width integer,
     height integer,
     duration_ms integer,
-    attached_at timestamp with time zone
+    attached_at timestamp with time zone,
+    blurred_preview text DEFAULT ''::text NOT NULL
 );
 
 CREATE TABLE message_reads (

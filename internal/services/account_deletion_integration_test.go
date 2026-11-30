@@ -185,6 +185,7 @@ func TestDeletedAccountLeavesEveryList(t *testing.T) {
 	if shown[leaving.EntityID] || !shown[staying.EntityID] {
 		t.Fatalf("discovery shows %v: want staying, not the deleted account", shown)
 	}
+	f.subs.seeLikes[viewer.ID] = true
 	likes, err := f.svc.GetIncomingLikes(ctx, viewer.ID, 20, 0)
 	if err != nil {
 		t.Fatal(err)

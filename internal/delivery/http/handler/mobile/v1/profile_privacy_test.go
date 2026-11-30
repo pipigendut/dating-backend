@@ -71,7 +71,7 @@ func TestOtherUsersPrivateDataStaysPrivate(t *testing.T) {
 	if err := users.DeleteAccount(gone.ID); err != nil {
 		t.Fatal(err)
 	}
-	swipes := services.NewSwipeService(db, newSeedConfig(), nil, nil, nil, impl.NewSwipeRepository(db), userRepo, entityRepo, impl.NewGroupRepository(db))
+	swipes := services.NewSwipeService(db, newSeedConfig(), nil, nil, nil, impl.NewSwipeRepository(db), userRepo, entityRepo, impl.NewGroupRepository(db), nil)
 	blocks := services.NewBlockService(impl.NewBlockRepository(db), entityRepo, nil)
 
 	r := gin.New()

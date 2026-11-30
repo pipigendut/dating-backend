@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"strconv"
 	"strings"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/pipigendut/dating-backend/internal/entities"
 	"github.com/pipigendut/dating-backend/internal/repository"
+	"golang.org/x/sync/errgroup"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -35,6 +37,18 @@ const FeatureUnlimitedLikes = "unlimited_likes"
 
 // FeatureRewind is the plan feature that allows rewinding a pass.
 const FeatureRewind = "rewind"
+
+// FeatureSeeLikes is the plan feature that shows who liked you. Without it
+// the likes come without who sent them: a blurred photo stands in.
+const FeatureSeeLikes = "see_likes"
+
+// BlurredPreviews makes a photo's blurred stand-in (MediaService).
+type BlurredPreviews interface {
+	BlurredPreview(ctx context.Context, media *entities.Media) (string, error)
+}
+
+// previewWorkers is how many blurred previews are made at once for a page.
+const previewWorkers = 4
 
 // FeaturePassportMode is the plan feature that lets a user search around a
 // location other than their own (Explorer Mode in the app).
@@ -71,8 +85,9 @@ type SwipeCandidate struct {
 
 type LikesSummary struct {
 	Count int
-	// LastPhoto is the main profile photo of the most recent liker, if any.
-	LastPhoto *entities.Media
+	// LastPhotoPreview is the blurred main photo of the most recent liker, or
+	// "": the summary never shows who it is, plan or not.
+	LastPhotoPreview string
 }
 
 type swipeService struct {
@@ -85,6 +100,7 @@ type swipeService struct {
 	userRepo     repository.UserRepository
 	entityRepo   repository.EntityRepository
 	groupRepo    repository.GroupRepository
+	previews     BlurredPreviews
 }
 
 func NewSwipeService(
@@ -97,6 +113,7 @@ func NewSwipeService(
 	userRepo repository.UserRepository,
 	entityRepo repository.EntityRepository,
 	groupRepo repository.GroupRepository,
+	previews BlurredPreviews,
 ) SwipeService {
 	return &swipeService{
 		db:           db,
@@ -108,6 +125,7 @@ func NewSwipeService(
 		userRepo:     userRepo,
 		entityRepo:   entityRepo,
 		groupRepo:    groupRepo,
+		previews:     previews,
 	}
 }
 
@@ -956,6 +974,11 @@ type IncomingLike struct {
 	IsBoosted      bool
 	CreatedAt      time.Time
 	TargetEntityID uuid.UUID
+	// Locked: the viewer's plan has no see_likes. Entity, User and Group are
+	// then empty, and BlurredPhotos stands in for who it is (one per person:
+	// a user's main photo, or up to four group members').
+	Locked        bool
+	BlurredPhotos []string
 }
 
 func (s *swipeService) getUserEntityIDs(ctx context.Context, userID uuid.UUID) []uuid.UUID {
@@ -1054,7 +1077,58 @@ func (s *swipeService) GetIncomingLikes(ctx context.Context, userID uuid.UUID, l
 		}
 	}
 
+	seesLikers, _, err := s.subscription.HasFeature(ctx, userID, FeatureSeeLikes)
+	if err != nil {
+		return nil, err
+	}
+	if !seesLikers {
+		s.lockLikes(ctx, results)
+	}
 	return results, nil
+}
+
+// lockLikes takes who sent each like out of likes, leaving their photos blurred.
+func (s *swipeService) lockLikes(ctx context.Context, likes []IncomingLike) {
+	g, gctx := errgroup.WithContext(ctx)
+	g.SetLimit(previewWorkers)
+	for i := range likes {
+		like := &likes[i]
+		people := []*entities.User{like.User}
+		if like.Group != nil {
+			people = people[:0]
+			for j := range like.Group.Members {
+				if len(people) == 4 {
+					break
+				}
+				people = append(people, like.Group.Members[j].User)
+			}
+		}
+		like.BlurredPhotos = make([]string, len(people))
+		for j, person := range people {
+			g.Go(func() error {
+				like.BlurredPhotos[j] = s.blurredMainPhoto(gctx, person)
+				return nil
+			})
+		}
+		like.Locked = true
+		like.Entity, like.User, like.Group = entities.Entity{}, nil, nil
+	}
+	_ = g.Wait()
+}
+
+// blurredMainPhoto is user's main photo blurred, or "" (no photo, or it could
+// not be read: the app shows its placeholder).
+func (s *swipeService) blurredMainPhoto(ctx context.Context, user *entities.User) string {
+	main := user.GetMainPhotoProfile()
+	if main == nil {
+		return ""
+	}
+	preview, err := s.previews.BlurredPreview(ctx, main.Media)
+	if err != nil {
+		log.Printf("[SwipeService] blurred preview: %v", err)
+		return ""
+	}
+	return preview
 }
 
 type SentLike struct {
@@ -1188,26 +1262,24 @@ func (s *swipeService) GetLikesSummary(ctx context.Context, userID uuid.UUID) (*
 		return nil, err
 	}
 
-	// Get the last liker photo
+	// The most recent liker's photo, blurred.
 	lastLikes, err := s.swipeRepo.GetLikesYou(ctx, entityIDs, 1, 0, expiryHours, delay)
-	var lastPhoto *entities.Media
+	var lastPhoto string
 	if err == nil && len(lastLikes) > 0 {
 		var lastLikerEnt entities.Entity
 		if err := s.db.First(&lastLikerEnt, "id = ?", lastLikes[0].SwiperEntityID).Error; err == nil {
 			if lastLikerEnt.Type == entities.EntityTypeUser {
 				var u entities.User
 				if err := s.db.Preload("Photos").Preload("Photos.Media").First(&u, "entity_id = ?", lastLikerEnt.ID).Error; err == nil {
-					if mainPhoto := u.GetMainPhotoProfile(); mainPhoto != nil {
-						lastPhoto = mainPhoto.Media
-					}
+					lastPhoto = s.blurredMainPhoto(ctx, &u)
 				}
 			}
 		}
 	}
 
 	return &LikesSummary{
-		Count:     int(count),
-		LastPhoto: lastPhoto,
+		Count:            int(count),
+		LastPhotoPreview: lastPhoto,
 	}, nil
 }
 

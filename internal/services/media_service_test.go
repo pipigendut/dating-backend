@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"image"
+	pngenc "image/png"
 	"io"
 	"strings"
 	"testing"
@@ -45,6 +47,13 @@ func (r *fakeMediaRepo) GetByID(_ context.Context, id uuid.UUID) (*entities.Medi
 	}
 	cp := *m
 	return &cp, nil
+}
+
+func (r *fakeMediaRepo) SetBlurredPreview(_ context.Context, id uuid.UUID, preview string) error {
+	if row, ok := r.rows[id]; ok {
+		row.BlurredPreview = preview
+	}
+	return nil
 }
 
 func (r *fakeMediaRepo) Update(_ context.Context, m *entities.Media) error {
@@ -573,5 +582,41 @@ func TestPurgeUnused(t *testing.T) {
 	}
 	if _, ok := f.public.objects[abandoned.ObjectKey]; ok {
 		t.Fatal("the abandoned upload's object was left in storage")
+	}
+}
+
+// A blurred preview is made from the file once, then read from the row.
+func TestBlurredPreviewIsMadeOnceAndKept(t *testing.T) {
+	ctx := context.Background()
+	f := newMediaFixture()
+	owner := uuid.New()
+	var png bytes.Buffer
+	img := image.NewRGBA(image.Rect(0, 0, 40, 50))
+	for i := range img.Pix {
+		img.Pix[i] = 0x80
+	}
+	if err := pngenc.Encode(&png, img); err != nil {
+		t.Fatal(err)
+	}
+	media := f.upload(t, &owner, entities.MediaPurposeProfilePhoto, "image/png", png.Bytes())
+
+	first, err := f.svc.BlurredPreview(ctx, media)
+	if err != nil || !strings.HasPrefix(first, "data:image/jpeg;base64,") {
+		t.Fatalf("preview %q, %v", first, err)
+	}
+	stored := f.repo.rows[media.ID]
+	if stored.BlurredPreview != first {
+		t.Fatal("the preview was not stored")
+	}
+
+	// The file is gone: the stored preview still answers.
+	f.driverFor(media).Delete(ctx, media.ObjectKey)
+	again, err := f.svc.BlurredPreview(ctx, stored)
+	if err != nil || again != first {
+		t.Fatalf("second call: %q, %v; want the stored preview", again, err)
+	}
+
+	if p, err := f.svc.BlurredPreview(ctx, &entities.Media{Kind: entities.MediaKindVideo, Status: entities.MediaStatusReady}); p != "" || err != nil {
+		t.Fatalf("a video got a preview: %q, %v", p, err)
 	}
 }

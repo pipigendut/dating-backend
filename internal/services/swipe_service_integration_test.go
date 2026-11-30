@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -25,11 +26,12 @@ type fakeSubscription struct {
 	rewind    map[uuid.UUID]bool
 	unlimited map[uuid.UUID]bool // unlimited likes
 	passport  map[uuid.UUID]bool
+	seeLikes  map[uuid.UUID]bool
 }
 
 func (s *fakeSubscription) HasFeature(_ context.Context, userID uuid.UUID, key string) (bool, interface{}, error) {
 	ok := (key == FeatureRewind && s.rewind[userID]) || (key == FeatureUnlimitedLikes && s.unlimited[userID]) ||
-		(key == FeaturePassportMode && s.passport[userID])
+		(key == FeaturePassportMode && s.passport[userID]) || (key == FeatureSeeLikes && s.seeLikes[userID])
 	return ok, ok, nil
 }
 
@@ -55,7 +57,7 @@ type swipeFixture struct {
 func newSwipeFixture(t *testing.T) *swipeFixture {
 	t.Helper()
 	db := testdb.Open(t)
-	subs := &fakeSubscription{crushes: map[uuid.UUID]int{}, rewind: map[uuid.UUID]bool{}, passport: map[uuid.UUID]bool{}}
+	subs := &fakeSubscription{crushes: map[uuid.UUID]int{}, rewind: map[uuid.UUID]bool{}, passport: map[uuid.UUID]bool{}, seeLikes: map[uuid.UUID]bool{}}
 	svc := NewSwipeService(
 		db,
 		newTestConfig(nil),
@@ -66,6 +68,7 @@ func newSwipeFixture(t *testing.T) *swipeFixture {
 		impl.NewUserRepo(db),
 		impl.NewEntityRepository(db),
 		impl.NewGroupRepository(db),
+		fakePreviews{},
 	)
 	return &swipeFixture{t: t, db: db, svc: svc, subs: subs}
 }
@@ -525,6 +528,7 @@ func TestIncomingLikesAreHeldBack(t *testing.T) {
 	}
 
 	likers := func(u *entities.User) map[uuid.UUID]bool {
+		f.subs.seeLikes[u.ID] = true // who liked them, to tell the likes apart
 		got, err := f.svc.GetIncomingLikes(ctx, u.ID, 50, 0)
 		if err != nil {
 			t.Fatal(err)
@@ -690,5 +694,100 @@ func TestPremiumEndsWithTheSubscription(t *testing.T) {
 		if got := svc.likeDelayMinutes(ctx, u.ID); got != want {
 			t.Errorf("%s: like delay %d, want %d", u.FullName, got, want)
 		}
+	}
+}
+
+// fakePreviews stands in for MediaService: a preview names its media.
+type fakePreviews struct{}
+
+func (fakePreviews) BlurredPreview(_ context.Context, m *entities.Media) (string, error) {
+	return "blurred:" + m.ID.String(), nil
+}
+
+// photo gives u a main profile photo.
+func (f *swipeFixture) photo(u *entities.User) *entities.Media {
+	f.t.Helper()
+	m := &entities.Media{OwnerID: &u.ID, Purpose: entities.MediaPurposeProfilePhoto, Kind: entities.MediaKindImage,
+		Visibility: entities.MediaVisibilityPublic, Status: entities.MediaStatusReady, Storage: "test", ObjectKey: "public/" + uuid.NewString()}
+	m.ID = uuid.New()
+	if err := f.db.Create(m).Error; err != nil {
+		f.t.Fatal(err)
+	}
+	p := &entities.Photo{UserID: u.ID, MediaID: m.ID, IsMain: true}
+	p.ID = uuid.New()
+	if err := f.db.Create(p).Error; err != nil {
+		f.t.Fatal(err)
+	}
+	return m
+}
+
+// Without see_likes, who liked you stays on the server: each like comes with
+// no entity, user or group, only blurred photos (a user's, or a group's
+// members'). With it, the likes say who sent them.
+func TestLikesWithoutSeeLikesAreLocked(t *testing.T) {
+	ctx := context.Background()
+	f := newSwipeFixture(t)
+	target := f.user("Target")
+	alice, bob, cara := f.user("Alice"), f.user("Bob"), f.user("Cara")
+	alicePhoto, bobPhoto, caraPhoto := f.photo(alice), f.photo(bob), f.photo(cara)
+	pair := f.group("Pair", bob, cara)
+
+	// Crushes show at once (likes wait a while).
+	f.subs.crushes[alice.ID] = 1
+	if _, err := f.swipe(alice, alice.EntityID, target.EntityID, entities.SwipeDirectionCrush); err != nil {
+		t.Fatal(err)
+	}
+	f.subs.crushes[bob.ID] = 1
+	if _, err := f.swipe(bob, pair.EntityID, target.EntityID, entities.SwipeDirectionCrush); err != nil {
+		t.Fatal(err)
+	}
+
+	likes, err := f.svc.GetIncomingLikes(ctx, target.ID, 20, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(likes) != 2 {
+		t.Fatalf("got %d likes, want 2", len(likes))
+	}
+	previews := map[string]bool{}
+	for _, l := range likes {
+		if !l.Locked || l.Entity.ID != uuid.Nil || l.User != nil || l.Group != nil {
+			t.Fatalf("a like without see_likes says who sent it: %+v", l)
+		}
+		if !l.IsCrush {
+			t.Fatal("a locked like lost that it is a crush")
+		}
+		for _, p := range l.BlurredPhotos {
+			previews[p] = true
+		}
+	}
+	for _, m := range []*entities.Media{alicePhoto, bobPhoto, caraPhoto} {
+		if !previews["blurred:"+m.ID.String()] {
+			t.Fatalf("no blurred photo for media %s among %v", m.ID, previews)
+		}
+	}
+
+	summary, err := f.svc.GetLikesSummary(ctx, target.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary.LastPhotoPreview != "" && !strings.HasPrefix(summary.LastPhotoPreview, "blurred:") {
+		t.Fatalf("the summary shows a photo that is not blurred: %q", summary.LastPhotoPreview)
+	}
+
+	f.subs.seeLikes[target.ID] = true
+	likes, err = f.svc.GetIncomingLikes(ctx, target.ID, 20, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	from := map[uuid.UUID]bool{}
+	for _, l := range likes {
+		if l.Locked || len(l.BlurredPhotos) > 0 {
+			t.Fatalf("a like with see_likes is locked: %+v", l)
+		}
+		from[l.Entity.ID] = true
+	}
+	if !from[alice.EntityID] || !from[pair.EntityID] {
+		t.Fatalf("with see_likes the likes come from %v, want Alice and Pair", from)
 	}
 }

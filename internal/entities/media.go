@@ -77,6 +77,10 @@ type Media struct {
 	Height     *int   `json:"height,omitempty"`
 	DurationMs *int   `json:"duration_ms,omitempty"`
 
+	// BlurredPreview is the image's stand-in where it must not be shown, a
+	// tiny JPEG data URL (see imagepreview), made the first time it is needed.
+	BlurredPreview string `gorm:"not null;default:''" json:"-"`
+
 	// AttachedAt is set once a feature references this media. Rows that stay
 	// unattached are abandoned uploads and get purged.
 	AttachedAt *time.Time `gorm:"index" json:"attached_at,omitempty"`
