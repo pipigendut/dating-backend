@@ -252,12 +252,8 @@ definitions:
         type: string
       invitee:
         $ref: '#/definitions/admindto.EventPerson'
-      kind:
-        type: string
       status:
         type: string
-      used_by:
-        $ref: '#/definitions/admindto.EventPerson'
     type: object
   admindto.EventOrganizerRequest:
     properties:
@@ -346,6 +342,8 @@ definitions:
       status:
         type: string
       title:
+        type: string
+      visibility:
         type: string
     type: object
   admindto.EventResultResponse:
@@ -1463,6 +1461,14 @@ definitions:
         type: string
       title:
         type: string
+      visibility:
+        description: |-
+          Visibility: public (listed in the app, people request to join) or
+          private (invitations and the share link only).
+        enum:
+        - public
+        - private
+        type: string
     required:
     - ends_at
     - max_quota
@@ -1471,6 +1477,7 @@ definitions:
     - secondary_color
     - starts_at
     - title
+    - visibility
     type: object
   admindto.SavePlanRequest:
     properties:

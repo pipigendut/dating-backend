@@ -54,4 +54,6 @@ type EventChatState struct {
 	Ongoing  bool // the event is running
 	SenderIn bool // the sender still takes part
 	Blocked  bool // the two sides blocked each other
+	Ended    bool // the event has ended
+	Matched  bool // the pair matched in the event
 }

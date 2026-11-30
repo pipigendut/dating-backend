@@ -5207,14 +5207,8 @@ const docTemplateadmin = `{
                 "invitee": {
                     "$ref": "#/definitions/admindto.EventPerson"
                 },
-                "kind": {
-                    "type": "string"
-                },
                 "status": {
                     "type": "string"
-                },
-                "used_by": {
-                    "$ref": "#/definitions/admindto.EventPerson"
                 }
             }
         },
@@ -5350,6 +5344,9 @@ const docTemplateadmin = `{
                     "type": "string"
                 },
                 "title": {
+                    "type": "string"
+                },
+                "visibility": {
                     "type": "string"
                 }
             }
@@ -6966,7 +6963,8 @@ const docTemplateadmin = `{
                 "quota",
                 "secondary_color",
                 "starts_at",
-                "title"
+                "title",
+                "visibility"
             ],
             "properties": {
                 "cover_media_id": {
@@ -6998,6 +6996,14 @@ const docTemplateadmin = `{
                 },
                 "title": {
                     "type": "string"
+                },
+                "visibility": {
+                    "description": "Visibility: public (listed in the app, people request to join) or\nprivate (invitations and the share link only).",
+                    "type": "string",
+                    "enum": [
+                        "public",
+                        "private"
+                    ]
                 }
             }
         },

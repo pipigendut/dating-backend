@@ -92,7 +92,9 @@ CREATE TABLE conversations (
     ended_entity1_id uuid,
     ended_entity2_id uuid,
     event_id uuid,
-    event_match_id uuid
+    event_entity1_id uuid,
+    event_entity2_id uuid,
+    CONSTRAINT chk_conversations_event_pair_order CHECK (((event_entity1_id IS NULL) OR (event_entity1_id < event_entity2_id)))
 );
 
 CREATE TABLE devices (
@@ -887,7 +889,7 @@ CREATE INDEX idx_conversations_ended_entity2 ON conversations USING btree (ended
 
 CREATE INDEX idx_conversations_entity_id ON conversations USING btree (entity_id);
 
-CREATE INDEX idx_conversations_event_match ON conversations USING btree (event_match_id) WHERE (event_match_id IS NOT NULL);
+CREATE UNIQUE INDEX uq_conversations_event_pair ON conversations USING btree (event_id, event_entity1_id, event_entity2_id) WHERE ((deleted_at IS NULL) AND (event_entity1_id IS NOT NULL));
 
 CREATE INDEX idx_conversations_last_message_at ON conversations USING btree (last_message_at);
 
@@ -1261,7 +1263,10 @@ ALTER TABLE ONLY conversations
     ADD CONSTRAINT conversations_event_id_fkey FOREIGN KEY (event_id) REFERENCES events(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY conversations
-    ADD CONSTRAINT conversations_event_match_id_fkey FOREIGN KEY (event_match_id) REFERENCES event_matches(id) ON DELETE SET NULL;
+    ADD CONSTRAINT conversations_event_entity1_id_fkey FOREIGN KEY (event_entity1_id) REFERENCES entities(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY conversations
+    ADD CONSTRAINT conversations_event_entity2_id_fkey FOREIGN KEY (event_entity2_id) REFERENCES entities(id) ON DELETE SET NULL;
 
 ALTER TABLE ONLY devices
     ADD CONSTRAINT devices_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;

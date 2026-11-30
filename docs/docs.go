@@ -1336,7 +1336,7 @@ const docTemplate = `{
                 "tags": [
                     "events"
                 ],
-                "summary": "The event an invite link leads to, without using the link",
+                "summary": "The event a share link leads to, as you see it (a visitor if you are not in it)",
                 "parameters": [
                     {
                         "type": "string",
@@ -1358,17 +1358,23 @@ const docTemplate = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/dtov1.EventLinkPreviewResponse"
+                                            "$ref": "#/definitions/dtov1.EventResponse"
                                         }
                                     }
                                 }
                             ]
                         }
+                    },
+                    "404": {
+                        "description": "The link was replaced, or the event is gone",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
                     }
                 }
             }
         },
-        "/event-invites/links/{token}/accept": {
+        "/event-invites/links/{token}/request": {
             "post": {
                 "security": [
                     {
@@ -1378,7 +1384,7 @@ const docTemplate = `{
                 "tags": [
                     "events"
                 ],
-                "summary": "Join an event with an invite link (single use)",
+                "summary": "Ask to join the event a share link leads to (public or private); its organizers approve or reject",
                 "parameters": [
                     {
                         "type": "string",
@@ -1400,7 +1406,7 @@ const docTemplate = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/dtov1.EventJoinedResponse"
+                                            "$ref": "#/definitions/dtov1.JoinRequestStateDTO"
                                         }
                                     }
                                 }
@@ -1408,7 +1414,7 @@ const docTemplate = `{
                         }
                     },
                     "409": {
-                        "description": "Already used, expired, revoked, or the event is full",
+                        "description": "Already in, invited or asked; or errors.code request_cooldown with errors.retry_at",
                         "schema": {
                             "$ref": "#/definitions/base.BaseResponse"
                         }
@@ -1504,7 +1510,7 @@ const docTemplate = `{
                 "tags": [
                     "events"
                 ],
-                "summary": "Your events: invitations, events you take part in, events you organize",
+                "summary": "Event mode: your invitations, events you take part in or organize, and public events to request",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -1537,7 +1543,7 @@ const docTemplate = `{
                 "tags": [
                     "events"
                 ],
-                "summary": "One event, for its organizers, participants and invitees",
+                "summary": "One event, for its organizers, participants and invitees, and for anyone if it is public",
                 "parameters": [
                     {
                         "type": "string",
@@ -1570,6 +1576,52 @@ const docTemplate = `{
                         "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/events/{id}/chats": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Whether you matched is shown once the event has ended; then only chats with your matches stay open.",
+                "tags": [
+                    "events"
+                ],
+                "summary": "Your chats in the event, most recent first",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Event ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/dtov1.EventChatResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 }
@@ -1683,48 +1735,6 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/base.BaseResponse"
-                        }
-                    }
-                }
-            }
-        },
-        "/events/{id}/invite-links": {
-            "post": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "tags": [
-                    "events"
-                ],
-                "summary": "Make a single-use invite link (organizers); the URL is shown once",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Event ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "allOf": [
-                                {
-                                    "$ref": "#/definitions/base.BaseResponse"
-                                },
-                                {
-                                    "type": "object",
-                                    "properties": {
-                                        "data": {
-                                            "$ref": "#/definitions/dtov1.EventInviteLinkResponse"
-                                        }
-                                    }
-                                }
-                            ]
                         }
                     }
                 }
@@ -1870,6 +1880,72 @@ const docTemplate = `{
                 }
             }
         },
+        "/events/{id}/match-pairs": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "events"
+                ],
+                "summary": "Every match in the event, for its organizers",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Event ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Part of either name",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page (from 1)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size",
+                        "name": "page_size",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dtov1.EventMatchPairPage"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "403": {
+                        "description": "Not an organizer",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/events/{id}/matches": {
             "get": {
                 "security": [
@@ -1880,7 +1956,7 @@ const docTemplate = `{
                 "tags": [
                     "events"
                 ],
-                "summary": "Your matches in the event, with their chats",
+                "summary": "Your matches in the event, with their chats (empty until the event ends)",
                 "parameters": [
                     {
                         "type": "string",
@@ -2053,6 +2129,61 @@ const docTemplate = `{
                 }
             }
         },
+        "/events/{id}/participants/{entity_id}/chat": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "events"
+                ],
+                "summary": "Your chat with a participant, started if needed (no match needed)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Event ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Participant's entity ID",
+                        "name": "entity_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dtov1.OpenEventChatResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "409": {
+                        "description": "The event is not running",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/events/{id}/participants/{entity_id}/comments": {
             "get": {
                 "security": [
@@ -2165,10 +2296,11 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "A mutual like is a match, kept secret until the event ends: the answer is the same either way.",
                 "tags": [
                     "events"
                 ],
-                "summary": "Like a participant (once); a mutual like is a match with a chat",
+                "summary": "Like a participant (once)",
                 "parameters": [
                     {
                         "type": "string",
@@ -2189,19 +2321,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "allOf": [
-                                {
-                                    "$ref": "#/definitions/base.BaseResponse"
-                                },
-                                {
-                                    "type": "object",
-                                    "properties": {
-                                        "data": {
-                                            "$ref": "#/definitions/dtov1.EventLikeResponse"
-                                        }
-                                    }
-                                }
-                            ]
+                            "$ref": "#/definitions/base.BaseResponse"
                         }
                     },
                     "409": {
@@ -2221,7 +2341,7 @@ const docTemplate = `{
                 "tags": [
                     "events"
                 ],
-                "summary": "Take a like back; a match (and its chat) ends with it",
+                "summary": "Take a like back; a match ends with it (the chat stays)",
                 "parameters": [
                     {
                         "type": "string",
@@ -2287,6 +2407,210 @@ const docTemplate = `{
                 }
             }
         },
+        "/events/{id}/requests": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "events"
+                ],
+                "summary": "Pending requests to join, oldest first (organizers)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Event ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Name or username (a leading @ is fine)",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Youngest age",
+                        "name": "min_age",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Oldest age",
+                        "name": "max_age",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Gender ID",
+                        "name": "gender",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size",
+                        "name": "page_size",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dtov1.JoinRequestPage"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "events"
+                ],
+                "summary": "Ask to join a public event; its organizers approve or reject",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Event ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dtov1.JoinRequestStateDTO"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "409": {
+                        "description": "Already in, invited or asked; or errors.code request_cooldown with errors.retry_at",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "events"
+                ],
+                "summary": "Withdraw your pending request to join",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Event ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/events/{id}/requests/decide": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Approved people join at once, oldest request first; past the quota the rest stay pending (full).",
+                "tags": [
+                    "events"
+                ],
+                "summary": "Approve or reject requests to join (organizers), one or many",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Event ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Requests and the answer",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dtov1.DecideRequestsRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dtov1.DecideRequestsResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
         "/events/{id}/results": {
             "get": {
                 "security": [
@@ -2331,6 +2655,89 @@ const docTemplate = `{
                         "description": "The event has not ended",
                         "schema": {
                             "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/events/{id}/share-link": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Whoever opens the link can request to join; organizers approve them.",
+                "tags": [
+                    "events"
+                ],
+                "summary": "The event's share link (organizers); made on first use",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Event ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dtov1.EventShareLinkResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "events"
+                ],
+                "summary": "Replace the event's share link (organizers): the old one stops working",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Event ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dtov1.EventShareLinkResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 }
@@ -5193,6 +5600,40 @@ const docTemplate = `{
                 }
             }
         },
+        "dtov1.DecideRequestsRequest": {
+            "type": "object",
+            "required": [
+                "approve",
+                "request_ids"
+            ],
+            "properties": {
+                "approve": {
+                    "type": "boolean"
+                },
+                "request_ids": {
+                    "type": "array",
+                    "maxItems": 100,
+                    "minItems": 1,
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "dtov1.DecideRequestsResponse": {
+            "type": "object",
+            "properties": {
+                "approved": {
+                    "type": "integer"
+                },
+                "full": {
+                    "type": "integer"
+                },
+                "rejected": {
+                    "type": "integer"
+                }
+            }
+        },
         "dtov1.DeviceRequest": {
             "type": "object",
             "required": [
@@ -5287,6 +5728,31 @@ const docTemplate = `{
                 }
             }
         },
+        "dtov1.EventChatResponse": {
+            "type": "object",
+            "properties": {
+                "conversation_id": {
+                    "type": "string"
+                },
+                "last_message": {
+                    "type": "string"
+                },
+                "last_message_at": {
+                    "type": "string"
+                },
+                "matched": {
+                    "description": "Matched: you matched (only once the event has ended).",
+                    "type": "boolean"
+                },
+                "open": {
+                    "description": "Open: you can send messages (the event runs, or it ended and you matched).",
+                    "type": "boolean"
+                },
+                "person": {
+                    "$ref": "#/definitions/dtov1.EventPersonCard"
+                }
+            }
+        },
         "dtov1.EventCommentPage": {
             "type": "object",
             "properties": {
@@ -5350,23 +5816,6 @@ const docTemplate = `{
                 }
             }
         },
-        "dtov1.EventInviteLinkResponse": {
-            "type": "object",
-            "properties": {
-                "expires_at": {
-                    "type": "string"
-                },
-                "invite_id": {
-                    "type": "string"
-                },
-                "token": {
-                    "type": "string"
-                },
-                "url": {
-                    "type": "string"
-                }
-            }
-        },
         "dtov1.EventInvitePage": {
             "type": "object",
             "properties": {
@@ -5405,16 +5854,9 @@ const docTemplate = `{
                 "invitee": {
                     "$ref": "#/definitions/dtov1.EventPersonDTO"
                 },
-                "kind": {
-                    "description": "direct or link",
-                    "type": "string"
-                },
                 "status": {
                     "description": "pending, accepted, declined or revoked",
                     "type": "string"
-                },
-                "used_by": {
-                    "$ref": "#/definitions/dtov1.EventPersonDTO"
                 }
             }
         },
@@ -5426,25 +5868,50 @@ const docTemplate = `{
                 }
             }
         },
-        "dtov1.EventLikeResponse": {
+        "dtov1.EventMatchPair": {
             "type": "object",
             "properties": {
-                "conversation_id": {
+                "a": {
+                    "$ref": "#/definitions/dtov1.EventPersonCard"
+                },
+                "b": {
+                    "$ref": "#/definitions/dtov1.EventPersonCard"
+                },
+                "match_id": {
                     "type": "string"
                 },
-                "matched": {
-                    "type": "boolean"
+                "matched_at": {
+                    "type": "string"
                 }
             }
         },
-        "dtov1.EventLinkPreviewResponse": {
+        "dtov1.EventMatchPairPage": {
             "type": "object",
             "properties": {
-                "event": {
-                    "$ref": "#/definitions/dtov1.EventSummary"
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dtov1.EventMatchPair"
+                    }
                 },
-                "usable": {
-                    "type": "boolean"
+                "matches": {
+                    "description": "Matches in the whole event; WithMatch: participants with at least one.",
+                    "type": "integer"
+                },
+                "page": {
+                    "type": "integer"
+                },
+                "page_size": {
+                    "type": "integer"
+                },
+                "participants": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                },
+                "with_match": {
+                    "type": "integer"
                 }
             }
         },
@@ -5562,6 +6029,10 @@ const docTemplate = `{
         "dtov1.EventProfileResponse": {
             "type": "object",
             "properties": {
+                "conversation_id": {
+                    "description": "ConversationID is your chat with them, if you have one.",
+                    "type": "string"
+                },
                 "entity_id": {
                     "type": "string"
                 },
@@ -5569,7 +6040,12 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "match": {
-                    "$ref": "#/definitions/dtov1.EventMatchResponse"
+                    "description": "Match: you matched. Set only once the event has ended.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/dtov1.EventMatchResponse"
+                        }
+                    ]
                 },
                 "profile": {
                     "$ref": "#/definitions/dtov1.PublicProfileResponse"
@@ -5601,8 +6077,16 @@ const docTemplate = `{
                 "max_quota": {
                     "type": "integer"
                 },
+                "my_request": {
+                    "description": "MyRequest is a visitor's request to join, when pending or rejected\nwithin the cooldown; absent when they can request.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/dtov1.JoinRequestStateDTO"
+                        }
+                    ]
+                },
                 "my_role": {
-                    "description": "MyRole is organizer, participant or invited.",
+                    "description": "MyRole is organizer, participant, invited, or visitor (not in it: a\npublic event, or a private one opened from its share link).",
                     "type": "string"
                 },
                 "organizers": {
@@ -5612,6 +6096,10 @@ const docTemplate = `{
                     }
                 },
                 "participant_count": {
+                    "type": "integer"
+                },
+                "pending_requests": {
+                    "description": "PendingRequests is how many requests wait for an answer (organizers).",
                     "type": "integer"
                 },
                 "primary_color": {
@@ -5631,6 +6119,10 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "title": {
+                    "type": "string"
+                },
+                "visibility": {
+                    "description": "public or private",
                     "type": "string"
                 }
             }
@@ -5673,6 +6165,14 @@ const docTemplate = `{
                 }
             }
         },
+        "dtov1.EventShareLinkResponse": {
+            "type": "object",
+            "properties": {
+                "url": {
+                    "type": "string"
+                }
+            }
+        },
         "dtov1.EventSummary": {
             "type": "object",
             "properties": {
@@ -5702,6 +6202,10 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "title": {
+                    "type": "string"
+                },
+                "visibility": {
+                    "description": "public or private",
                     "type": "string"
                 }
             }
@@ -5818,6 +6322,79 @@ const docTemplate = `{
             ],
             "properties": {
                 "user_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "dtov1.JoinRequestItem": {
+            "type": "object",
+            "properties": {
+                "age": {
+                    "type": "integer"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "entity_id": {
+                    "type": "string"
+                },
+                "gender": {
+                    "$ref": "#/definitions/dtov1.MasterItemResponse"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "is_verified": {
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "photo_url": {
+                    "type": "string"
+                },
+                "user_id": {
+                    "type": "string"
+                },
+                "username": {
+                    "description": "Username: organizers see requesters' usernames, to know who asks.",
+                    "type": "string"
+                },
+                "via": {
+                    "description": "list (a public event) or link (the share link)",
+                    "type": "string"
+                }
+            }
+        },
+        "dtov1.JoinRequestPage": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dtov1.JoinRequestItem"
+                    }
+                },
+                "page": {
+                    "type": "integer"
+                },
+                "page_size": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "dtov1.JoinRequestStateDTO": {
+            "type": "object",
+            "properties": {
+                "retry_at": {
+                    "description": "RetryAt is when a rejected person can ask again.",
+                    "type": "string"
+                },
+                "status": {
+                    "description": "pending or rejected",
                     "type": "string"
                 }
             }
@@ -6031,6 +6608,13 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/dtov1.EventSummary"
                     }
+                },
+                "public": {
+                    "description": "Public: public events taking requests that the user is not in.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dtov1.PublicEventDTO"
+                    }
                 }
             }
         },
@@ -6067,6 +6651,14 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "type": {
+                    "type": "string"
+                }
+            }
+        },
+        "dtov1.OpenEventChatResponse": {
+            "type": "object",
+            "properties": {
+                "conversation_id": {
                     "type": "string"
                 }
             }
@@ -6224,6 +6816,10 @@ const docTemplate = `{
                 },
                 "relationship_type": {
                     "$ref": "#/definitions/dtov1.MasterItemResponse"
+                },
+                "show_in_swipe": {
+                    "description": "ShowInSwipe: false while the user is hidden from Swipe (events only).",
+                    "type": "boolean"
                 },
                 "status": {
                     "$ref": "#/definitions/entities.UserStatus"
@@ -6487,6 +7083,10 @@ const docTemplate = `{
                         "$ref": "#/definitions/dtov1.PhotoRequest"
                     }
                 },
+                "show_in_swipe": {
+                    "description": "ShowInSwipe: false for people here for events only. Absent means true.",
+                    "type": "boolean"
+                },
                 "signup_token": {
                     "type": "string"
                 }
@@ -6548,6 +7148,17 @@ const docTemplate = `{
                 },
                 "signup_token": {
                     "type": "string"
+                }
+            }
+        },
+        "dtov1.PublicEventDTO": {
+            "type": "object",
+            "properties": {
+                "event": {
+                    "$ref": "#/definitions/dtov1.EventSummary"
+                },
+                "my_request": {
+                    "$ref": "#/definitions/dtov1.JoinRequestStateDTO"
                 }
             }
         },
@@ -6740,6 +7351,10 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/dtov1.PhotoRequest"
                     }
+                },
+                "show_in_swipe": {
+                    "description": "ShowInSwipe: false for people here for events only. Absent means true.",
+                    "type": "boolean"
                 }
             }
         },
@@ -7050,6 +7665,10 @@ const docTemplate = `{
                 "relationship_type": {
                     "type": "string"
                 },
+                "show_in_swipe": {
+                    "description": "ShowInSwipe: in Swipe, or events only (hidden from Swipe).",
+                    "type": "boolean"
+                },
                 "status": {
                     "description": "onboarding, active",
                     "type": "string"
@@ -7177,25 +7796,6 @@ const docTemplate = `{
                 "ConversationTypeEvent"
             ]
         },
-        "entities.EventInviteKind": {
-            "type": "string",
-            "enum": [
-                "direct",
-                "link"
-            ],
-            "x-enum-comments": {
-                "EventInviteDirect": "to one account",
-                "EventInviteLink": "a single-use link"
-            },
-            "x-enum-descriptions": [
-                "to one account",
-                "a single-use link"
-            ],
-            "x-enum-varnames": [
-                "EventInviteDirect",
-                "EventInviteLink"
-            ]
-        },
         "entities.EventInviteStatus": {
             "type": "string",
             "enum": [
@@ -7209,6 +7809,40 @@ const docTemplate = `{
                 "EventInviteAccepted",
                 "EventInviteDeclined",
                 "EventInviteRevoked"
+            ]
+        },
+        "entities.EventJoinRequestStatus": {
+            "type": "string",
+            "enum": [
+                "pending",
+                "approved",
+                "rejected",
+                "cancelled"
+            ],
+            "x-enum-varnames": [
+                "EventRequestPending",
+                "EventRequestApproved",
+                "EventRequestRejected",
+                "EventRequestCancelled"
+            ]
+        },
+        "entities.EventJoinRequestVia": {
+            "type": "string",
+            "enum": [
+                "list",
+                "link"
+            ],
+            "x-enum-comments": {
+                "EventRequestViaLink": "the event's share link",
+                "EventRequestViaList": "a public event, from the app"
+            },
+            "x-enum-descriptions": [
+                "a public event, from the app",
+                "the event's share link"
+            ],
+            "x-enum-varnames": [
+                "EventRequestViaList",
+                "EventRequestViaLink"
             ]
         },
         "entities.GrantedReward": {
@@ -7547,6 +8181,9 @@ const docTemplate = `{
                 "show_active": {
                     "type": "boolean"
                 },
+                "show_in_swipe": {
+                    "type": "boolean"
+                },
                 "sign_in_methods": {
                     "$ref": "#/definitions/services.ExportSignInMethods"
                 },
@@ -7721,9 +8358,6 @@ const docTemplate = `{
                 "event_id": {
                     "type": "string"
                 },
-                "kind": {
-                    "$ref": "#/definitions/entities.EventInviteKind"
-                },
                 "other": {
                     "description": "Other is the invitee (an invite sent) or the inviter (one received).",
                     "type": "string"
@@ -7733,6 +8367,29 @@ const docTemplate = `{
                 },
                 "status": {
                     "$ref": "#/definitions/entities.EventInviteStatus"
+                }
+            }
+        },
+        "services.ExportEventJoinRequest": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "type": "string"
+                },
+                "decided_at": {
+                    "type": "string"
+                },
+                "event": {
+                    "type": "string"
+                },
+                "event_id": {
+                    "type": "string"
+                },
+                "status": {
+                    "$ref": "#/definitions/entities.EventJoinRequestStatus"
+                },
+                "via": {
+                    "$ref": "#/definitions/entities.EventJoinRequestVia"
                 }
             }
         },
@@ -7827,6 +8484,13 @@ const docTemplate = `{
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/services.ExportEventInvite"
+                    }
+                },
+                "join_requests": {
+                    "description": "JoinRequests are the requests to join that the user made.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/services.ExportEventJoinRequest"
                     }
                 },
                 "joined": {

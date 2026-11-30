@@ -194,12 +194,46 @@ type EventProfileResponse struct {
 	EntityID  uuid.UUID             `json:"entity_id"`
 	Profile   PublicProfileResponse `json:"profile"`
 	LikedByMe bool                  `json:"liked_by_me"`
-	Match     *EventMatchResponse   `json:"match,omitempty"`
+	// ConversationID is your chat with them, if you have one.
+	ConversationID *uuid.UUID `json:"conversation_id,omitempty"`
+	// Match: you matched. Set only once the event has ended.
+	Match *EventMatchResponse `json:"match,omitempty"`
 }
 
-type EventLikeResponse struct {
-	Matched        bool       `json:"matched"`
-	ConversationID *uuid.UUID `json:"conversation_id,omitempty"`
+// EventChatResponse is one of your chats in an event.
+type EventChatResponse struct {
+	ConversationID uuid.UUID       `json:"conversation_id"`
+	Person         EventPersonCard `json:"person"`
+	LastMessage    string          `json:"last_message,omitempty"`
+	LastMessageAt  *time.Time      `json:"last_message_at,omitempty"`
+	// Matched: you matched (only once the event has ended).
+	Matched bool `json:"matched"`
+	// Open: you can send messages (the event runs, or it ended and you matched).
+	Open bool `json:"open"`
+}
+
+type OpenEventChatResponse struct {
+	ConversationID uuid.UUID `json:"conversation_id"`
+}
+
+// EventMatchPair is a match, for the organizers.
+type EventMatchPair struct {
+	MatchID   uuid.UUID       `json:"match_id"`
+	MatchedAt time.Time       `json:"matched_at"`
+	A         EventPersonCard `json:"a"`
+	B         EventPersonCard `json:"b"`
+}
+
+// EventMatchPairPage is a page of an event's matches, with totals.
+type EventMatchPairPage struct {
+	Items    []EventMatchPair `json:"items"`
+	Page     int              `json:"page"`
+	PageSize int              `json:"page_size"`
+	Total    int64            `json:"total"`
+	// Matches in the whole event; WithMatch: participants with at least one.
+	Matches      int64 `json:"matches"`
+	WithMatch    int64 `json:"with_match"`
+	Participants int64 `json:"participants"`
 }
 
 type EventCommentResponse struct {

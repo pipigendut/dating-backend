@@ -12,6 +12,7 @@ func registerEventRoutes(v1 *gin.RouterGroup, h *Handlers, cfg RouterConfig) {
 		events.GET("/:id/participants/:entity_id", h.Event.GetParticipant)
 		events.GET("/:id/participants/:entity_id/comments", h.Event.ListComments)
 		events.GET("/:id/matches", h.Event.ListMatches)
+		events.GET("/:id/chats", h.Event.ListChats)
 		events.GET("/:id/results", h.Event.GetResults)
 
 		// Requests to join (public events).
@@ -22,6 +23,7 @@ func registerEventRoutes(v1 *gin.RouterGroup, h *Handlers, cfg RouterConfig) {
 		// Participants.
 		events.POST("/:id/participants/:entity_id/like", cfg.RateLimiter.For("event-like"), h.Event.LikeParticipant)
 		events.DELETE("/:id/participants/:entity_id/like", cfg.RateLimiter.For("event-like"), h.Event.UnlikeParticipant)
+		events.POST("/:id/participants/:entity_id/chat", cfg.RateLimiter.For("event-like"), h.Event.OpenChat)
 		events.POST("/:id/participants/:entity_id/comments", cfg.RateLimiter.For("event-comment"), h.Event.AddComment)
 		events.DELETE("/:id/comments/:comment_id", cfg.RateLimiter.For("event-comment-delete"), h.Event.DeleteComment)
 		events.POST("/:id/comments/:comment_id/report", cfg.RateLimiter.For("report"), h.Event.ReportComment)
@@ -30,6 +32,7 @@ func registerEventRoutes(v1 *gin.RouterGroup, h *Handlers, cfg RouterConfig) {
 		events.POST("/:id/invites", cfg.RateLimiter.For("event-invite"), h.Event.InviteByUsername)
 		events.GET("/:id/invites", h.Event.ListInvites)
 		events.GET("/:id/requests", h.Event.ListRequests)
+		events.GET("/:id/match-pairs", h.Event.ListMatchPairs)
 		events.GET("/:id/share-link", h.Event.GetShareLink)
 		manage := cfg.RateLimiter.For("event-manage")
 		events.POST("/:id/share-link", manage, h.Event.NewShareLink)

@@ -31,9 +31,12 @@ type Conversation struct {
 	EndedEntity1ID *uuid.UUID `gorm:"type:uuid" json:"-"`
 	EndedEntity2ID *uuid.UUID `gorm:"type:uuid" json:"-"`
 
-	// Set on an event match's chat (Type event).
-	EventID      *uuid.UUID `gorm:"type:uuid" json:"-"`
-	EventMatchID *uuid.UUID `gorm:"type:uuid" json:"-"`
+	// Set on an event chat (Type event): the event and the pair, ordered
+	// (EventEntity1ID < EventEntity2ID). Anyone taking part can start one;
+	// it does not need a match.
+	EventID        *uuid.UUID `gorm:"type:uuid" json:"-"`
+	EventEntity1ID *uuid.UUID `gorm:"type:uuid" json:"-"`
+	EventEntity2ID *uuid.UUID `gorm:"type:uuid" json:"-"`
 
 	Participants []ConversationParticipant `gorm:"foreignKey:ConversationID" json:"participants,omitempty"`
 	Messages     []Message                 `gorm:"foreignKey:ConversationID" json:"messages,omitempty"`

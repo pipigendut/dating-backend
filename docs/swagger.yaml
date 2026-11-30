@@ -232,6 +232,29 @@ definitions:
     - method
     - product
     type: object
+  dtov1.DecideRequestsRequest:
+    properties:
+      approve:
+        type: boolean
+      request_ids:
+        items:
+          type: string
+        maxItems: 100
+        minItems: 1
+        type: array
+    required:
+    - approve
+    - request_ids
+    type: object
+  dtov1.DecideRequestsResponse:
+    properties:
+      approved:
+        type: integer
+      full:
+        type: integer
+      rejected:
+        type: integer
+    type: object
   dtov1.DeviceRequest:
     properties:
       app_version:
@@ -294,6 +317,24 @@ definitions:
       user:
         $ref: '#/definitions/dtov1.PublicProfileResponse'
     type: object
+  dtov1.EventChatResponse:
+    properties:
+      conversation_id:
+        type: string
+      last_message:
+        type: string
+      last_message_at:
+        type: string
+      matched:
+        description: 'Matched: you matched (only once the event has ended).'
+        type: boolean
+      open:
+        description: 'Open: you can send messages (the event runs, or it ended and
+          you matched).'
+        type: boolean
+      person:
+        $ref: '#/definitions/dtov1.EventPersonCard'
+    type: object
   dtov1.EventCommentPage:
     properties:
       items:
@@ -335,17 +376,6 @@ definitions:
       invite_id:
         type: string
     type: object
-  dtov1.EventInviteLinkResponse:
-    properties:
-      expires_at:
-        type: string
-      invite_id:
-        type: string
-      token:
-        type: string
-      url:
-        type: string
-    type: object
   dtov1.EventInvitePage:
     properties:
       items:
@@ -371,33 +401,46 @@ definitions:
         type: string
       invitee:
         $ref: '#/definitions/dtov1.EventPersonDTO'
-      kind:
-        description: direct or link
-        type: string
       status:
         description: pending, accepted, declined or revoked
         type: string
-      used_by:
-        $ref: '#/definitions/dtov1.EventPersonDTO'
     type: object
   dtov1.EventJoinedResponse:
     properties:
       event_id:
         type: string
     type: object
-  dtov1.EventLikeResponse:
+  dtov1.EventMatchPair:
     properties:
-      conversation_id:
+      a:
+        $ref: '#/definitions/dtov1.EventPersonCard'
+      b:
+        $ref: '#/definitions/dtov1.EventPersonCard'
+      match_id:
         type: string
-      matched:
-        type: boolean
+      matched_at:
+        type: string
     type: object
-  dtov1.EventLinkPreviewResponse:
+  dtov1.EventMatchPairPage:
     properties:
-      event:
-        $ref: '#/definitions/dtov1.EventSummary'
-      usable:
-        type: boolean
+      items:
+        items:
+          $ref: '#/definitions/dtov1.EventMatchPair'
+        type: array
+      matches:
+        description: 'Matches in the whole event; WithMatch: participants with at
+          least one.'
+        type: integer
+      page:
+        type: integer
+      page_size:
+        type: integer
+      participants:
+        type: integer
+      total:
+        type: integer
+      with_match:
+        type: integer
     type: object
   dtov1.EventMatchResponse:
     properties:
@@ -474,12 +517,17 @@ definitions:
     type: object
   dtov1.EventProfileResponse:
     properties:
+      conversation_id:
+        description: ConversationID is your chat with them, if you have one.
+        type: string
       entity_id:
         type: string
       liked_by_me:
         type: boolean
       match:
-        $ref: '#/definitions/dtov1.EventMatchResponse'
+        allOf:
+        - $ref: '#/definitions/dtov1.EventMatchResponse'
+        description: 'Match: you matched. Set only once the event has ended.'
       profile:
         $ref: '#/definitions/dtov1.PublicProfileResponse'
     type: object
@@ -500,14 +548,25 @@ definitions:
         type: string
       max_quota:
         type: integer
+      my_request:
+        allOf:
+        - $ref: '#/definitions/dtov1.JoinRequestStateDTO'
+        description: |-
+          MyRequest is a visitor's request to join, when pending or rejected
+          within the cooldown; absent when they can request.
       my_role:
-        description: MyRole is organizer, participant or invited.
+        description: |-
+          MyRole is organizer, participant, invited, or visitor (not in it: a
+          public event, or a private one opened from its share link).
         type: string
       organizers:
         items:
           $ref: '#/definitions/dtov1.EventPersonDTO'
         type: array
       participant_count:
+        type: integer
+      pending_requests:
+        description: PendingRequests is how many requests wait for an answer (organizers).
         type: integer
       primary_color:
         type: string
@@ -521,6 +580,9 @@ definitions:
         description: published, ongoing, ended or cancelled
         type: string
       title:
+        type: string
+      visibility:
+        description: public or private
         type: string
     type: object
   dtov1.EventResultResponse:
@@ -550,6 +612,11 @@ definitions:
       total:
         type: integer
     type: object
+  dtov1.EventShareLinkResponse:
+    properties:
+      url:
+        type: string
+    type: object
   dtov1.EventSummary:
     properties:
       cover_url:
@@ -570,6 +637,9 @@ definitions:
         description: published, ongoing, ended or cancelled
         type: string
       title:
+        type: string
+      visibility:
+        description: public or private
         type: string
     type: object
   dtov1.GrantedReward:
@@ -651,6 +721,56 @@ definitions:
         type: string
     required:
     - user_id
+    type: object
+  dtov1.JoinRequestItem:
+    properties:
+      age:
+        type: integer
+      created_at:
+        type: string
+      entity_id:
+        type: string
+      gender:
+        $ref: '#/definitions/dtov1.MasterItemResponse'
+      id:
+        type: string
+      is_verified:
+        type: boolean
+      name:
+        type: string
+      photo_url:
+        type: string
+      user_id:
+        type: string
+      username:
+        description: 'Username: organizers see requesters'' usernames, to know who
+          asks.'
+        type: string
+      via:
+        description: list (a public event) or link (the share link)
+        type: string
+    type: object
+  dtov1.JoinRequestPage:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/dtov1.JoinRequestItem'
+        type: array
+      page:
+        type: integer
+      page_size:
+        type: integer
+      total:
+        type: integer
+    type: object
+  dtov1.JoinRequestStateDTO:
+    properties:
+      retry_at:
+        description: RetryAt is when a rejected person can ask again.
+        type: string
+      status:
+        description: pending or rejected
+        type: string
     type: object
   dtov1.LikesSummaryResponse:
     properties:
@@ -793,6 +913,11 @@ definitions:
         items:
           $ref: '#/definitions/dtov1.EventSummary'
         type: array
+      public:
+        description: 'Public: public events taking requests that the user is not in.'
+        items:
+          $ref: '#/definitions/dtov1.PublicEventDTO'
+        type: array
     type: object
   dtov1.NotificationSettingRequest:
     properties:
@@ -816,6 +941,11 @@ definitions:
       title:
         type: string
       type:
+        type: string
+    type: object
+  dtov1.OpenEventChatResponse:
+    properties:
+      conversation_id:
         type: string
     type: object
   dtov1.OrderListResponse:
@@ -923,6 +1053,10 @@ definitions:
         type: array
       relationship_type:
         $ref: '#/definitions/dtov1.MasterItemResponse'
+      show_in_swipe:
+        description: 'ShowInSwipe: false while the user is hidden from Swipe (events
+          only).'
+        type: boolean
       status:
         $ref: '#/definitions/entities.UserStatus'
       subscription:
@@ -1101,6 +1235,10 @@ definitions:
         items:
           $ref: '#/definitions/dtov1.PhotoRequest'
         type: array
+      show_in_swipe:
+        description: 'ShowInSwipe: false for people here for events only. Absent means
+          true.'
+        type: boolean
       signup_token:
         type: string
     required:
@@ -1146,6 +1284,13 @@ definitions:
         type: string
       signup_token:
         type: string
+    type: object
+  dtov1.PublicEventDTO:
+    properties:
+      event:
+        $ref: '#/definitions/dtov1.EventSummary'
+      my_request:
+        $ref: '#/definitions/dtov1.JoinRequestStateDTO'
     type: object
   dtov1.PublicProfileResponse:
     properties:
@@ -1278,6 +1423,10 @@ definitions:
         items:
           $ref: '#/definitions/dtov1.PhotoRequest'
         type: array
+      show_in_swipe:
+        description: 'ShowInSwipe: false for people here for events only. Absent means
+          true.'
+        type: boolean
     required:
     - date_of_birth
     - email
@@ -1500,6 +1649,9 @@ definitions:
         type: array
       relationship_type:
         type: string
+      show_in_swipe:
+        description: 'ShowInSwipe: in Swipe, or events only (hidden from Swipe).'
+        type: boolean
       status:
         description: onboarding, active
         type: string
@@ -1587,20 +1739,6 @@ definitions:
     - ConversationTypeDirect
     - ConversationTypeGroup
     - ConversationTypeEvent
-  entities.EventInviteKind:
-    enum:
-    - direct
-    - link
-    type: string
-    x-enum-comments:
-      EventInviteDirect: to one account
-      EventInviteLink: a single-use link
-    x-enum-descriptions:
-    - to one account
-    - a single-use link
-    x-enum-varnames:
-    - EventInviteDirect
-    - EventInviteLink
   entities.EventInviteStatus:
     enum:
     - pending
@@ -1613,6 +1751,32 @@ definitions:
     - EventInviteAccepted
     - EventInviteDeclined
     - EventInviteRevoked
+  entities.EventJoinRequestStatus:
+    enum:
+    - pending
+    - approved
+    - rejected
+    - cancelled
+    type: string
+    x-enum-varnames:
+    - EventRequestPending
+    - EventRequestApproved
+    - EventRequestRejected
+    - EventRequestCancelled
+  entities.EventJoinRequestVia:
+    enum:
+    - list
+    - link
+    type: string
+    x-enum-comments:
+      EventRequestViaLink: the event's share link
+      EventRequestViaList: a public event, from the app
+    x-enum-descriptions:
+    - a public event, from the app
+    - the event's share link
+    x-enum-varnames:
+    - EventRequestViaList
+    - EventRequestViaLink
   entities.GrantedReward:
     properties:
       amount:
@@ -1856,6 +2020,8 @@ definitions:
         type: array
       show_active:
         type: boolean
+      show_in_swipe:
+        type: boolean
       sign_in_methods:
         $ref: '#/definitions/services.ExportSignInMethods'
       status:
@@ -1972,8 +2138,6 @@ definitions:
         type: string
       event_id:
         type: string
-      kind:
-        $ref: '#/definitions/entities.EventInviteKind'
       other:
         description: Other is the invitee (an invite sent) or the inviter (one received).
         type: string
@@ -1981,6 +2145,21 @@ definitions:
         type: string
       status:
         $ref: '#/definitions/entities.EventInviteStatus'
+    type: object
+  services.ExportEventJoinRequest:
+    properties:
+      at:
+        type: string
+      decided_at:
+        type: string
+      event:
+        type: string
+      event_id:
+        type: string
+      status:
+        $ref: '#/definitions/entities.EventJoinRequestStatus'
+      via:
+        $ref: '#/definitions/entities.EventJoinRequestVia'
     type: object
   services.ExportEventLike:
     properties:
@@ -2043,6 +2222,11 @@ definitions:
       invites_sent:
         items:
           $ref: '#/definitions/services.ExportEventInvite'
+        type: array
+      join_requests:
+        description: JoinRequests are the requests to join that the user made.
+        items:
+          $ref: '#/definitions/services.ExportEventJoinRequest'
         type: array
       joined:
         items:
@@ -3272,14 +3456,19 @@ paths:
             - $ref: '#/definitions/base.BaseResponse'
             - properties:
                 data:
-                  $ref: '#/definitions/dtov1.EventLinkPreviewResponse'
+                  $ref: '#/definitions/dtov1.EventResponse'
               type: object
+        "404":
+          description: The link was replaced, or the event is gone
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
       security:
       - BearerAuth: []
-      summary: The event an invite link leads to, without using the link
+      summary: The event a share link leads to, as you see it (a visitor if you are
+        not in it)
       tags:
       - events
-  /event-invites/links/{token}/accept:
+  /event-invites/links/{token}/request:
     post:
       parameters:
       - description: Link token
@@ -3295,15 +3484,17 @@ paths:
             - $ref: '#/definitions/base.BaseResponse'
             - properties:
                 data:
-                  $ref: '#/definitions/dtov1.EventJoinedResponse'
+                  $ref: '#/definitions/dtov1.JoinRequestStateDTO'
               type: object
         "409":
-          description: Already used, expired, revoked, or the event is full
+          description: Already in, invited or asked; or errors.code request_cooldown
+            with errors.retry_at
           schema:
             $ref: '#/definitions/base.BaseResponse'
       security:
       - BearerAuth: []
-      summary: Join an event with an invite link (single use)
+      summary: Ask to join the event a share link leads to (public or private); its
+        organizers approve or reject
       tags:
       - events
   /events:
@@ -3320,7 +3511,8 @@ paths:
               type: object
       security:
       - BearerAuth: []
-      summary: 'Your events: invitations, events you take part in, events you organize'
+      summary: 'Event mode: your invitations, events you take part in or organize,
+        and public events to request'
       tags:
       - events
   /events/{id}:
@@ -3347,7 +3539,35 @@ paths:
             $ref: '#/definitions/base.BaseResponse'
       security:
       - BearerAuth: []
-      summary: One event, for its organizers, participants and invitees
+      summary: One event, for its organizers, participants and invitees, and for anyone
+        if it is public
+      tags:
+      - events
+  /events/{id}/chats:
+    get:
+      description: Whether you matched is shown once the event has ended; then only
+        chats with your matches stay open.
+      parameters:
+      - description: Event ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/dtov1.EventChatResponse'
+                  type: array
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Your chats in the event, most recent first
       tags:
       - events
   /events/{id}/comments/{comment_id}:
@@ -3418,29 +3638,6 @@ paths:
       security:
       - BearerAuth: []
       summary: End a running event (organizers); it becomes read-only
-      tags:
-      - events
-  /events/{id}/invite-links:
-    post:
-      parameters:
-      - description: Event ID
-        in: path
-        name: id
-        required: true
-        type: string
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/base.BaseResponse'
-            - properties:
-                data:
-                  $ref: '#/definitions/dtov1.EventInviteLinkResponse'
-              type: object
-      security:
-      - BearerAuth: []
-      summary: Make a single-use invite link (organizers); the URL is shown once
       tags:
       - events
   /events/{id}/invites:
@@ -3525,6 +3722,45 @@ paths:
       summary: Withdraw a pending invite or link (organizers)
       tags:
       - events
+  /events/{id}/match-pairs:
+    get:
+      parameters:
+      - description: Event ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Part of either name
+        in: query
+        name: q
+        type: string
+      - description: Page (from 1)
+        in: query
+        name: page
+        type: integer
+      - description: Page size
+        in: query
+        name: page_size
+        type: integer
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dtov1.EventMatchPairPage'
+              type: object
+        "403":
+          description: Not an organizer
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - BearerAuth: []
+      summary: Every match in the event, for its organizers
+      tags:
+      - events
   /events/{id}/matches:
     get:
       parameters:
@@ -3547,7 +3783,8 @@ paths:
               type: object
       security:
       - BearerAuth: []
-      summary: Your matches in the event, with their chats
+      summary: Your matches in the event, with their chats (empty until the event
+        ends)
       tags:
       - events
   /events/{id}/participants:
@@ -3631,6 +3868,38 @@ paths:
       summary: A participant's profile inside the event
       tags:
       - events
+  /events/{id}/participants/{entity_id}/chat:
+    post:
+      parameters:
+      - description: Event ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Participant's entity ID
+        in: path
+        name: entity_id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dtov1.OpenEventChatResponse'
+              type: object
+        "409":
+          description: The event is not running
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - BearerAuth: []
+      summary: Your chat with a participant, started if needed (no match needed)
+      tags:
+      - events
   /events/{id}/participants/{entity_id}/comments:
     get:
       parameters:
@@ -3712,10 +3981,12 @@ paths:
             $ref: '#/definitions/base.BaseResponse'
       security:
       - BearerAuth: []
-      summary: Take a like back; a match (and its chat) ends with it
+      summary: Take a like back; a match ends with it (the chat stays)
       tags:
       - events
     post:
+      description: 'A mutual like is a match, kept secret until the event ends: the
+        answer is the same either way.'
       parameters:
       - description: Event ID
         in: path
@@ -3731,19 +4002,14 @@ paths:
         "200":
           description: OK
           schema:
-            allOf:
-            - $ref: '#/definitions/base.BaseResponse'
-            - properties:
-                data:
-                  $ref: '#/definitions/dtov1.EventLikeResponse'
-              type: object
+            $ref: '#/definitions/base.BaseResponse'
         "409":
           description: The event is not running
           schema:
             $ref: '#/definitions/base.BaseResponse'
       security:
       - BearerAuth: []
-      summary: Like a participant (once); a mutual like is a match with a chat
+      summary: Like a participant (once)
       tags:
       - events
   /events/{id}/quota:
@@ -3768,6 +4034,128 @@ paths:
       security:
       - BearerAuth: []
       summary: Change the quota, up to the maximum the admin set (organizers)
+      tags:
+      - events
+  /events/{id}/requests:
+    delete:
+      parameters:
+      - description: Event ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - BearerAuth: []
+      summary: Withdraw your pending request to join
+      tags:
+      - events
+    get:
+      parameters:
+      - description: Event ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Name or username (a leading @ is fine)
+        in: query
+        name: q
+        type: string
+      - description: Youngest age
+        in: query
+        name: min_age
+        type: integer
+      - description: Oldest age
+        in: query
+        name: max_age
+        type: integer
+      - description: Gender ID
+        in: query
+        name: gender
+        type: string
+      - description: Page
+        in: query
+        name: page
+        type: integer
+      - description: Page size
+        in: query
+        name: page_size
+        type: integer
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dtov1.JoinRequestPage'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Pending requests to join, oldest first (organizers)
+      tags:
+      - events
+    post:
+      parameters:
+      - description: Event ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dtov1.JoinRequestStateDTO'
+              type: object
+        "409":
+          description: Already in, invited or asked; or errors.code request_cooldown
+            with errors.retry_at
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+      security:
+      - BearerAuth: []
+      summary: Ask to join a public event; its organizers approve or reject
+      tags:
+      - events
+  /events/{id}/requests/decide:
+    post:
+      description: Approved people join at once, oldest request first; past the quota
+        the rest stay pending (full).
+      parameters:
+      - description: Event ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Requests and the answer
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dtov1.DecideRequestsRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dtov1.DecideRequestsResponse'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Approve or reject requests to join (organizers), one or many
       tags:
       - events
   /events/{id}/results:
@@ -3798,6 +4186,53 @@ paths:
       security:
       - BearerAuth: []
       summary: The ranking of an ended event
+      tags:
+      - events
+  /events/{id}/share-link:
+    get:
+      description: Whoever opens the link can request to join; organizers approve
+        them.
+      parameters:
+      - description: Event ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dtov1.EventShareLinkResponse'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: The event's share link (organizers); made on first use
+      tags:
+      - events
+    post:
+      parameters:
+      - description: Event ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/base.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dtov1.EventShareLinkResponse'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: 'Replace the event''s share link (organizers): the old one stops working'
       tags:
       - events
   /events/{id}/start:

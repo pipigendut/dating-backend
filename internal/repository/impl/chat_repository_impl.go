@@ -306,7 +306,10 @@ func (r *chatRepository) EventChatState(ctx context.Context, conversationID, sen
 		       COALESCE(e.status = 'ongoing', false) AS ongoing,
 		       EXISTS (SELECT 1 FROM event_participants p JOIN users u ON u.entity_id = p.entity_id
 		               WHERE p.event_id = c.event_id AND u.id = @sender AND p.removed_at IS NULL) AS sender_in,
-		       COALESCE((SELECT entities_blocked(m.entity1_id, m.entity2_id) FROM event_matches m WHERE m.id = c.event_match_id), false) AS blocked
+		       COALESCE(e.status = 'ended', false) AS ended,
+		       COALESCE(entities_blocked(c.event_entity1_id, c.event_entity2_id), false) AS blocked,
+		       EXISTS (SELECT 1 FROM event_matches m WHERE m.event_id = c.event_id
+		               AND m.entity1_id = c.event_entity1_id AND m.entity2_id = c.event_entity2_id) AS matched
 		FROM conversations c
 		LEFT JOIN events e ON e.id = c.event_id
 		WHERE c.id = @conv`, sql.Named("conv", conversationID), sql.Named("sender", senderID)).Scan(&st).Error

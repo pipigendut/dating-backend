@@ -116,7 +116,10 @@ type ParticipantProfile struct {
 	User      *entities.User
 	EntityID  uuid.UUID
 	LikedByMe bool
-	// Match is set when the viewer and this participant matched.
+	// ConversationID is the viewer's chat with this participant, if any.
+	ConversationID *uuid.UUID
+	// Match is set when the viewer and this participant matched, once the
+	// event has ended: until then matches are a secret.
 	Match *repository.EventMatchRow
 }
 
@@ -144,63 +147,102 @@ func (s *EventService) Profile(ctx context.Context, userID, eventID, entityID uu
 			return nil, err
 		}
 		out.LikedByMe = liked[entityID]
-		if out.Match, err = s.events.MatchBetween(ctx, eventID, v.entityID, entityID); err != nil {
+		if out.ConversationID, err = s.events.ChatBetween(ctx, eventID, v.entityID, entityID); err != nil {
 			return nil, err
+		}
+		if v.event.Status == entities.EventStatusEnded {
+			if out.Match, err = s.events.MatchBetween(ctx, eventID, v.entityID, entityID); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return out, nil
 }
 
-// LikeOutcome is what a like did.
-type LikeOutcome struct {
-	// Matched: this like made a match; ConversationID is its chat.
-	Matched        bool
-	ConversationID uuid.UUID
+// Like likes a participant, once. A mutual like is a match, which nobody is
+// told about until the event ends (NotifyResults): the answer is the same
+// either way.
+func (s *EventService) Like(ctx context.Context, userID, eventID, entityID uuid.UUID) error {
+	v, err := s.participant(ctx, userID, eventID)
+	if err != nil {
+		return err
+	}
+	if entityID == v.entityID {
+		return fmt.Errorf("%w: you cannot like yourself", ErrParticipantNotFound)
+	}
+	if err := s.visibleTarget(ctx, v, entityID); err != nil {
+		return err
+	}
+	res, err := s.events.Like(ctx, eventID, v.entityID, entityID, s.now())
+	if err != nil {
+		return err
+	}
+	if res.Closed {
+		return ErrEventNotOngoing
+	}
+	return nil
 }
 
-// Like likes a participant, once. A mutual like is a match: both are told,
-// and they can chat inside the event.
-func (s *EventService) Like(ctx context.Context, userID, eventID, entityID uuid.UUID) (*LikeOutcome, error) {
+// OpenChat returns the viewer's chat with a participant, starting it if
+// needed: anyone taking part can message anyone else while the event runs.
+func (s *EventService) OpenChat(ctx context.Context, userID, eventID, entityID uuid.UUID) (uuid.UUID, error) {
+	v, err := s.participant(ctx, userID, eventID)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	if entityID == v.entityID {
+		return uuid.Nil, fmt.Errorf("%w: you cannot message yourself", ErrParticipantNotFound)
+	}
+	if err := s.visibleTarget(ctx, v, entityID); err != nil {
+		return uuid.Nil, err
+	}
+	id, closed, err := s.events.OpenChat(ctx, eventID, v.entityID, entityID, s.now())
+	if err != nil {
+		return uuid.Nil, err
+	}
+	if closed {
+		return uuid.Nil, ErrEventNotOngoing
+	}
+	return id, nil
+}
+
+// EventChat is one of the viewer's chats in an event.
+type EventChat struct {
+	repository.EventChatRow
+	// Open: messages can be sent (the event runs, or it ended and the pair
+	// matched).
+	Open bool
+}
+
+// Chats lists the viewer's chats in the event. Whether the pair matched is
+// shown only once the event has ended.
+func (s *EventService) Chats(ctx context.Context, userID, eventID uuid.UUID) ([]EventChat, error) {
 	v, err := s.participant(ctx, userID, eventID)
 	if err != nil {
 		return nil, err
 	}
-	if entityID == v.entityID {
-		return nil, fmt.Errorf("%w: you cannot like yourself", ErrParticipantNotFound)
-	}
-	if err := s.visibleTarget(ctx, v, entityID); err != nil {
-		return nil, err
-	}
-	res, err := s.events.Like(ctx, eventID, v.entityID, entityID, s.now())
+	rows, err := s.events.Chats(ctx, eventID, v.entityID)
 	if err != nil {
 		return nil, err
 	}
-	if res.Closed {
-		return nil, ErrEventNotOngoing
-	}
-	out := &LikeOutcome{}
-	if res.Match != nil {
-		out.Matched, out.ConversationID = true, res.ConversationID
-		s.tellMatch(ctx, v.event, v.entityID, entityID, res.ConversationID)
+	ended := v.event.Status == entities.EventStatusEnded
+	out := make([]EventChat, 0, len(rows))
+	for _, r := range rows {
+		blocked, err := s.blocks.Between(ctx, v.entityID, r.EntityID)
+		if err != nil {
+			return nil, err
+		}
+		if blocked {
+			continue
+		}
+		r.Matched = r.Matched && ended
+		out = append(out, EventChat{EventChatRow: r, Open: v.event.Status == entities.EventStatusOngoing || r.Matched})
 	}
 	return out, nil
 }
 
-func (s *EventService) tellMatch(ctx context.Context, event *entities.Event, a, b, conversationID uuid.UUID) {
-	for _, pair := range [][2]uuid.UUID{{a, b}, {b, a}} {
-		users, err := s.events.EntityUserIDs(ctx, pair[0])
-		if err != nil {
-			log.Printf("[Events] match notice: %v", err)
-			continue
-		}
-		s.notice(ctx, users, "It's a match at "+event.Title+"!",
-			fmt.Sprintf("You and %s liked each other. Say hi!", s.nameOf(pair[1])),
-			map[string]string{"notification_type": "event_match", "event_id": event.ID.String(), "conversation_id": conversationID.String()})
-	}
-}
-
-// Unlike takes a like back. If the pair had matched, the match and its chat
-// end, as after an unmatch.
+// Unlike takes a like back, and the match with it if the pair had matched.
+// Their chat stays.
 func (s *EventService) Unlike(ctx context.Context, userID, eventID, entityID uuid.UUID) error {
 	v, err := s.participant(ctx, userID, eventID)
 	if err != nil {
@@ -221,6 +263,10 @@ func (s *EventService) Matches(ctx context.Context, userID, eventID uuid.UUID) (
 	v, err := s.participant(ctx, userID, eventID)
 	if err != nil {
 		return nil, err
+	}
+	// Matches are a secret until the event ends.
+	if v.event.Status != entities.EventStatusEnded {
+		return []repository.EventMatchRow{}, nil
 	}
 	rows, err := s.events.Matches(ctx, eventID, v.entityID)
 	if err != nil {
@@ -462,18 +508,60 @@ func (s *EventService) Results(ctx context.Context, userID, eventID uuid.UUID, p
 	return out, nil
 }
 
-// NotifyResults tells every participant the ranking is out.
+// MatchPairs lists the event's matches for its organizers, with totals.
+func (s *EventService) MatchPairs(ctx context.Context, organizerID, eventID uuid.UUID, q string, page repository.Page) ([]repository.EventMatchPairRow, int64, repository.EventMatchStats, error) {
+	if _, err := s.organized(ctx, organizerID, eventID); err != nil {
+		return nil, 0, repository.EventMatchStats{}, err
+	}
+	rows, total, err := s.events.MatchPairs(ctx, eventID, q, page)
+	if err != nil {
+		return nil, 0, repository.EventMatchStats{}, err
+	}
+	stats, err := s.events.MatchStats(ctx, eventID)
+	return rows, total, stats, err
+}
+
+// NotifyResults runs once the event has ended: matches are revealed (each
+// matched pair gets a chat that stays open) and every participant is told,
+// with their number of matches if they have any.
 func (s *EventService) NotifyResults(ctx context.Context, eventID uuid.UUID) {
 	event, err := s.events.Get(ctx, eventID)
 	if err != nil {
 		log.Printf("[Events] results notice: %v", err)
 		return
 	}
+	counts, err := s.events.RevealMatches(ctx, eventID, s.now())
+	if err != nil {
+		log.Printf("[Events] revealing matches: %v", err)
+	}
 	users, err := s.events.ParticipantUserIDs(ctx, eventID)
 	if err != nil {
 		log.Printf("[Events] results notice: %v", err)
 		return
 	}
-	s.notice(ctx, users, event.Title+" has ended", "The ranking is out. See where you placed!",
+	matched := map[uuid.UUID]bool{}
+	for entityID, n := range counts {
+		ids, err := s.events.EntityUserIDs(ctx, entityID)
+		if err != nil {
+			log.Printf("[Events] matches notice: %v", err)
+			continue
+		}
+		body := fmt.Sprintf("You have %d matches! See who, and say hi.", n)
+		if n == 1 {
+			body = "You have a match! See who, and say hi."
+		}
+		s.notice(ctx, ids, event.Title+" has ended", body,
+			map[string]string{"notification_type": "event_matches", "event_id": eventID.String()})
+		for _, id := range ids {
+			matched[id] = true
+		}
+	}
+	rest := make([]uuid.UUID, 0, len(users))
+	for _, id := range users {
+		if !matched[id] {
+			rest = append(rest, id)
+		}
+	}
+	s.notice(ctx, rest, event.Title+" has ended", "The ranking is out. See where you placed!",
 		map[string]string{"notification_type": "event_results", "event_id": eventID.String()})
 }

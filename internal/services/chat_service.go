@@ -428,9 +428,9 @@ func (s *chatService) NotifyBlockChange(ctx context.Context, userID, entityID uu
 	}
 }
 
-// requireEventChatOpen refuses messages in an event chat once the event is
-// not running, from someone who no longer takes part, or between people who
-// blocked each other.
+// requireEventChatOpen refuses messages in an event chat from someone who no
+// longer takes part, or between people who blocked each other. A chat is open
+// while the event runs; after it ends, only a matched pair's stays open.
 func (s *chatService) requireEventChatOpen(ctx context.Context, senderID, conversationID uuid.UUID) error {
 	st, err := s.repo.EventChatState(ctx, conversationID, senderID)
 	if err != nil {
@@ -442,7 +442,7 @@ func (s *chatService) requireEventChatOpen(ctx context.Context, senderID, conver
 	if st.Blocked {
 		return ErrBlocked
 	}
-	if !st.Ongoing || !st.SenderIn {
+	if !st.SenderIn || !(st.Ongoing || (st.Ended && st.Matched)) {
 		return ErrEventChatClosed
 	}
 	return nil

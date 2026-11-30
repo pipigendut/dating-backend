@@ -69,7 +69,7 @@ type EventInviteNotificationPayload struct {
 }
 
 // EventNoticePayload is a worded event notification for some users. Data
-// must carry notification_type (event_match, event_comment, event_results)
+// must carry notification_type (event_matches, event_comment, event_results)
 // and event_id.
 type EventNoticePayload struct {
 	UserIDs []uuid.UUID       `json:"user_ids"`

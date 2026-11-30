@@ -66,17 +66,19 @@ func (h *EventHandler) GetParticipant(c *gin.Context) {
 		return
 	}
 	base.OK(c, dtov1.EventProfileResponse{
-		EntityID: p.EntityID, Profile: mapper.ToPublicProfileResponse(p.User, viewer, h.storage), LikedByMe: p.LikedByMe, Match: h.match(p.Match),
+		EntityID: p.EntityID, Profile: mapper.ToPublicProfileResponse(p.User, viewer, h.storage), LikedByMe: p.LikedByMe,
+		ConversationID: p.ConversationID, Match: h.match(p.Match),
 	})
 }
 
 // LikeParticipant godoc
-// @Summary  Like a participant (once); a mutual like is a match with a chat
+// @Summary  Like a participant (once)
+// @Description A mutual like is a match, kept secret until the event ends: the answer is the same either way.
 // @Tags     events
 // @Security BearerAuth
 // @Param    id path string true "Event ID"
 // @Param    entity_id path string true "Participant's entity ID"
-// @Success  200 {object} base.BaseResponse{data=dtov1.EventLikeResponse}
+// @Success  200 {object} base.BaseResponse
 // @Failure  409 {object} base.BaseResponse "The event is not running"
 // @Router   /events/{id}/participants/{entity_id}/like [post]
 func (h *EventHandler) LikeParticipant(c *gin.Context) {
@@ -85,20 +87,103 @@ func (h *EventHandler) LikeParticipant(c *gin.Context) {
 	if !ok {
 		return
 	}
-	out, err := h.events.Like(c.Request.Context(), userID, id, entityID)
+	if err := h.events.Like(c.Request.Context(), userID, id, entityID); err != nil {
+		eventError(c, err)
+		return
+	}
+	base.OK(c, nil)
+}
+
+// OpenChat godoc
+// @Summary  Your chat with a participant, started if needed (no match needed)
+// @Tags     events
+// @Security BearerAuth
+// @Param    id path string true "Event ID"
+// @Param    entity_id path string true "Participant's entity ID"
+// @Success  200 {object} base.BaseResponse{data=dtov1.OpenEventChatResponse}
+// @Failure  409 {object} base.BaseResponse "The event is not running"
+// @Router   /events/{id}/participants/{entity_id}/chat [post]
+func (h *EventHandler) OpenChat(c *gin.Context) {
+	userID := c.MustGet("userID").(uuid.UUID)
+	id, entityID, ok := eventAndEntity(c)
+	if !ok {
+		return
+	}
+	conv, err := h.events.OpenChat(c.Request.Context(), userID, id, entityID)
 	if err != nil {
 		eventError(c, err)
 		return
 	}
-	resp := dtov1.EventLikeResponse{Matched: out.Matched}
-	if out.Matched {
-		resp.ConversationID = &out.ConversationID
+	base.OK(c, dtov1.OpenEventChatResponse{ConversationID: conv})
+}
+
+// ListChats godoc
+// @Summary  Your chats in the event, most recent first
+// @Description Whether you matched is shown once the event has ended; then only chats with your matches stay open.
+// @Tags     events
+// @Security BearerAuth
+// @Param    id path string true "Event ID"
+// @Success  200 {object} base.BaseResponse{data=[]dtov1.EventChatResponse}
+// @Router   /events/{id}/chats [get]
+func (h *EventHandler) ListChats(c *gin.Context) {
+	userID := c.MustGet("userID").(uuid.UUID)
+	id, ok := pathUUID(c, "id")
+	if !ok {
+		return
 	}
-	base.OK(c, resp)
+	rows, err := h.events.Chats(c.Request.Context(), userID, id)
+	if err != nil {
+		eventError(c, err)
+		return
+	}
+	out := make([]dtov1.EventChatResponse, 0, len(rows))
+	for i := range rows {
+		r := &rows[i]
+		out = append(out, dtov1.EventChatResponse{
+			ConversationID: r.ConversationID, Person: h.card(&r.EventPersonRow), LastMessage: r.LastMessage,
+			LastMessageAt: r.LastMessageAt, Matched: r.Matched, Open: r.Open,
+		})
+	}
+	base.OK(c, out)
+}
+
+// ListMatchPairs godoc
+// @Summary  Every match in the event, for its organizers
+// @Tags     events
+// @Security BearerAuth
+// @Param    id path string true "Event ID"
+// @Param    q query string false "Part of either name"
+// @Param    page query int false "Page (from 1)"
+// @Param    page_size query int false "Page size"
+// @Success  200 {object} base.BaseResponse{data=dtov1.EventMatchPairPage}
+// @Failure  403 {object} base.BaseResponse "Not an organizer"
+// @Router   /events/{id}/match-pairs [get]
+func (h *EventHandler) ListMatchPairs(c *gin.Context) {
+	userID := c.MustGet("userID").(uuid.UUID)
+	id, ok := pathUUID(c, "id")
+	if !ok {
+		return
+	}
+	page := pageOf(c)
+	rows, total, stats, err := h.events.MatchPairs(c.Request.Context(), userID, id, c.Query("q"), page)
+	if err != nil {
+		eventError(c, err)
+		return
+	}
+	items := make([]dtov1.EventMatchPair, 0, len(rows))
+	for i := range rows {
+		items = append(items, dtov1.EventMatchPair{
+			MatchID: rows[i].MatchID, MatchedAt: rows[i].MatchedAt, A: h.card(&rows[i].A), B: h.card(&rows[i].B),
+		})
+	}
+	base.OK(c, dtov1.EventMatchPairPage{
+		Items: items, Page: page.Number, PageSize: page.Size, Total: total,
+		Matches: stats.Matches, WithMatch: stats.WithMatch, Participants: stats.Participants,
+	})
 }
 
 // UnlikeParticipant godoc
-// @Summary  Take a like back; a match (and its chat) ends with it
+// @Summary  Take a like back; a match ends with it (the chat stays)
 // @Tags     events
 // @Security BearerAuth
 // @Param    id path string true "Event ID"
@@ -119,7 +204,7 @@ func (h *EventHandler) UnlikeParticipant(c *gin.Context) {
 }
 
 // ListMatches godoc
-// @Summary  Your matches in the event, with their chats
+// @Summary  Your matches in the event, with their chats (empty until the event ends)
 // @Tags     events
 // @Security BearerAuth
 // @Param    id path string true "Event ID"

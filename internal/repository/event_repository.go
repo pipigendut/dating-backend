@@ -85,10 +85,11 @@ type EventRepository interface {
 	EntityUserIDs(ctx context.Context, entityID uuid.UUID) ([]uuid.UUID, error)
 
 	// Like records liker liking liked. A like that makes the pair mutual
-	// creates their match and its chat, in the same transaction.
+	// records their match, in the same transaction. Matches stay secret until
+	// the event ends (RevealMatches).
 	Like(ctx context.Context, eventID, liker, liked uuid.UUID, at time.Time) (LikeResult, error)
-	// Unlike removes a like; if the pair had matched, the match goes and its
-	// chat ends (hidden for both, messages kept like after an unmatch).
+	// Unlike removes a like, and the pair's match with it. Their chat stays:
+	// chats don't depend on matches.
 	Unlike(ctx context.Context, eventID, liker, liked uuid.UUID, at time.Time) (UnlikeResult, error)
 	// LikedBy returns which of the given entities liker liked.
 	LikedBy(ctx context.Context, eventID, liker uuid.UUID, entityIDs []uuid.UUID) (map[uuid.UUID]bool, error)
@@ -96,6 +97,22 @@ type EventRepository interface {
 	MatchBetween(ctx context.Context, eventID, a, b uuid.UUID) (*EventMatchRow, error)
 	// Matches lists an entity's matches in the event, newest first.
 	Matches(ctx context.Context, eventID, entityID uuid.UUID) ([]EventMatchRow, error)
+	// RevealMatches gives every matched pair a chat (if they had none) once
+	// the event has ended, and returns how many matches each entity has.
+	RevealMatches(ctx context.Context, eventID uuid.UUID, at time.Time) (map[uuid.UUID]int, error)
+	// MatchPairs lists the event's matches for its organizers, newest first;
+	// q narrows it to pairs where either name contains it.
+	MatchPairs(ctx context.Context, eventID uuid.UUID, q string, page Page) ([]EventMatchPairRow, int64, error)
+	// MatchStats counts the event's matches and the participants who have one.
+	MatchStats(ctx context.Context, eventID uuid.UUID) (EventMatchStats, error)
+
+	// OpenChat returns the pair's chat, starting it if they have none. Only
+	// while the event runs (Closed otherwise).
+	OpenChat(ctx context.Context, eventID, a, b uuid.UUID, at time.Time) (uuid.UUID, bool, error)
+	// ChatBetween is the pair's chat, if they have one.
+	ChatBetween(ctx context.Context, eventID, a, b uuid.UUID) (*uuid.UUID, error)
+	// Chats lists an entity's chats in the event, most recent first.
+	Chats(ctx context.Context, eventID, entityID uuid.UUID) ([]EventChatRow, error)
 
 	CreateComment(ctx context.Context, comment *entities.EventComment) error
 	GetComment(ctx context.Context, id uuid.UUID) (*entities.EventComment, error)
@@ -105,6 +122,8 @@ type EventRepository interface {
 	// ListEventComments returns every comment of the event, newest first, for
 	// moderation (deleted ones included).
 	ListEventComments(ctx context.Context, eventID uuid.UUID, page Page) ([]EventCommentRow, int64, error)
+	// DeleteComment deletes a comment and, for a top-level one, its replies,
+	// in one transaction. It reports whether the comment was still there.
 	DeleteComment(ctx context.Context, id uuid.UUID, byUser, byAdmin *uuid.UUID, at time.Time) (bool, error)
 
 	// Results returns the frozen ranking, by rank.
@@ -118,18 +137,42 @@ type LikeResult struct {
 	Closed bool
 	// Created: a new like (false when it already existed).
 	Created bool
-	// Match is set when this like made a new match.
-	Match          *entities.EventMatch
-	ConversationID uuid.UUID
+	// Matched: this like made a new match (kept from the participants until
+	// the event ends).
+	Matched bool
 }
 
 type UnlikeResult struct {
 	// Closed: the event is not running (nothing was changed).
 	Closed  bool
 	Removed bool
-	// MatchEnded: the pair had matched; the match and its chat ended.
-	MatchEnded     bool
+	// MatchEnded: the pair had matched; the match is gone.
+	MatchEnded bool
+}
+
+// EventChatRow is one of a participant's chats in an event.
+type EventChatRow struct {
+	EventPersonRow
 	ConversationID uuid.UUID
+	LastMessage    string
+	LastMessageAt  *time.Time
+	// Matched: the pair matched (shown only once the event has ended).
+	Matched bool
+}
+
+// EventMatchPairRow is a match, for the organizers.
+type EventMatchPairRow struct {
+	MatchID   uuid.UUID
+	MatchedAt time.Time
+	A, B      EventPersonRow `gorm:"-"`
+}
+
+// EventMatchStats sums up an event's matches.
+type EventMatchStats struct {
+	Matches int64
+	// WithMatch: participants with at least one match.
+	WithMatch    int64
+	Participants int64
 }
 
 // EventPersonRow is someone in an event, with what lists show.
