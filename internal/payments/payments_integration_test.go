@@ -155,13 +155,17 @@ func TestCreateOrder(t *testing.T) {
 	gone := f.method("gone", entities.MethodGroupEwallet, entities.Platforms{entities.PlatformWeb}, unconfigured, "gopay", 0, 0, true)
 	refused("a provider without an adapter", ErrMethodUnavailable, premium, gone.Code, entities.PlatformWeb)
 
-	// The gateway refuses: the order is failed, not left pending.
+	// The gateway refuses: no order is kept (none in the history), neither
+	// pending nor failed.
+	count := func() (n int64) {
+		f.db.Model(&entities.Order{}).Where("user_id = ?", u.ID).Count(&n)
+		return n
+	}
+	before := count()
 	f.gw.failCharge = true
 	refused("a charge the gateway refuses", ErrChargeFailed, premium, f.qris.Code, entities.PlatformWeb)
-	var failed entities.Order
-	f.db.Where("user_id = ? AND status = ?", u.ID, entities.OrderFailed).First(&failed)
-	if failed.FailureReason == nil {
-		t.Error("the refused charge's order is not failed with a reason")
+	if kept := count() - before; kept != 0 {
+		t.Errorf("%d order(s) kept for a refused charge", kept)
 	}
 }
 

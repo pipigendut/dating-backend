@@ -178,11 +178,12 @@ func (s *Service) CreateOrder(ctx context.Context, userID uuid.UUID, productCode
 	}
 	checkout, ref, expiresAt, err := gateway.Charge(ctx, ChargeRequest{Order: order, Channel: support.ProviderChannel, Customer: customer})
 	if err != nil {
+		// The provider never took it (refused, unreachable): the user got
+		// nothing to pay with, so there is no order to keep. An order fails
+		// only when its provider says so (a notification).
 		log.Printf("[Payments] %s did not charge order %s: %v", method.Provider.Code, order.Number, err)
-		reason := "the provider did not accept the charge"
-		if uerr := db.Model(order).Where("status = ?", entities.OrderPending).
-			UpdateColumns(map[string]any{"status": entities.OrderFailed, "failure_reason": reason, "updated_at": s.now()}).Error; uerr != nil {
-			return nil, uerr
+		if derr := db.Unscoped().Delete(order).Error; derr != nil {
+			return nil, derr
 		}
 		return nil, ErrChargeFailed
 	}

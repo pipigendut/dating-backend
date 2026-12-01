@@ -127,8 +127,8 @@ var (
 	ErrStoreMethod      = errors.New("buy this in the app store")
 	ErrPlatformRequired = errors.New("the client platform is required")
 	ErrOrderNotFound    = errors.New("order not found")
-	// ErrChargeFailed: the gateway did not take the order; the order is
-	// marked failed.
+	// ErrChargeFailed: the gateway did not take the order; nothing is kept
+	// of it.
 	ErrChargeFailed = errors.New("the payment could not be started; try again or pick another method")
 )
 
