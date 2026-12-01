@@ -170,24 +170,6 @@ func SetRenewal(tx *gorm.DB, userID uuid.UUID, now time.Time, renews bool, belon
 	return true, tx.Model(current).UpdateColumns(map[string]any{"renews": renews, "updated_at": now}).Error
 }
 
-// ShortenSubscription takes days off the end of the user's running
-// subscription: what a refunded pass gave. It ends now at the earliest.
-func ShortenSubscription(tx *gorm.DB, userID uuid.UUID, days int, now time.Time) error {
-	current, err := lockSubscription(tx, userID)
-	if err != nil || current == nil || !runs(current, now) {
-		return err
-	}
-	end := current.ExpiredAt.AddDate(0, 0, -days)
-	if end.Before(now) {
-		end = now
-	}
-	// Days carried past a store period are the first to go: a renewal
-	// would otherwise give them back.
-	return tx.Model(current).UpdateColumns(map[string]any{
-		"expired_at": end, "carried_days": max(0, current.CarriedDays-days), "updated_at": now,
-	}).Error
-}
-
 // WorthDays is how many days of a plan an amount is worth, by the price per
 // day of its monthly web product (rounded to the nearest day). It is 0 when
 // the plan has no such price.

@@ -247,7 +247,7 @@ func TestAmountMismatchGrantsNothing(t *testing.T) {
 	}
 }
 
-func TestFailedExpiredAndRefunded(t *testing.T) {
+func TestFailedExpiredAndGatewayRefunds(t *testing.T) {
 	f := newFixture(t)
 	u := f.user("unlucky")
 
@@ -266,37 +266,26 @@ func TestFailedExpiredAndRefunded(t *testing.T) {
 	if e := f.event("evt-late", f.gateway); e.Error == nil || !strings.Contains(*e.Error, "cannot become paid") {
 		t.Fatalf("late event %+v", e)
 	}
-	// Only a paid order can be refunded.
-	f.notify("evt-rf0", failed, entities.OrderRefunded, nil)
-	if f.reload(failed).Status != entities.OrderFailed {
-		t.Fatal("a failed order was refunded")
-	}
-
-	// Refunds take back what was given: crushes left, never below zero...
+	// Web purchases are not refunded: a refund made at the gateway anyway
+	// is only noted, and what was bought stays.
 	crushes := f.order(u, "crush_10")
 	f.notify("evt-c", crushes, entities.OrderPaid, amount(15000))
-	f.db.Model(&entities.UserConsumable{}).Where("user_id = ? AND item_type = 'crush'", u.ID).Update("amount", 4)
-	f.notify("evt-c-rf", crushes, entities.OrderRefunded, nil)
-	if got := f.reload(crushes); got.Status != entities.OrderRefunded || got.RefundedAt == nil {
-		t.Fatalf("refunded order %+v", got)
-	}
-	if n := f.balance(u, "crush"); n != 0 {
-		t.Fatalf("crushes after the refund = %d, want 0", n)
-	}
-
-	// ...and the pass's days.
-	pass1 := f.order(u, "premium_30")
-	f.notify("evt-p1", pass1, entities.OrderPaid, amount(20000))
-	pass2 := f.order(u, "premium_30")
-	f.notify("evt-p2", pass2, entities.OrderPaid, amount(20000))
+	pass := f.order(u, "premium_30")
+	f.notify("evt-p", pass, entities.OrderPaid, amount(20000))
 	until := f.subscription(u).ExpiredAt
-	f.notify("evt-p1-rf", pass1, entities.OrderRefunded, nil)
-	if s := f.subscription(u); !approx(s.ExpiredAt, until.AddDate(0, 0, -30)) {
-		t.Fatalf("after one refund: until %v, want %v", s.ExpiredAt, until.AddDate(0, 0, -30))
+	f.notify("evt-c-rf", crushes, entities.OrderRefunded, nil)
+	f.notify("evt-p-rf", pass, entities.OrderRefunded, nil)
+	if f.reload(crushes).Status != entities.OrderPaid || f.reload(pass).Status != entities.OrderPaid {
+		t.Fatal("a web order became refunded")
 	}
-	f.notify("evt-p2-rf", pass2, entities.OrderRefunded, nil)
-	if s := f.subscription(u); s.ExpiredAt.After(time.Now()) {
-		t.Fatalf("after both refunds the subscription still runs until %v", s.ExpiredAt)
+	if n := f.balance(u, "crush"); n != 10 {
+		t.Fatalf("crushes after a gateway refund = %d, want 10", n)
+	}
+	if s := f.subscription(u); !s.ExpiredAt.Equal(until) {
+		t.Fatalf("pass after a gateway refund ends %v, want %v", s.ExpiredAt, until)
+	}
+	if e := f.event("evt-p-rf", f.gateway); e.Error == nil || !strings.Contains(*e.Error, "not refunded") {
+		t.Fatalf("gateway refund event %+v", e)
 	}
 }
 
@@ -419,9 +408,8 @@ func TestReportCountsEveryChannel(t *testing.T) {
 
 	web := f.order(u, "premium_30")
 	f.notify("r-1", web, entities.OrderPaid, amount(20000))
-	refunded := f.order(u, "crush_10")
-	f.notify("r-2", refunded, entities.OrderPaid, amount(15000))
-	f.notify("r-3", refunded, entities.OrderRefunded, nil)
+	crushes := f.order(u, "crush_10")
+	f.notify("r-2", crushes, entities.OrderPaid, amount(15000))
 	f.order(u, "crush_10") // pending: not a sale
 	f.storeEvent(fakeStoreEvent{ID: "r-4", Kind: "purchase", User: u.ID.String(), Platform: "ios", Product: *f.products["premium_30"].AppleProductID, Tx: "r-tx"})
 
@@ -439,7 +427,7 @@ func TestReportCountsEveryChannel(t *testing.T) {
 		return ReportRow{}
 	}
 	gw := row(report.ByProvider, f.gw.code)
-	if gw.Count != 2 || gw.Gross != 35000 || gw.RefundCount != 1 || gw.Refunded != 15000 || gw.Fee != 245 || gw.Net != 34755 {
+	if gw.Count != 2 || gw.Gross != 35000 || gw.RefundCount != 0 || gw.Refunded != 0 || gw.Fee != 245 || gw.Net != 34755 {
 		t.Errorf("gateway row %+v", gw)
 	}
 	st := row(report.ByProvider, f.store.code)

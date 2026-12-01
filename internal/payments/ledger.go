@@ -152,10 +152,10 @@ func (s *Service) applyNotification(ctx context.Context, provider *entities.Paym
 			}
 			return out, s.grant(tx, &order, nil, now)
 		case entities.OrderRefunded:
-			if err := s.setStatus(tx, &order, entities.OrderRefunded, map[string]any{"refunded_at": now}); err != nil {
-				return outcome{}, err
-			}
-			return out, s.revokePass(tx, &order, now)
+			// Web purchases are not refunded (Terms of Service): a refund
+			// made at the gateway anyway changes nothing here.
+			out.err = fmt.Sprintf("ignored: web purchases are not refunded; the order stays %s", order.Status)
+			return out, nil
 		default:
 			updates := map[string]any{}
 			if n.Status == entities.OrderFailed {
@@ -234,35 +234,6 @@ func (s *Service) grant(tx *gorm.DB, order *entities.Order, until *time.Time, no
 		return services.GrantConsumable(tx, order.UserID, order.Product.ItemType, order.Product.Amount)
 	}
 	return fmt.Errorf("order %s is of unknown kind %q", order.Number, order.Product.Kind)
-}
-
-// revokePass takes back what a refunded web order gave: its days, or what is
-// left of its items. Only what the money refunded paid for is taken back:
-// an upgrade gives back the days its payment bought (not those its credit
-// did), and a pass whose worth an upgrade used as credit takes that credit's
-// days off the plan it upgraded to.
-func (s *Service) revokePass(tx *gorm.DB, order *entities.Order, now time.Time) error {
-	switch order.Product.Kind {
-	case entities.ProductSubscription:
-		if order.Days != nil {
-			return services.ShortenSubscription(tx, order.UserID, int(order.Amount/dayWorth(order)), now)
-		}
-		var upgrades []entities.Order
-		if err := tx.Where("credit_order_id = ? AND status = ?", order.ID, entities.OrderPaid).Find(&upgrades).Error; err != nil {
-			return err
-		}
-		if len(upgrades) > 0 {
-			days := 0
-			for i := range upgrades {
-				days += int(upgrades[i].Credit / dayWorth(&upgrades[i]))
-			}
-			return services.ShortenSubscription(tx, order.UserID, days, now)
-		}
-		return services.ShortenSubscription(tx, order.UserID, order.Product.Days, now)
-	case entities.ProductConsumable:
-		return services.RevokeConsumable(tx, order.UserID, order.Product.ItemType, order.Product.Amount)
-	}
-	return nil
 }
 
 // carriedDays is what is left of a running plan not billed by a store,

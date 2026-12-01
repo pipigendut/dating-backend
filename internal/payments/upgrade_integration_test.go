@@ -83,32 +83,6 @@ func TestUpgradeTakesTheRemainingWorthOff(t *testing.T) {
 	if sub.PlanID != f.plans["ultimate"].ID || !approx(sub.ExpiredAt, time.Now().AddDate(0, 0, 30)) || !approx(sub.StartedAt, time.Now()) {
 		t.Fatalf("after the upgrade: %+v", sub)
 	}
-
-	// Refunding the upgrade gives back only what its payment bought (about
-	// 20 of the 30 days); the credit's days stay.
-	f.notify("refund-up", o, entities.OrderRefunded, nil)
-	if sub := f.subscription(u); !approx(sub.ExpiredAt, time.Now().AddDate(0, 0, 10)) {
-		t.Fatalf("after refunding the upgrade: ends %v, want in about 10 days", sub.ExpiredAt)
-	}
-}
-
-// A refunded pass whose worth an upgrade used takes that credit back.
-func TestRefundingACreditedPass(t *testing.T) {
-	f := newFixture(t)
-	u := f.user("cred")
-	pass := f.paidPass(u, "premium_30", 20000)
-	f.endsIn(u, 15*day)
-	up := f.order(u, "ultimate_30")
-	f.notify("paid-up", up, entities.OrderPaid, amount(up.Amount))
-
-	f.notify("refund-pass", pass, entities.OrderRefunded, nil)
-	// The credit (just under 10 000) was about 10 days of Ultimate; what
-	// comes off is rounded down, in the user's favour: 20 or 21 days left.
-	sub := f.subscription(u)
-	left := time.Until(sub.ExpiredAt)
-	if sub.PlanID != f.plans["ultimate"].ID || left < 20*day-time.Minute || left > 21*day+time.Minute {
-		t.Fatalf("after refunding the credited pass: %v for %v, want Ultimate for 20 or 21 days", sub.PlanID, left)
-	}
 }
 
 // A pass worth the whole price or more converts into days: nothing to pay.
