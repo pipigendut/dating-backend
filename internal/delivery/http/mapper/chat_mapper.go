@@ -23,14 +23,13 @@ func ToMessageResponse(m *entities.Message, currentUserID uuid.UUID, storage Sto
 
 	if m.Media != nil && storage != nil {
 		resp.Media = &dtov1.MediaResponse{
-			ID:         m.Media.ID,
-			Kind:       string(m.Media.Kind),
-			MimeType:   m.Media.MimeType,
-			SizeBytes:  m.Media.SizeBytes,
-			URL:        storage.MediaURL(m.Media),
-			Width:      m.Media.Width,
-			Height:     m.Media.Height,
-			DurationMs: m.Media.DurationMs,
+			ID:        m.Media.ID,
+			Kind:      string(m.Media.Kind),
+			MimeType:  m.Media.MimeType,
+			SizeBytes: m.Media.SizeBytes,
+			URL:       storage.MediaURL(m.Media),
+			Width:     m.Media.Width,
+			Height:    m.Media.Height,
 		}
 	}
 

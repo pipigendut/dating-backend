@@ -81,9 +81,9 @@ var (
 	// ErrTooManyMessages: the sender passed a chat message limit. The error
 	// returned is a *TooManyMessagesError, which says when to try again.
 	ErrTooManyMessages = errors.New("you are sending messages too fast")
-	// ErrPhotosNeedPlan: photos and videos in chats come with a subscription
+	// ErrPhotosNeedPlan: photos in chats come with a subscription
 	// (FeatureSendPhotos).
-	ErrPhotosNeedPlan  = errors.New("Sending photos and videos is for subscribers") //nolint:staticcheck // ST1005: user-facing text
+	ErrPhotosNeedPlan  = errors.New("Sending photos is for subscribers") //nolint:staticcheck // ST1005: user-facing text
 	ErrEventNotOngoing = errors.New("this is only possible while the event is running")
 	// ErrOrganizesOngoingEvent: an organizer cannot delete their account while
 	// an event they organize is running.

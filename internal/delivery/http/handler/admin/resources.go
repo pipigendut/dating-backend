@@ -394,7 +394,7 @@ func (h *Handler) DeleteVerificationSelfie(c *gin.Context) {
 // @Tags     admin-media
 // @Security AdminBearer
 // @Param    purpose query string false "profile_photo, chat_attachment, verification_selfie, announcement_image or event_cover"
-// @Param    kind query string false "image, gif or video"
+// @Param    kind query string false "image or gif"
 // @Param    owner_id query string false "User ID"
 // @Param    page query int false "Page" default(1)
 // @Param    page_size query int false "Page size" default(20)

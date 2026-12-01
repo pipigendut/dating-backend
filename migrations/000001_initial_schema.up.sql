@@ -377,7 +377,6 @@ CREATE TABLE media (
     size_bytes bigint DEFAULT 0 NOT NULL,
     width integer,
     height integer,
-    duration_ms integer,
     attached_at timestamp with time zone,
     blurred_preview text DEFAULT ''::text NOT NULL
 );

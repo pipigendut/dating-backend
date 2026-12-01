@@ -9,7 +9,6 @@ type CreateMediaUploadRequest struct {
 
 // CompleteMediaUploadRequest carries optional metadata measured by the client.
 type CompleteMediaUploadRequest struct {
-	Width      *int `json:"width"`
-	Height     *int `json:"height"`
-	DurationMs *int `json:"duration_ms"`
+	Width  *int `json:"width"`
+	Height *int `json:"height"`
 }

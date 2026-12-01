@@ -144,7 +144,7 @@ func (d *fakeDriver) Delete(_ context.Context, key string) error {
 // Minimal byte sequences the content sniffer recognises.
 var (
 	jpegBytes = append([]byte{0xFF, 0xD8, 0xFF, 0xE0}, bytes.Repeat([]byte{0}, 64)...)
-	mp4Bytes  = append([]byte{0, 0, 0, 0x18, 'f', 't', 'y', 'p', 'm', 'p', '4', '2'}, bytes.Repeat([]byte{0}, 64)...)
+	gifBytes  = append([]byte("GIF89a"), bytes.Repeat([]byte{0}, 64)...)
 	htmlBytes = []byte("<html><body>not an image</body></html>")
 )
 
@@ -207,7 +207,9 @@ func TestCreateUploadAppliesPolicy(t *testing.T) {
 		{"profile photo jpeg", &user, CreateUploadInput{entities.MediaPurposeProfilePhoto, "image/jpeg", 1000}, nil},
 		{"mime parameters and case are normalised", &user, CreateUploadInput{entities.MediaPurposeProfilePhoto, "Image/JPEG; charset=binary", 1000}, nil},
 		{"anonymous profile photo is allowed", nil, CreateUploadInput{entities.MediaPurposeProfilePhoto, "image/png", 1000}, nil},
-		{"chat video", &user, CreateUploadInput{entities.MediaPurposeChatAttachment, "video/mp4", 5 * megabyte}, nil},
+		{"chat photo", &user, CreateUploadInput{entities.MediaPurposeChatAttachment, "image/jpeg", 5 * megabyte}, nil},
+		{"chat video is refused", &user, CreateUploadInput{entities.MediaPurposeChatAttachment, "video/mp4", 1000}, ErrUnsupportedMediaType},
+		{"chat attachment over 10 MB", &user, CreateUploadInput{entities.MediaPurposeChatAttachment, "image/jpeg", 10*megabyte + 1}, ErrMediaTooLarge},
 		{"chat gif", &user, CreateUploadInput{entities.MediaPurposeChatAttachment, "image/gif", 1000}, nil},
 		{"video is not a profile photo", &user, CreateUploadInput{entities.MediaPurposeProfilePhoto, "video/mp4", 1000}, ErrUnsupportedMediaType},
 		{"executable is rejected", &user, CreateUploadInput{entities.MediaPurposeChatAttachment, "application/x-msdownload", 1000}, ErrUnsupportedMediaType},
@@ -254,14 +256,14 @@ func TestUploadRoutesByVisibility(t *testing.T) {
 		t.Fatalf("public URL = %q, want %q", got, want)
 	}
 
-	video := f.upload(t, &user, entities.MediaPurposeChatAttachment, "video/mp4", mp4Bytes)
-	if video.Storage != "priv" || video.Visibility != entities.MediaVisibilityPrivate || video.Kind != entities.MediaKindVideo {
-		t.Fatalf("chat video stored as %s (%s, %s), want the private storage", video.Storage, video.Visibility, video.Kind)
+	attachment := f.upload(t, &user, entities.MediaPurposeChatAttachment, "image/gif", gifBytes)
+	if attachment.Storage != "priv" || attachment.Visibility != entities.MediaVisibilityPrivate || attachment.Kind != entities.MediaKindGIF {
+		t.Fatalf("chat attachment stored as %s (%s, %s), want the private storage", attachment.Storage, attachment.Visibility, attachment.Kind)
 	}
-	if !strings.HasPrefix(video.ObjectKey, "private/chat_attachment/") {
-		t.Fatalf("chat video key = %s, want it under private/", video.ObjectKey)
+	if !strings.HasPrefix(attachment.ObjectKey, "private/chat_attachment/") || !strings.HasSuffix(attachment.ObjectKey, ".gif") {
+		t.Fatalf("chat attachment key = %s, want it under private/, as a .gif", attachment.ObjectKey)
 	}
-	if url := f.svc.MediaURL(video); !strings.Contains(url, "/signed/") {
+	if url := f.svc.MediaURL(attachment); !strings.Contains(url, "/signed/") {
 		t.Fatalf("private media URL = %q, want a signed URL", url)
 	}
 }
@@ -414,7 +416,7 @@ func TestAttach(t *testing.T) {
 
 	t.Run("media uploaded for another purpose is refused", func(t *testing.T) {
 		f := newMediaFixture()
-		media := f.upload(t, &user, entities.MediaPurposeChatAttachment, "video/mp4", mp4Bytes)
+		media := f.upload(t, &user, entities.MediaPurposeChatAttachment, "image/jpeg", jpegBytes)
 		if _, err := f.svc.Attach(ctx, media.ID, user, entities.MediaPurposeProfilePhoto); !errors.Is(err, ErrInvalidMedia) {
 			t.Fatalf("err = %v, want ErrInvalidMedia", err)
 		}
@@ -553,8 +555,8 @@ func TestPurgeUnused(t *testing.T) {
 	// Two chat attachments attached long ago: one whose message still exists,
 	// one whose message was deleted with its conversation.
 	longAgo := time.Now().Add(-72 * time.Hour)
-	inMessage := f.upload(t, &user, entities.MediaPurposeChatAttachment, "video/mp4", mp4Bytes)
-	orphaned := f.upload(t, &user, entities.MediaPurposeChatAttachment, "video/mp4", mp4Bytes)
+	inMessage := f.upload(t, &user, entities.MediaPurposeChatAttachment, "image/jpeg", jpegBytes)
+	orphaned := f.upload(t, &user, entities.MediaPurposeChatAttachment, "image/gif", gifBytes)
 	for _, id := range []uuid.UUID{inMessage.ID, orphaned.ID} {
 		f.repo.rows[id].AttachedAt = &longAgo
 		f.repo.rows[id].CreatedAt = old
@@ -616,7 +618,7 @@ func TestBlurredPreviewIsMadeOnceAndKept(t *testing.T) {
 		t.Fatalf("second call: %q, %v; want the stored preview", again, err)
 	}
 
-	if p, err := f.svc.BlurredPreview(ctx, &entities.Media{Kind: entities.MediaKindVideo, Status: entities.MediaStatusReady}); p != "" || err != nil {
-		t.Fatalf("a video got a preview: %q, %v", p, err)
+	if p, err := f.svc.BlurredPreview(ctx, &entities.Media{Kind: entities.MediaKindGIF, Status: entities.MediaStatusReady}); p != "" || err != nil {
+		t.Fatalf("a GIF got a preview: %q, %v", p, err)
 	}
 }

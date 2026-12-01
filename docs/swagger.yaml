@@ -140,8 +140,6 @@ definitions:
     type: object
   dtov1.CompleteMediaUploadRequest:
     properties:
-      duration_ms:
-        type: integer
       height:
         type: integer
       width:
@@ -887,8 +885,6 @@ definitions:
     type: object
   dtov1.MediaResponse:
     properties:
-      duration_ms:
-        type: integer
       height:
         type: integer
       id:
@@ -1893,13 +1889,11 @@ definitions:
     - text
     - image
     - gif
-    - video
     type: string
     x-enum-varnames:
     - MessageTypeText
     - MessageTypeImage
     - MessageTypeGif
-    - MessageTypeVideo
   entities.OrderStatus:
     enum:
     - pending

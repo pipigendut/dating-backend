@@ -471,8 +471,6 @@ definitions:
     properties:
       created_at:
         type: string
-      duration_ms:
-        type: integer
       height:
         type: integer
       id:
@@ -1652,15 +1650,40 @@ definitions:
     type: object
   admindto.SubscriptionResponse:
     properties:
+      carried_days:
+        description: |-
+          CarriedDays run on after the store's billing period (what was left of
+          the plan it replaced, days bought on the web); PeriodEndsAt is when
+          that period ends. ExpiredAt includes them.
+        type: integer
       expired_at:
         type: string
       is_active:
         type: boolean
+      order_id:
+        type: string
+      period_ends_at:
+        type: string
       plan_id:
         type: string
       plan_name:
         type: string
+      reminded_for:
+        description: RemindedFor is the end the user was last reminded of.
+        type: string
+      renews:
+        type: boolean
+      source:
+        description: |-
+          Source: paid, promo or admin; OrderID the order it comes from, when
+          paid.
+        type: string
       started_at:
+        type: string
+      store:
+        description: |-
+          Store bills it (ios, android), absent for a web pass, a promo or an
+          admin grant; Renews whether that store renews it.
         type: string
     type: object
   admindto.TestEmailRequest:
@@ -3440,7 +3463,7 @@ paths:
         in: query
         name: purpose
         type: string
-      - description: image, gif or video
+      - description: image or gif
         in: query
         name: kind
         type: string

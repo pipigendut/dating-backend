@@ -59,7 +59,7 @@ type MessageLimiter interface {
 // are in internal/ratelimit/defaults.go.
 var chatMessageScopes = []string{"chat-message", "chat-message-hour"}
 
-// FeatureSendPhotos is the plan feature for sending photos and videos in
+// FeatureSendPhotos is the plan feature for sending photos in
 // chats; GIFs and text are for everyone.
 const FeatureSendPhotos = "send_photos"
 
@@ -81,7 +81,7 @@ type chatService struct {
 }
 
 // NewChatService builds the chat service. plans decides who may send photos
-// and videos (FeatureSendPhotos); nil lets everyone (tests).
+// (FeatureSendPhotos); nil lets everyone (tests).
 func NewChatService(repo repository.ChatRepository, userRepo repository.UserRepository, swipeRepo repository.SwipeRepository, redisRepo repository.RedisRepository, notifySvc NotificationService, hub localBroadcaster, media chatMedia, limiter MessageLimiter, plans planFeatures) ChatService {
 	return &chatService{
 		plans:     plans,
@@ -241,7 +241,7 @@ func (s *chatService) SendMessage(ctx context.Context, senderID, conversationID 
 }
 
 // messageAttachment validates a message's shape for its type and, for image
-// and video messages, claims the uploaded media for the sender. It returns nil
+// messages, claims the uploaded media for the sender. It returns nil
 // media for message types that carry none.
 func (s *chatService) messageAttachment(ctx context.Context, senderID uuid.UUID, messageType entities.MessageType, content string, mediaID *uuid.UUID) (*entities.Media, error) {
 	switch messageType {
@@ -264,7 +264,7 @@ func (s *chatService) messageAttachment(ctx context.Context, senderID uuid.UUID,
 		}
 		return nil, nil
 
-	case entities.MessageTypeImage, entities.MessageTypeVideo:
+	case entities.MessageTypeImage:
 		if mediaID == nil {
 			return nil, fmt.Errorf("%w: media_id is required for %s messages", ErrInvalidMessage, messageType)
 		}
@@ -284,9 +284,8 @@ func (s *chatService) messageAttachment(ctx context.Context, senderID uuid.UUID,
 		if err != nil {
 			return nil, err
 		}
-		isVideo := media.Kind == entities.MediaKindVideo
-		if (messageType == entities.MessageTypeVideo) != isVideo {
-			return nil, fmt.Errorf("%w: media is a %s, not a %s", ErrInvalidMessage, media.Kind, messageType)
+		if media.Kind != entities.MediaKindImage && media.Kind != entities.MediaKindGIF {
+			return nil, fmt.Errorf("%w: media is a %s, not an image", ErrInvalidMessage, media.Kind)
 		}
 		return media, nil
 	}
@@ -313,14 +312,13 @@ func (s *chatService) mediaPayload(media *entities.Media) *wsmsg.MediaPayload {
 		return nil
 	}
 	return &wsmsg.MediaPayload{
-		ID:         media.ID,
-		Kind:       string(media.Kind),
-		MimeType:   media.MimeType,
-		SizeBytes:  media.SizeBytes,
-		URL:        s.media.MediaURL(media),
-		Width:      media.Width,
-		Height:     media.Height,
-		DurationMs: media.DurationMs,
+		ID:        media.ID,
+		Kind:      string(media.Kind),
+		MimeType:  media.MimeType,
+		SizeBytes: media.SizeBytes,
+		URL:       s.media.MediaURL(media),
+		Width:     media.Width,
+		Height:    media.Height,
 	}
 }
 

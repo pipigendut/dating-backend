@@ -18,12 +18,11 @@ type MediaUploadResponse struct {
 }
 
 type MediaResponse struct {
-	ID         uuid.UUID `json:"id"`
-	Kind       string    `json:"kind" example:"image"`
-	MimeType   string    `json:"mime_type"`
-	SizeBytes  int64     `json:"size_bytes"`
-	URL        string    `json:"url"`
-	Width      *int      `json:"width,omitempty"`
-	Height     *int      `json:"height,omitempty"`
-	DurationMs *int      `json:"duration_ms,omitempty"`
+	ID        uuid.UUID `json:"id"`
+	Kind      string    `json:"kind" example:"image"`
+	MimeType  string    `json:"mime_type"`
+	SizeBytes int64     `json:"size_bytes"`
+	URL       string    `json:"url"`
+	Width     *int      `json:"width,omitempty"`
+	Height    *int      `json:"height,omitempty"`
 }

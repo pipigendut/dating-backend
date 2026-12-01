@@ -2092,7 +2092,7 @@ const docTemplateadmin = `{
                     },
                     {
                         "type": "string",
-                        "description": "image, gif or video",
+                        "description": "image or gif",
                         "name": "kind",
                         "in": "query"
                     },
@@ -5536,9 +5536,6 @@ const docTemplateadmin = `{
                 "created_at": {
                     "type": "string"
                 },
-                "duration_ms": {
-                    "type": "integer"
-                },
                 "height": {
                     "type": "integer"
                 },
@@ -7249,11 +7246,21 @@ const docTemplateadmin = `{
         "admindto.SubscriptionResponse": {
             "type": "object",
             "properties": {
+                "carried_days": {
+                    "description": "CarriedDays run on after the store's billing period (what was left of\nthe plan it replaced, days bought on the web); PeriodEndsAt is when\nthat period ends. ExpiredAt includes them.",
+                    "type": "integer"
+                },
                 "expired_at": {
                     "type": "string"
                 },
                 "is_active": {
                     "type": "boolean"
+                },
+                "order_id": {
+                    "type": "string"
+                },
+                "period_ends_at": {
+                    "type": "string"
                 },
                 "plan_id": {
                     "type": "string"
@@ -7261,7 +7268,22 @@ const docTemplateadmin = `{
                 "plan_name": {
                     "type": "string"
                 },
+                "reminded_for": {
+                    "description": "RemindedFor is the end the user was last reminded of.",
+                    "type": "string"
+                },
+                "renews": {
+                    "type": "boolean"
+                },
+                "source": {
+                    "description": "Source: paid, promo or admin; OrderID the order it comes from, when\npaid.",
+                    "type": "string"
+                },
                 "started_at": {
+                    "type": "string"
+                },
+                "store": {
+                    "description": "Store bills it (ios, android), absent for a web pass, a promo or an\nadmin grant; Renews whether that store renews it.",
                     "type": "string"
                 }
             }

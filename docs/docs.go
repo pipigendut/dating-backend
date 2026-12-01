@@ -5853,9 +5853,6 @@ const docTemplate = `{
         "dtov1.CompleteMediaUploadRequest": {
             "type": "object",
             "properties": {
-                "duration_ms": {
-                    "type": "integer"
-                },
                 "height": {
                     "type": "integer"
                 },
@@ -6952,9 +6949,6 @@ const docTemplate = `{
         "dtov1.MediaResponse": {
             "type": "object",
             "properties": {
-                "duration_ms": {
-                    "type": "integer"
-                },
                 "height": {
                     "type": "integer"
                 },
@@ -8371,14 +8365,12 @@ const docTemplate = `{
             "enum": [
                 "text",
                 "image",
-                "gif",
-                "video"
+                "gif"
             ],
             "x-enum-varnames": [
                 "MessageTypeText",
                 "MessageTypeImage",
-                "MessageTypeGif",
-                "MessageTypeVideo"
+                "MessageTypeGif"
             ]
         },
         "entities.OrderStatus": {

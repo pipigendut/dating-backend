@@ -16,7 +16,6 @@ type MediaResponse struct {
 	SizeBytes  int64      `json:"size_bytes"`
 	Width      *int       `json:"width,omitempty"`
 	Height     *int       `json:"height,omitempty"`
-	DurationMs *int       `json:"duration_ms,omitempty"`
 	URL        string     `json:"url"`
 	CreatedAt  time.Time  `json:"created_at"`
 }

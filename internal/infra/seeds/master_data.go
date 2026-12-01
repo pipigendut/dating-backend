@@ -139,14 +139,14 @@ func SeedMasterData(db *gorm.DB) error {
 		}{
 			{"f0000000-0000-0000-0000-000000000001", plusID, "hide_ads", true, "Take Control", "ShieldOff", "Hide Ads", false, 0},
 			{"f0000000-0000-0000-0000-000000000003", plusID, "unlimited_likes", true, "Match+", "Heart", "Unlimited Likes", false, 0},
-			{"f0000000-0000-0000-0000-200000000001", plusID, "send_photos", true, "Match+", "Image", "Send photos & videos in chats", false, 0},
+			{"f0000000-0000-0000-0000-200000000001", plusID, "send_photos", true, "Match+", "Image", "Send photos in chats", false, 0},
 
 			{"f0000000-0000-0000-0000-000000000004", premiumID, "hide_ads", true, "Take Control", "ShieldOff", "Hide Ads", false, 0},
 			{"f0000000-0000-0000-0000-000000000005", premiumID, "see_likes", true, "Match+", "Eye", "See Who Likes You", false, 0},
 			{"f0000000-0000-0000-0000-000000000006", premiumID, "priority_likes", true, "Match+", "Star", "Priority Likes", false, 0},
 			{"f0000000-0000-0000-0000-000000000007", premiumID, "unlimited_likes", true, "Match+", "Heart", "Unlimited Likes", false, 0},
 			{"f0000000-0000-0000-0000-100000000002", premiumID, "rewind", true, "Take Control", "RotateCcw", "Rewind", false, 0},
-			{"f0000000-0000-0000-0000-200000000002", premiumID, "send_photos", true, "Match+", "Image", "Send photos & videos in chats", false, 0},
+			{"f0000000-0000-0000-0000-200000000002", premiumID, "send_photos", true, "Match+", "Image", "Send photos in chats", false, 0},
 			{"f0000000-0000-0000-0000-000000000013", premiumID, "monthly_boost", true, "Take Control", "Zap", "1 free boost per month", true, 1},
 
 			{"f0000000-0000-0000-0000-000000000008", ultimateID, "hide_ads", true, "Take Control", "ShieldOff", "Hide Ads", false, 0},
@@ -157,7 +157,7 @@ func SeedMasterData(db *gorm.DB) error {
 			{"f0000000-0000-0000-0000-000000000014", ultimateID, "monthly_boost", true, "Take Control", "Zap", "1 free boost per month", true, 1},
 			{"f0000000-0000-0000-0000-000000000015", ultimateID, "monthly_crush", true, "Match+", "Crown", "5 free crushes per week", true, 5},
 			{"f0000000-0000-0000-0000-100000000003", ultimateID, "rewind", true, "Take Control", "RotateCcw", "Rewind", false, 0},
-			{"f0000000-0000-0000-0000-200000000003", ultimateID, "send_photos", true, "Match+", "Image", "Send photos & videos in chats", false, 0},
+			{"f0000000-0000-0000-0000-200000000003", ultimateID, "send_photos", true, "Match+", "Image", "Send photos in chats", false, 0},
 		}
 
 		for _, f := range featureList {

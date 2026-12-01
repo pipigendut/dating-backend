@@ -33,6 +33,21 @@ type SubscriptionResponse struct {
 	StartedAt time.Time `json:"started_at"`
 	ExpiredAt time.Time `json:"expired_at"`
 	IsActive  bool      `json:"is_active"`
+	// Source: paid, promo or admin; OrderID the order it comes from, when
+	// paid.
+	Source  string     `json:"source"`
+	OrderID *uuid.UUID `json:"order_id,omitempty"`
+	// Store bills it (ios, android), absent for a web pass, a promo or an
+	// admin grant; Renews whether that store renews it.
+	Store  string `json:"store,omitempty"`
+	Renews bool   `json:"renews"`
+	// CarriedDays run on after the store's billing period (what was left of
+	// the plan it replaced, days bought on the web); PeriodEndsAt is when
+	// that period ends. ExpiredAt includes them.
+	CarriedDays  int        `json:"carried_days"`
+	PeriodEndsAt *time.Time `json:"period_ends_at,omitempty"`
+	// RemindedFor is the end the user was last reminded of.
+	RemindedFor *time.Time `json:"reminded_for,omitempty"`
 }
 
 type UserDetail struct {

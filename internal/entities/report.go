@@ -79,8 +79,8 @@ type UserReport struct {
 
 func (UserReport) TableName() string { return "user_reports" }
 
-// ReportMessage is a chat message copied into a report as evidence. Photos and
-// videos are recorded by type only; their files are not copied.
+// ReportMessage is a chat message copied into a report as evidence. Photos
+// are recorded by type only; their files are not copied.
 type ReportMessage struct {
 	SenderID   uuid.UUID `json:"sender_id"`
 	SenderName string    `json:"sender_name"`

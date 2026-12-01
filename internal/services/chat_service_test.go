@@ -306,7 +306,6 @@ func TestSendMessageValidatesShape(t *testing.T) {
 		{"empty text", entities.MessageTypeText, "   ", nil},
 		{"text with media", entities.MessageTypeText, "hi", &someMedia},
 		{"image without media", entities.MessageTypeImage, "", nil},
-		{"video without media", entities.MessageTypeVideo, "", nil},
 		{"gif without a URL", entities.MessageTypeGif, "funny", nil},
 		{"unknown type", entities.MessageType("sticker"), "x", nil},
 	}
@@ -349,26 +348,14 @@ func TestSendMessageWithAttachment(t *testing.T) {
 		}
 	})
 
-	t.Run("video message", func(t *testing.T) {
+	t.Run("an uploaded GIF is sent as an image, keeping its animation", func(t *testing.T) {
 		f := newChatFixture()
-		media := f.media.upload(t, &f.member, entities.MediaPurposeChatAttachment, "video/mp4", mp4Bytes)
-		if err := f.svc.SendMessage(ctx, f.member, f.convID, entities.MessageTypeVideo, "look", nil, &media.ID); err != nil {
+		gif := f.media.upload(t, &f.member, entities.MediaPurposeChatAttachment, "image/gif", gifBytes)
+		if err := f.svc.SendMessage(ctx, f.member, f.convID, entities.MessageTypeImage, "", nil, &gif.ID); err != nil {
 			t.Fatal(err)
 		}
-	})
-
-	t.Run("a video cannot be sent as an image, nor an image as a video", func(t *testing.T) {
-		f := newChatFixture()
-		video := f.media.upload(t, &f.member, entities.MediaPurposeChatAttachment, "video/mp4", mp4Bytes)
-		image := f.media.upload(t, &f.member, entities.MediaPurposeChatAttachment, "image/jpeg", jpegBytes)
-		if err := f.svc.SendMessage(ctx, f.member, f.convID, entities.MessageTypeImage, "", nil, &video.ID); !errors.Is(err, ErrInvalidMessage) {
-			t.Fatalf("video as image err = %v, want ErrInvalidMessage", err)
-		}
-		if err := f.svc.SendMessage(ctx, f.member, f.convID, entities.MessageTypeVideo, "", nil, &image.ID); !errors.Is(err, ErrInvalidMessage) {
-			t.Fatalf("image as video err = %v, want ErrInvalidMessage", err)
-		}
-		if f.repo.created != 0 {
-			t.Fatal("a mismatched attachment was stored")
+		if gif.Kind != entities.MediaKindGIF {
+			t.Fatalf("kind = %s, want gif", gif.Kind)
 		}
 	})
 

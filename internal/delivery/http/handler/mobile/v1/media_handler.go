@@ -129,9 +129,8 @@ func (h *MediaHandler) completeUpload(c *gin.Context, ownerID *uuid.UUID) {
 	}
 
 	media, err := h.media.CompleteUpload(c.Request.Context(), ownerID, mediaID, services.MediaMeta{
-		Width:      req.Width,
-		Height:     req.Height,
-		DurationMs: req.DurationMs,
+		Width:  req.Width,
+		Height: req.Height,
 	})
 	if err != nil {
 		base.Error(c, mediaErrorStatus(err), "Failed to complete upload", err.Error())
@@ -139,14 +138,13 @@ func (h *MediaHandler) completeUpload(c *gin.Context, ownerID *uuid.UUID) {
 	}
 
 	base.OK(c, dtov1.MediaResponse{
-		ID:         media.ID,
-		Kind:       string(media.Kind),
-		MimeType:   media.MimeType,
-		SizeBytes:  media.SizeBytes,
-		URL:        h.media.MediaURL(media),
-		Width:      media.Width,
-		Height:     media.Height,
-		DurationMs: media.DurationMs,
+		ID:        media.ID,
+		Kind:      string(media.Kind),
+		MimeType:  media.MimeType,
+		SizeBytes: media.SizeBytes,
+		URL:       h.media.MediaURL(media),
+		Width:     media.Width,
+		Height:    media.Height,
 	})
 }
 

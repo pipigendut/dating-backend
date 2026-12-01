@@ -73,7 +73,6 @@ const (
 	MessageTypeText  MessageType = "text"
 	MessageTypeImage MessageType = "image"
 	MessageTypeGif   MessageType = "gif"
-	MessageTypeVideo MessageType = "video"
 )
 
 type MessageStatus string
@@ -95,7 +94,7 @@ type Message struct {
 
 	Metadata MessageMetadata `gorm:"serializer:json;type:jsonb"`
 
-	// MediaID is the uploaded attachment of an image or video message.
+	// MediaID is the uploaded attachment of an image message.
 	MediaID *uuid.UUID `gorm:"type:uuid;index"`
 
 	// Associations

@@ -12,7 +12,6 @@ type MediaKind string
 const (
 	MediaKindImage MediaKind = "image"
 	MediaKindGIF   MediaKind = "gif"
-	MediaKindVideo MediaKind = "video"
 	MediaKindAudio MediaKind = "audio"
 	MediaKindFile  MediaKind = "file"
 )
@@ -71,11 +70,10 @@ type Media struct {
 	Bucket    string `json:"bucket"`
 	ObjectKey string `json:"object_key"`
 
-	MimeType   string `gorm:"type:varchar(100)" json:"mime_type"`
-	SizeBytes  int64  `json:"size_bytes"`
-	Width      *int   `json:"width,omitempty"`
-	Height     *int   `json:"height,omitempty"`
-	DurationMs *int   `json:"duration_ms,omitempty"`
+	MimeType  string `gorm:"type:varchar(100)" json:"mime_type"`
+	SizeBytes int64  `json:"size_bytes"`
+	Width     *int   `json:"width,omitempty"`
+	Height    *int   `json:"height,omitempty"`
 
 	// BlurredPreview is the image's stand-in where it must not be shown, a
 	// tiny JPEG data URL (see imagepreview), made the first time it is needed.

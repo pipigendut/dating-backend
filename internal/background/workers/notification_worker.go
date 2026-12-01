@@ -134,11 +134,8 @@ func (w *NotificationWorker) HandleNotificationGroupTask(ctx context.Context, t 
 		body := lastMsg.Content
 		if body == "" {
 			// Attachments may have no caption.
-			switch lastMsg.Type {
-			case entities.MessageTypeImage:
+			if lastMsg.Type == entities.MessageTypeImage {
 				body = "📷 Photo"
-			case entities.MessageTypeVideo:
-				body = "🎥 Video"
 			}
 		}
 		if conv.Type == entities.ConversationTypeGroup && sender != nil {

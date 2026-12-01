@@ -72,23 +72,17 @@ var mediaPolicies = map[entities.MediaPurpose]MediaPolicy{
 	},
 	entities.MediaPurposeChatAttachment: {
 		Visibility: entities.MediaVisibilityPrivate,
-		MaxBytes:   50 * megabyte,
-		MimeTypes: []string{
-			"image/jpeg", "image/png", "image/webp", "image/gif",
-			"video/mp4", "video/quicktime", "video/webm",
-		},
+		MaxBytes:   10 * megabyte,
+		MimeTypes:  []string{"image/jpeg", "image/png", "image/webp", "image/gif"},
 	},
 }
 
 // mimeExtensions gives stored objects a file extension matching their type.
 var mimeExtensions = map[string]string{
-	"image/jpeg":      ".jpg",
-	"image/png":       ".png",
-	"image/webp":      ".webp",
-	"image/gif":       ".gif",
-	"video/mp4":       ".mp4",
-	"video/quicktime": ".mov",
-	"video/webm":      ".webm",
+	"image/jpeg": ".jpg",
+	"image/png":  ".png",
+	"image/webp": ".webp",
+	"image/gif":  ".gif",
 }
 
 // App configs that choose the storages new uploads go to. Each names a
@@ -140,9 +134,8 @@ type UploadTicket struct {
 
 // MediaMeta is descriptive metadata reported by the client after uploading.
 type MediaMeta struct {
-	Width      *int
-	Height     *int
-	DurationMs *int
+	Width  *int
+	Height *int
 }
 
 // MediaService owns the lifecycle of every media file: issuing upload URLs,
@@ -296,7 +289,7 @@ func (s *MediaService) completeUpload(ctx context.Context, ownerID *uuid.UUID, m
 	}
 
 	media.SizeBytes = info.Size
-	media.Width, media.Height, media.DurationMs = meta.Width, meta.Height, meta.DurationMs
+	media.Width, media.Height = meta.Width, meta.Height
 	media.Status = entities.MediaStatusReady
 	if err := s.repo.Update(ctx, media); err != nil {
 		return nil, err
@@ -332,12 +325,6 @@ func (s *MediaService) validateStored(ctx context.Context, store *storage.Storag
 	case entities.MediaKindImage, entities.MediaKindGIF:
 		if !strings.HasPrefix(sniffed, "image/") {
 			return "uploaded file is not an image"
-		}
-	case entities.MediaKindVideo:
-		// Some containers (QuickTime) are not recognised by the sniffer and come
-		// back as generic binary; anything clearly of another type is rejected.
-		if !strings.HasPrefix(sniffed, "video/") && sniffed != "application/octet-stream" {
-			return "uploaded file is not a video"
 		}
 	}
 	return ""
@@ -626,8 +613,6 @@ func mediaKindOf(mimeType string) entities.MediaKind {
 		return entities.MediaKindGIF
 	case strings.HasPrefix(mimeType, "image/"):
 		return entities.MediaKindImage
-	case strings.HasPrefix(mimeType, "video/"):
-		return entities.MediaKindVideo
 	case strings.HasPrefix(mimeType, "audio/"):
 		return entities.MediaKindAudio
 	}

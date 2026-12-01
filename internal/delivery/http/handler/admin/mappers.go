@@ -44,7 +44,7 @@ func (h *Handler) toMedia(m *entities.Media) admindto.MediaResponse {
 	return admindto.MediaResponse{
 		ID: m.ID, OwnerID: m.OwnerID, Purpose: string(m.Purpose), Kind: string(m.Kind),
 		Visibility: string(m.Visibility), MimeType: m.MimeType, SizeBytes: m.SizeBytes,
-		Width: m.Width, Height: m.Height, DurationMs: m.DurationMs,
+		Width: m.Width, Height: m.Height,
 		URL: h.svc.Media.URL(m), CreatedAt: m.CreatedAt,
 	}
 }
@@ -95,9 +95,17 @@ func (h *Handler) toUserDetail(u *entities.User) admindto.UserDetail {
 	}
 	if len(u.Subscriptions) > 0 {
 		s := u.Subscriptions[0]
-		sub := &admindto.SubscriptionResponse{PlanID: s.PlanID, StartedAt: s.StartedAt, ExpiredAt: s.ExpiredAt, IsActive: s.IsActive}
+		sub := &admindto.SubscriptionResponse{
+			PlanID: s.PlanID, StartedAt: s.StartedAt, ExpiredAt: s.ExpiredAt, IsActive: s.IsActive,
+			Source: string(s.Source), OrderID: s.OrderID, Renews: s.Renews, CarriedDays: s.CarriedDays, RemindedFor: s.RemindedFor,
+		}
 		if s.Plan != nil {
 			sub.PlanName = s.Plan.Name
+		}
+		if s.StorePlatform != nil {
+			sub.Store = string(*s.StorePlatform)
+			periodEnd := s.ExpiredAt.AddDate(0, 0, -s.CarriedDays)
+			sub.PeriodEndsAt = &periodEnd
 		}
 		d.Subscription = sub
 	}
