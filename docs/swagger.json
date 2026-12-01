@@ -1049,7 +1049,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Fetches the message history for a specific conversation with pagination support.",
+                "description": "A page of the conversation's messages, newest first. Without before: the latest (and they are marked read). With before (a message id): those sent before it. A page shorter than limit is the last.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1070,14 +1070,14 @@
                     },
                     {
                         "type": "integer",
-                        "description": "Limit (default 50)",
+                        "description": "Limit (default 50, at most 100)",
                         "name": "limit",
                         "in": "query"
                     },
                     {
-                        "type": "integer",
-                        "description": "Offset (default 0)",
-                        "name": "offset",
+                        "type": "string",
+                        "description": "Message ID: the page before it",
+                        "name": "before",
                         "in": "query"
                     }
                 ],

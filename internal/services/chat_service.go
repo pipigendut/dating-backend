@@ -25,7 +25,9 @@ type ChatService interface {
 	GetNewMatches(ctx context.Context, userID uuid.UUID, limit int, cursor *time.Time) ([]entities.Conversation, error)
 	GetUnreadCount(ctx context.Context, userID, conversationID uuid.UUID) (int, error)
 	IsTyping(ctx context.Context, conversationID, userID uuid.UUID) (bool, error)
-	GetMessages(ctx context.Context, userID, conversationID uuid.UUID, limit, offset int) ([]entities.Message, error)
+	// GetMessages is a page of a conversation's messages, newest first: the
+	// latest limit, or the limit sent before the message before.
+	GetMessages(ctx context.Context, userID, conversationID uuid.UUID, limit int, before *uuid.UUID) ([]entities.Message, error)
 	GetConversationByMatchID(ctx context.Context, userID, matchID uuid.UUID) (*entities.Conversation, error)
 
 	// NotifyBlockChange pushes the new lock state of the affected
@@ -530,9 +532,15 @@ func (s *chatService) IsTyping(ctx context.Context, conversationID, userID uuid.
 	return s.redisRepo.IsTyping(ctx, conversationID, userID)
 }
 
-func (s *chatService) GetMessages(ctx context.Context, userID, conversationID uuid.UUID, limit, offset int) ([]entities.Message, error) {
+// MessagePageMax is the most messages a page holds.
+const MessagePageMax = 100
+
+func (s *chatService) GetMessages(ctx context.Context, userID, conversationID uuid.UUID, limit int, before *uuid.UUID) ([]entities.Message, error) {
 	if err := s.requireParticipant(ctx, conversationID, userID); err != nil {
 		return nil, err
 	}
-	return s.repo.GetConversationMessages(ctx, conversationID, limit, offset)
+	if limit <= 0 || limit > MessagePageMax {
+		limit = MessagePageMax
+	}
+	return s.repo.GetConversationMessages(ctx, conversationID, limit, before)
 }

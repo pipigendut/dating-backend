@@ -237,16 +237,17 @@ func (r *chatRepository) CreateMessage(ctx context.Context, message *entities.Me
 	return r.db.WithContext(ctx).Create(message).Error
 }
 
-func (r *chatRepository) GetConversationMessages(ctx context.Context, conversationID uuid.UUID, limit int, offset int) ([]entities.Message, error) {
+func (r *chatRepository) GetConversationMessages(ctx context.Context, conversationID uuid.UUID, limit int, before *uuid.UUID) ([]entities.Message, error) {
 	var msgs []entities.Message
-	err := r.db.WithContext(ctx).
+	q := r.db.WithContext(ctx).
 		Preload("Sender.Photos").Preload("Sender.Photos.Media").
 		Preload("Media").
-		Where("conversation_id = ?", conversationID).
-		Order("created_at DESC").
-		Limit(limit).
-		Offset(offset).
-		Find(&msgs).Error
+		Where("conversation_id = ?", conversationID)
+	if before != nil {
+		// A message of another conversation (or none) gives no page.
+		q = q.Where("(created_at, id) < (SELECT created_at, id FROM messages WHERE id = ? AND conversation_id = ?)", *before, conversationID)
+	}
+	err := q.Order("created_at DESC, id DESC").Limit(limit).Find(&msgs).Error
 	return msgs, err
 }
 

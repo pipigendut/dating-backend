@@ -43,7 +43,10 @@ type ChatRepository interface {
 
 	// Messages
 	CreateMessage(ctx context.Context, message *entities.Message) error
-	GetConversationMessages(ctx context.Context, conversationID uuid.UUID, limit int, offset int) ([]entities.Message, error)
+	// GetConversationMessages is a page of a conversation's messages, newest
+	// first: the latest, or those sent before the message before (by time,
+	// then id), so new messages arriving never shift a page.
+	GetConversationMessages(ctx context.Context, conversationID uuid.UUID, limit int, before *uuid.UUID) ([]entities.Message, error)
 	MarkMessagesAsRead(ctx context.Context, conversationID, userID uuid.UUID, messageID uuid.UUID) error
 	UpdateConversationLastMessage(ctx context.Context, conversationID, messageID uuid.UUID, sentAt time.Time) error
 }

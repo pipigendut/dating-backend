@@ -3276,22 +3276,23 @@ paths:
     get:
       consumes:
       - application/json
-      description: Fetches the message history for a specific conversation with pagination
-        support.
+      description: 'A page of the conversation''s messages, newest first. Without
+        before: the latest (and they are marked read). With before (a message id):
+        those sent before it. A page shorter than limit is the last.'
       parameters:
       - description: Conversation ID
         in: path
         name: id
         required: true
         type: string
-      - description: Limit (default 50)
+      - description: Limit (default 50, at most 100)
         in: query
         name: limit
         type: integer
-      - description: Offset (default 0)
+      - description: 'Message ID: the page before it'
         in: query
-        name: offset
-        type: integer
+        name: before
+        type: string
       produces:
       - application/json
       responses:

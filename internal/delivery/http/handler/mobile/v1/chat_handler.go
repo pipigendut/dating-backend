@@ -101,14 +101,14 @@ func (h *ChatHandler) GetConversations(c *gin.Context) {
 
 // GetMessages godoc
 // @Summary      Get conversation messages
-// @Description  Fetches the message history for a specific conversation with pagination support.
+// @Description  A page of the conversation's messages, newest first. Without before: the latest (and they are marked read). With before (a message id): those sent before it. A page shorter than limit is the last.
 // @Tags         chat
 // @Accept       json
 // @Produce      json
 // @Security     BearerAuth
 // @Param        id     path      string  true  "Conversation ID"
-// @Param        limit  query     int     false "Limit (default 50)"
-// @Param        offset query     int     false "Offset (default 0)"
+// @Param        limit  query     int     false "Limit (default 50, at most 100)"
+// @Param        before query     string  false "Message ID: the page before it"
 // @Success      200  {object}  base.BaseResponse{data=[]dtov1.MessageResponse} "Message history"
 // @Router       /chat/conversations/{id}/messages [get]
 func (h *ChatHandler) GetMessages(c *gin.Context) {
@@ -120,9 +120,17 @@ func (h *ChatHandler) GetMessages(c *gin.Context) {
 	}
 
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "50"))
-	offset, _ := strconv.Atoi(c.DefaultQuery("offset", "0"))
+	var before *uuid.UUID
+	if raw := c.Query("before"); raw != "" {
+		id, err := uuid.Parse(raw)
+		if err != nil {
+			base.Error(c, http.StatusBadRequest, "Invalid before: a message ID", err.Error())
+			return
+		}
+		before = &id
+	}
 
-	msgs, err := h.chatService.GetMessages(c.Request.Context(), userID, convID, limit, offset)
+	msgs, err := h.chatService.GetMessages(c.Request.Context(), userID, convID, limit, before)
 	if err != nil {
 		if status, ok := chatAccessErrorStatus(err); ok {
 			base.Error(c, status, "Failed to get messages", err.Error())
@@ -132,7 +140,7 @@ func (h *ChatHandler) GetMessages(c *gin.Context) {
 		return
 	}
 
-	if offset == 0 && len(msgs) > 0 {
+	if before == nil && len(msgs) > 0 {
 		if err := h.chatService.SendReadReceipt(c.Request.Context(), userID, convID, msgs[0].ID); err != nil {
 			log.Printf("[ChatHandler] Failed to send read receipt: %v", err)
 		}

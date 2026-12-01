@@ -48,7 +48,7 @@ type stubChatService struct {
 	err error
 }
 
-func (s stubChatService) GetMessages(context.Context, uuid.UUID, uuid.UUID, int, int) ([]entities.Message, error) {
+func (s stubChatService) GetMessages(context.Context, uuid.UUID, uuid.UUID, int, *uuid.UUID) ([]entities.Message, error) {
 	return nil, s.err
 }
 

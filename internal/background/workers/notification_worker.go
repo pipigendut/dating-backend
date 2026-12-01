@@ -64,7 +64,7 @@ func (w *NotificationWorker) HandleNotificationGroupTask(ctx context.Context, t 
 	}
 
 	// 2. Fetch the last message to show in preview
-	messages, err := w.chatRepo.GetConversationMessages(ctx, p.ConversationID, 1, 0)
+	messages, err := w.chatRepo.GetConversationMessages(ctx, p.ConversationID, 1, nil)
 	if err != nil || len(messages) == 0 {
 		return nil
 	}

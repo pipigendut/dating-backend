@@ -95,7 +95,7 @@ func (r *fakeChatRepo) MarkMessagesAsRead(context.Context, uuid.UUID, uuid.UUID,
 	return nil
 }
 
-func (r *fakeChatRepo) GetConversationMessages(context.Context, uuid.UUID, int, int) ([]entities.Message, error) {
+func (r *fakeChatRepo) GetConversationMessages(context.Context, uuid.UUID, int, *uuid.UUID) ([]entities.Message, error) {
 	return r.stored, nil
 }
 
@@ -267,12 +267,12 @@ func TestGetMessages(t *testing.T) {
 	ctx := context.Background()
 	f := newChatFixture()
 
-	msgs, err := f.svc.GetMessages(ctx, f.member, f.convID, 50, 0)
+	msgs, err := f.svc.GetMessages(ctx, f.member, f.convID, 50, nil)
 	if err != nil || len(msgs) != 1 {
 		t.Fatalf("participant: msgs = %d, err = %v; want 1 message", len(msgs), err)
 	}
 
-	msgs, err = f.svc.GetMessages(ctx, f.outsider, f.convID, 50, 0)
+	msgs, err = f.svc.GetMessages(ctx, f.outsider, f.convID, 50, nil)
 	if !errors.Is(err, ErrNotConversationParticipant) || len(msgs) != 0 {
 		t.Fatalf("outsider: msgs = %d, err = %v; want no messages and ErrNotConversationParticipant", len(msgs), err)
 	}

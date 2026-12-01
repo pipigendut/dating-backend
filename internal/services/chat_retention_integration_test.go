@@ -121,7 +121,7 @@ func TestUnmatchEndsTheChatButKeepsItsMessages(t *testing.T) {
 	if fresh.ID == conv.ID {
 		t.Fatal("matching again revived the ended chat")
 	}
-	if msgs, _ := chats.GetConversationMessages(ctx, fresh.ID, 50, 0); len(msgs) != 0 {
+	if msgs, _ := chats.GetConversationMessages(ctx, fresh.ID, 50, nil); len(msgs) != 0 {
 		t.Fatalf("the new chat shows %d old messages", len(msgs))
 	}
 }
@@ -271,7 +271,7 @@ func TestDeletedAccountChatsAreKeptForReports(t *testing.T) {
 		t.Fatalf("direct chat messages kept = %d, want 3", n)
 	}
 	// In carol's group chat, bob's message is hidden from the others but kept.
-	shown, _ := chats.GetConversationMessages(ctx, groupChat.ID, 50, 0)
+	shown, _ := chats.GetConversationMessages(ctx, groupChat.ID, 50, nil)
 	for _, m := range shown {
 		if m.SenderID == bob.ID {
 			t.Fatal("the deleted account's message is still shown in the group chat")
