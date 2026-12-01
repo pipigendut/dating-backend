@@ -185,6 +185,8 @@ func sendErrorPayload(err error) message.ErrorPayload {
 		if errors.As(err, &limited) {
 			p.RetryAfter = int(limited.RetryAfter.Seconds()) + 1
 		}
+	case errors.Is(err, services.ErrPhotosNeedPlan):
+		p.Code, p.Reason, p.Message = http.StatusPaymentRequired, "plan_required", err.Error()
 	case errors.Is(err, services.ErrEventChatClosed):
 		p.Code, p.Reason, p.Message = http.StatusForbidden, "event_closed", err.Error()
 	case errors.Is(err, services.ErrNotConversationParticipant):

@@ -152,7 +152,7 @@ func TestEventChatsWithoutAMatch(t *testing.T) {
 	e := f.running(org, alice, bob, carol)
 	chatRepo := impl.NewChatRepository(f.db)
 	// canWrite is the send rule for event chats (SendMessage checks it first).
-	canWrite := NewChatService(chatRepo, nil, nil, nil, nil, nil, nil, nil).(*chatService).requireEventChatOpen
+	canWrite := NewChatService(chatRepo, nil, nil, nil, nil, nil, nil, nil, nil).(*chatService).requireEventChatOpen
 
 	// alice messages carol: no like, no match needed. Both get the same chat.
 	conv, err := f.svc.OpenChat(ctx, alice.ID, e.ID, carol.EntityID)

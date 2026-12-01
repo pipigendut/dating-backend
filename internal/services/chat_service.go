@@ -59,7 +59,17 @@ type MessageLimiter interface {
 // are in internal/ratelimit/defaults.go.
 var chatMessageScopes = []string{"chat-message", "chat-message-hour"}
 
+// FeatureSendPhotos is the plan feature for sending photos and videos in
+// chats; GIFs and text are for everyone.
+const FeatureSendPhotos = "send_photos"
+
+// planFeatures tells whether a user's plan includes a feature.
+type planFeatures interface {
+	HasFeature(ctx context.Context, userID uuid.UUID, featureKey string) (bool, interface{}, error)
+}
+
 type chatService struct {
+	plans     planFeatures
 	limiter   MessageLimiter
 	media     chatMedia
 	repo      repository.ChatRepository
@@ -70,8 +80,11 @@ type chatService struct {
 	hub       localBroadcaster
 }
 
-func NewChatService(repo repository.ChatRepository, userRepo repository.UserRepository, swipeRepo repository.SwipeRepository, redisRepo repository.RedisRepository, notifySvc NotificationService, hub localBroadcaster, media chatMedia, limiter MessageLimiter) ChatService {
+// NewChatService builds the chat service. plans decides who may send photos
+// and videos (FeatureSendPhotos); nil lets everyone (tests).
+func NewChatService(repo repository.ChatRepository, userRepo repository.UserRepository, swipeRepo repository.SwipeRepository, redisRepo repository.RedisRepository, notifySvc NotificationService, hub localBroadcaster, media chatMedia, limiter MessageLimiter, plans planFeatures) ChatService {
 	return &chatService{
+		plans:     plans,
 		limiter:   limiter,
 		media:     media,
 		repo:      repo,
@@ -254,6 +267,15 @@ func (s *chatService) messageAttachment(ctx context.Context, senderID uuid.UUID,
 	case entities.MessageTypeImage, entities.MessageTypeVideo:
 		if mediaID == nil {
 			return nil, fmt.Errorf("%w: media_id is required for %s messages", ErrInvalidMessage, messageType)
+		}
+		if s.plans != nil && !isNilInterface(s.plans) {
+			ok, _, err := s.plans.HasFeature(ctx, senderID, FeatureSendPhotos)
+			if err != nil {
+				return nil, err
+			}
+			if !ok {
+				return nil, ErrPhotosNeedPlan
+			}
 		}
 		if s.media == nil {
 			return nil, ErrStorageNotConfigured

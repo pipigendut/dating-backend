@@ -108,12 +108,12 @@ func initServices(infra *Infrastructure, repos *Repositories, configSvc services
 	// from the dashboard in the rate_limits app config.
 	rateLimiter := middleware.NewRateLimiter(infra.Redis)
 	rateLimiter.Catalog().UseOverrides(func() string { return configSvc.Raw(ratelimit.ConfigKey) })
-	chatSvc := services.NewChatService(repos.Chat, repos.User, repos.Swipe, repos.Redis, notifySvc, chatHub, mediaSvc, rateLimiter)
+	subscriptionService := services.NewSubscriptionService(repos.Subscription, repos.User, repos.Redis, configSvc, repos.Entity)
+	chatSvc := services.NewChatService(repos.Chat, repos.User, repos.Swipe, repos.Redis, notifySvc, chatHub, mediaSvc, rateLimiter, subscriptionService)
 
 	entitySvc := services.NewEntityService(repos.Entity, repos.User)
 	groupSvc := services.NewGroupService(repos.Group, repos.Entity, repos.User)
 
-	subscriptionService := services.NewSubscriptionService(repos.Subscription, repos.User, repos.Redis, configSvc, repos.Entity)
 	swipeSvc := services.NewSwipeService(infra.DB, configSvc, chatSvc, subscriptionService, notifySvc, repos.Swipe, repos.User, repos.Entity, repos.Group, mediaSvc)
 	notifConfigSvc := services.NewNotificationConfigService(repos.Notification)
 

@@ -175,7 +175,7 @@ func newChatFixture() chatFixture {
 	f.redis = &fakeRedisRepo{}
 	f.media = newMediaFixture()
 	f.hub = &fakeBroadcaster{}
-	f.svc = NewChatService(f.repo, fakeChatUsers{}, nil, f.redis, fakeNotify{}, f.hub, f.media.svc, nil)
+	f.svc = NewChatService(f.repo, fakeChatUsers{}, nil, f.redis, fakeNotify{}, f.hub, f.media.svc, nil, nil)
 	return f
 }
 
@@ -401,6 +401,35 @@ func TestSendMessageWithAttachment(t *testing.T) {
 	})
 }
 
+// plansFor stands in for subscriptions: the users whose plan has a feature.
+type plansFor map[uuid.UUID]bool
+
+func (p plansFor) HasFeature(_ context.Context, userID uuid.UUID, _ string) (bool, interface{}, error) {
+	return p[userID], nil, nil
+}
+
+func TestPhotosAndVideosNeedAPlan(t *testing.T) {
+	ctx := context.Background()
+	f := newChatFixture()
+	plans := plansFor{}
+	f.svc.(*chatService).plans = plans
+	media := f.media.upload(t, &f.member, entities.MediaPurposeChatAttachment, "image/jpeg", jpegBytes)
+
+	if err := f.svc.SendMessage(ctx, f.member, f.convID, entities.MessageTypeImage, "", nil, &media.ID); !errors.Is(err, ErrPhotosNeedPlan) {
+		t.Fatalf("a photo without a plan: %v, want ErrPhotosNeedPlan", err)
+	}
+	if f.repo.lastMessage != nil {
+		t.Fatal("the refused photo was stored")
+	}
+	if err := f.svc.SendMessage(ctx, f.member, f.convID, entities.MessageTypeGif, "https://media.giphy.com/media/x/giphy.gif", nil, nil); err != nil {
+		t.Fatalf("a GIF without a plan: %v (GIFs are for everyone)", err)
+	}
+	plans[f.member] = true
+	if err := f.svc.SendMessage(ctx, f.member, f.convID, entities.MessageTypeImage, "", nil, &media.ID); err != nil {
+		t.Fatalf("a photo with the plan: %v", err)
+	}
+}
+
 func TestEventsArePublishedOncePerRecipient(t *testing.T) {
 	ctx := context.Background()
 	f := newChatFixture() // two participants
@@ -507,7 +536,7 @@ func TestSendMessageRateLimit(t *testing.T) {
 	ctx := context.Background()
 	f := newChatFixture()
 	limiter := &countingLimiter{max: map[string]int{"chat-message": 2}}
-	f.svc = NewChatService(f.repo, fakeChatUsers{}, nil, f.redis, fakeNotify{}, f.hub, f.media.svc, limiter)
+	f.svc = NewChatService(f.repo, fakeChatUsers{}, nil, f.redis, fakeNotify{}, f.hub, f.media.svc, limiter, nil)
 
 	// A refused message (blocked) does not use up the allowance.
 	f.repo.blocked = true
