@@ -29,6 +29,29 @@ type MonetizationStatus struct {
 	PlanName    string          `json:"plan_name"`
 	Features    map[string]bool `json:"features"`
 	Consumables map[string]int  `json:"consumables"`
+	// Subscription is the running one, nil without.
+	Subscription *SubscriptionInfo `json:"subscription,omitempty"`
+}
+
+// SubscriptionInfo tells the user until when their plan runs and whether
+// it renews: shown on their profile and under Settings → Subscription.
+type SubscriptionInfo struct {
+	PlanName  string    `json:"plan_name"`
+	PlanRank  int       `json:"plan_rank"`
+	StartedAt time.Time `json:"started_at"`
+	EndsAt    time.Time `json:"ends_at"`
+	// Source: paid, promo or admin.
+	Source string `json:"source"`
+	// Store is the store billing it (ios: App Store, android: Google Play),
+	// absent for a web pass, a promotion or an admin grant; Renews whether
+	// that store renews it on EndsAt.
+	Store  string `json:"store,omitempty"`
+	Renews bool   `json:"renews"`
+	// PeriodDays is the length of what was bought (30, 365), when paid: an
+	// upgrade is to the same length.
+	PeriodDays int `json:"period_days,omitempty"`
+	// Product is the product bought, when paid.
+	Product string `json:"product,omitempty"`
 }
 
 type subscriptionService struct {
@@ -144,6 +167,23 @@ func (s *subscriptionService) GetStatus(ctx context.Context, userID uuid.UUID) (
 		for _, f := range sub.Plan.Features {
 			status.Features[f.FeatureKey] = f.IsActive
 		}
+		info := &SubscriptionInfo{
+			PlanName: sub.Plan.Name, PlanRank: sub.Plan.Rank, StartedAt: sub.StartedAt, EndsAt: sub.ExpiredAt,
+			Source: string(sub.Source), Renews: sub.Renews,
+		}
+		if sub.StorePlatform != nil {
+			info.Store = string(*sub.StorePlatform)
+		}
+		if sub.OrderID != nil {
+			order, err := s.repo.Order(ctx, *sub.OrderID)
+			if err != nil {
+				return nil, err
+			}
+			if order != nil {
+				info.PeriodDays, info.Product = order.Product.Days, order.Product.Code
+			}
+		}
+		status.Subscription = info
 	}
 
 	return status, nil

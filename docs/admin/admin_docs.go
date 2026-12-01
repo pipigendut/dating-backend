@@ -5675,8 +5675,18 @@ const docTemplateadmin = `{
                 "created_at": {
                     "type": "string"
                 },
+                "credit": {
+                    "description": "Credit: the upgraded pass's worth taken off the price (amount is what\nwas paid); CreditOrderID: the order of that pass; Days: an upgrade's\nlength from when it was paid (more than the product's when a credit\nwas converted).",
+                    "type": "number"
+                },
+                "credit_order_id": {
+                    "type": "string"
+                },
                 "currency": {
                     "type": "string"
+                },
+                "days": {
+                    "type": "integer"
                 },
                 "environment": {
                     "type": "string",
@@ -5776,8 +5786,18 @@ const docTemplateadmin = `{
                 "created_at": {
                     "type": "string"
                 },
+                "credit": {
+                    "description": "Credit: the upgraded pass's worth taken off the price (amount is what\nwas paid); CreditOrderID: the order of that pass; Days: an upgrade's\nlength from when it was paid (more than the product's when a credit\nwas converted).",
+                    "type": "number"
+                },
+                "credit_order_id": {
+                    "type": "string"
+                },
                 "currency": {
                     "type": "string"
+                },
+                "days": {
+                    "type": "integer"
                 },
                 "environment": {
                     "type": "string",

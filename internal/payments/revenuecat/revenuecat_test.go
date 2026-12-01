@@ -73,7 +73,7 @@ func TestKinds(t *testing.T) {
 		{"billing issue", map[string]any{"type": "BILLING_ISSUE"}, payments.StoreBillingIssue},
 		{"product change", map[string]any{"type": "PRODUCT_CHANGE"}, payments.StoreProductChange},
 		{"test", map[string]any{"type": "TEST"}, payments.StoreOther},
-		{"uncancellation", map[string]any{"type": "UNCANCELLATION"}, payments.StoreOther},
+		{"uncancellation", map[string]any{"type": "UNCANCELLATION"}, payments.StoreUncancellation},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

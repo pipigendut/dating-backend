@@ -331,6 +331,7 @@ func toOrder(o *entities.Order) admindto.OrderResponse {
 		Status: string(o.Status), ProviderRef: o.ProviderRef, StoreOriginalRef: o.StoreOriginalRef,
 		IsRenewal: o.IsRenewal, Environment: string(o.Environment), ExpiresAt: o.ExpiresAt,
 		PaidAt: o.PaidAt, RefundedAt: o.RefundedAt, FailureReason: o.FailureReason, CreatedAt: o.CreatedAt,
+		Credit: o.Credit, CreditOrderID: o.CreditOrderID, Days: o.Days,
 	}
 	if o.Method != nil {
 		out.Method = o.Method.Code

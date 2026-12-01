@@ -217,6 +217,15 @@ type Order struct {
 	PaidAt           *time.Time
 	RefundedAt       *time.Time
 	FailureReason    *string
+	// Credit is the value of the subscription this order upgraded, taken off
+	// its price (Amount is what is left to pay); CreditOrderID the order that
+	// subscription came from.
+	Credit        float64    `gorm:"type:numeric(14,2);not null;default:0"`
+	CreditOrderID *uuid.UUID `gorm:"type:uuid"`
+	// Days, when set, is an upgrade: the plan runs from when it is paid for
+	// this many days, replacing the subscription it upgrades. It differs from
+	// the product's days when a larger credit was converted into days.
+	Days *int
 
 	Method   *PaymentMethod   `gorm:"foreignKey:MethodID"`
 	Provider *PaymentProvider `gorm:"foreignKey:ProviderID"`

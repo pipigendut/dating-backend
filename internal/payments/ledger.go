@@ -205,6 +205,25 @@ func (s *Service) grant(tx *gorm.DB, order *entities.Order, until *time.Time, no
 		if order.StoreOriginalRef != nil {
 			g.Replaces = s.fromChain(tx, order.ProviderID, *order.StoreOriginalRef)
 		}
+		if order.Platform != entities.PlatformWeb {
+			platform := order.Platform
+			g.StorePlatform, g.Renews = &platform, true
+		}
+		if order.Days != nil {
+			// An upgrade starts the plan now. If the pass its credit came
+			// from no longer runs (another upgrade used it first), what was
+			// paid is added as days instead, at the plan's worth.
+			g.Restart, g.Days = true, *order.Days
+			if order.CreditOrderID != nil {
+				used, err := creditGone(tx, order, now)
+				if err != nil {
+					return err
+				}
+				if used {
+					g.Restart, g.Days = false, int(order.Amount/(dayWorth(order)))
+				}
+			}
+		}
 		_, _, err := services.GrantSubscription(tx, g, now)
 		return err
 	case entities.ProductConsumable:
@@ -214,15 +233,46 @@ func (s *Service) grant(tx *gorm.DB, order *entities.Order, until *time.Time, no
 }
 
 // revokePass takes back what a refunded web order gave: its days, or what is
-// left of its items.
+// left of its items. Only what the money refunded paid for is taken back:
+// an upgrade gives back the days its payment bought (not those its credit
+// did), and a pass whose worth an upgrade used as credit takes that credit's
+// days off the plan it upgraded to.
 func (s *Service) revokePass(tx *gorm.DB, order *entities.Order, now time.Time) error {
 	switch order.Product.Kind {
 	case entities.ProductSubscription:
+		if order.Days != nil {
+			return services.ShortenSubscription(tx, order.UserID, int(order.Amount/dayWorth(order)), now)
+		}
+		var upgrades []entities.Order
+		if err := tx.Where("credit_order_id = ? AND status = ?", order.ID, entities.OrderPaid).Find(&upgrades).Error; err != nil {
+			return err
+		}
+		if len(upgrades) > 0 {
+			days := 0
+			for i := range upgrades {
+				days += int(upgrades[i].Credit / dayWorth(&upgrades[i]))
+			}
+			return services.ShortenSubscription(tx, order.UserID, days, now)
+		}
 		return services.ShortenSubscription(tx, order.UserID, order.Product.Days, now)
 	case entities.ProductConsumable:
 		return services.RevokeConsumable(tx, order.UserID, order.Product.ItemType, order.Product.Amount)
 	}
 	return nil
+}
+
+// creditGone reports whether the pass an upgrade's credit came from no
+// longer runs: the subscription now comes from some other order.
+func creditGone(tx *gorm.DB, order *entities.Order, now time.Time) (bool, error) {
+	var sub entities.UserSubscription
+	err := tx.Where("user_id = ? AND is_active AND expired_at > ?", order.UserID, now).First(&sub).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return sub.OrderID == nil || *sub.OrderID != *order.CreditOrderID, nil
 }
 
 // fromChain reports whether a subscription comes from an order of the store
@@ -262,10 +312,13 @@ func (s *Service) HandleStoreEvent(ctx context.Context, providerCode string, hea
 			return s.storeRefund(tx, provider, &e)
 		case StoreExpiration:
 			return s.storeExpiration(tx, provider, &e)
+		case StoreCancellation:
+			return s.storeRenewal(tx, provider, &e, false)
+		case StoreUncancellation:
+			return s.storeRenewal(tx, provider, &e, true)
 		}
-		// Cancellations, billing issues and product changes change nothing
-		// yet: the subscription runs to the end of its period, and what
-		// follows comes as its own event.
+		// Billing issues and product changes change nothing yet: what
+		// follows (a renewal, an expiration) comes as its own event.
 		order, err := s.storeOrder(tx, provider.ID, e.TransactionID)
 		if err != nil || order == nil {
 			return outcome{}, err
@@ -407,7 +460,9 @@ func (s *Service) storeSubscription(tx *gorm.DB, order *entities.Order) func(*en
 	return s.fromChain(tx, order.ProviderID, *order.StoreOriginalRef)
 }
 
-func (s *Service) storeExpiration(tx *gorm.DB, provider *entities.PaymentProvider, e *StoreEvent) (outcome, error) {
+// storeChainOrder is the latest order of the store subscription an event
+// is about, or nil.
+func storeChainOrder(tx *gorm.DB, provider *entities.PaymentProvider, e *StoreEvent) (*entities.Order, error) {
 	ref := e.OriginalTransactionID
 	if ref == "" {
 		ref = e.TransactionID
@@ -416,13 +471,39 @@ func (s *Service) storeExpiration(tx *gorm.DB, provider *entities.PaymentProvide
 	err := tx.Where("provider_id = ? AND (store_original_ref = ? OR provider_ref = ?)", provider.ID, ref, ref).
 		Order("created_at DESC").First(&order).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return ignored("no order for store subscription %q", ref), nil
+		return nil, nil
 	}
-	if err != nil {
+	return &order, err
+}
+
+// storeRenewal records the user turning a store subscription's renewal off
+// (a cancellation: it runs to the period end) or back on.
+func (s *Service) storeRenewal(tx *gorm.DB, provider *entities.PaymentProvider, e *StoreEvent, renews bool) (outcome, error) {
+	order, err := storeChainOrder(tx, provider, e)
+	if err != nil || order == nil {
+		if err == nil {
+			return ignored("no order for store subscription %q", e.OriginalTransactionID), nil
+		}
 		return outcome{}, err
 	}
 	out := outcome{orderID: &order.ID}
-	ended, err := services.EndSubscription(tx, order.UserID, s.now(), s.storeSubscription(tx, &order))
+	set, err := services.SetRenewal(tx, order.UserID, s.now(), renews, s.storeSubscription(tx, order))
+	if err == nil && !set {
+		out.err = "ignored: the user's subscription does not come from this store subscription, or has ended"
+	}
+	return out, err
+}
+
+func (s *Service) storeExpiration(tx *gorm.DB, provider *entities.PaymentProvider, e *StoreEvent) (outcome, error) {
+	order, err := storeChainOrder(tx, provider, e)
+	if err != nil {
+		return outcome{}, err
+	}
+	if order == nil {
+		return ignored("no order for store subscription %q", e.OriginalTransactionID), nil
+	}
+	out := outcome{orderID: &order.ID}
+	ended, err := services.EndSubscription(tx, order.UserID, s.now(), s.storeSubscription(tx, order))
 	if err == nil && !ended {
 		out.err = "ignored: the user's subscription does not come from this store subscription, or has ended"
 	}

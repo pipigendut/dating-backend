@@ -9,6 +9,8 @@ import (
 
 type SubscriptionRepository interface {
 	GetActiveSubscription(ctx context.Context, userID uuid.UUID) (*entities.UserSubscription, error)
+	// Order is an order by id (the one a subscription came from), or nil.
+	Order(ctx context.Context, id uuid.UUID) (*entities.Order, error)
 	GetPlanFeatures(ctx context.Context, planID uuid.UUID) ([]entities.SubscriptionPlanFeature, error)
 	GetConsumables(ctx context.Context, userID uuid.UUID) ([]entities.UserConsumable, error)
 	// UseConsumable takes one item of a type from the user's balance; false when there is none.

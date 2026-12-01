@@ -6,6 +6,7 @@ func registerPaymentRoutes(v1 *gin.RouterGroup, h *Handlers, cfg RouterConfig) {
 	pay := v1.Group("/payments")
 	{
 		pay.GET("/methods", cfg.AuthMiddleware, h.Payment.ListMethods)
+		pay.GET("/quote", cfg.AuthMiddleware, h.Payment.GetQuote)
 		pay.POST("/orders", cfg.AuthMiddleware, cfg.RateLimiter.For("purchase"), h.Payment.CreateOrder)
 		pay.GET("/orders", cfg.AuthMiddleware, h.Payment.ListOrders)
 		pay.GET("/orders/:id", cfg.AuthMiddleware, h.Payment.GetOrder)

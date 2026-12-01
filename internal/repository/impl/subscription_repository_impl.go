@@ -2,6 +2,7 @@ package impl
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -16,6 +17,15 @@ type subscriptionRepository struct {
 
 func NewSubscriptionRepository(db *gorm.DB) repository.SubscriptionRepository {
 	return &subscriptionRepository{db: db}
+}
+
+func (r *subscriptionRepository) Order(ctx context.Context, id uuid.UUID) (*entities.Order, error) {
+	var order entities.Order
+	err := r.db.WithContext(ctx).First(&order, "id = ?", id).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	return &order, err
 }
 
 func (r *subscriptionRepository) GetActiveSubscription(ctx context.Context, userID uuid.UUID) (*entities.UserSubscription, error) {

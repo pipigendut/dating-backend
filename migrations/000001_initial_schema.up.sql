@@ -584,6 +584,9 @@ CREATE TABLE user_subscriptions (
     source character varying(10) NOT NULL,
     promotion_id uuid,
     order_id uuid,
+    renews boolean DEFAULT false NOT NULL,
+    store_platform character varying(10),
+    CONSTRAINT user_subscriptions_store_platform_check CHECK (((store_platform IS NULL) OR ((store_platform)::text = ANY ((ARRAY['ios'::character varying, 'android'::character varying])::text[])))),
     CONSTRAINT user_subscriptions_source_check CHECK (((source)::text = ANY ((ARRAY['paid'::character varying, 'admin'::character varying, 'promo'::character varying])::text[])))
 );
 
@@ -1836,6 +1839,11 @@ CREATE TABLE orders (
     paid_at timestamp with time zone,
     refunded_at timestamp with time zone,
     failure_reason text,
+    credit numeric(14,2) DEFAULT 0 NOT NULL,
+    credit_order_id uuid,
+    days integer,
+    CONSTRAINT orders_credit_check CHECK ((credit >= (0)::numeric)),
+    CONSTRAINT orders_days_check CHECK (((days IS NULL) OR (days > 0))),
     CONSTRAINT orders_amount_check CHECK ((amount >= (0)::numeric)),
     CONSTRAINT orders_platform_check CHECK (((platform)::text = ANY ((ARRAY['web'::character varying, 'ios'::character varying, 'android'::character varying])::text[]))),
     CONSTRAINT orders_status_check CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'paid'::character varying, 'failed'::character varying, 'expired'::character varying, 'canceled'::character varying, 'refunded'::character varying])::text[]))),
@@ -1855,6 +1863,9 @@ ALTER TABLE ONLY orders
 
 ALTER TABLE ONLY orders
     ADD CONSTRAINT orders_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id);
+
+ALTER TABLE ONLY orders
+    ADD CONSTRAINT orders_credit_order_id_fkey FOREIGN KEY (credit_order_id) REFERENCES orders(id) ON DELETE SET NULL;
 
 ALTER TABLE ONLY orders
     ADD CONSTRAINT orders_product_id_fkey FOREIGN KEY (product_id) REFERENCES products(id);

@@ -283,6 +283,11 @@ type UserSubscription struct {
 	Source      SubscriptionSource `gorm:"type:varchar(10);not null" json:"source"`
 	PromotionID *uuid.UUID         `gorm:"type:uuid" json:"promotion_id,omitempty"`
 	OrderID     *uuid.UUID         `gorm:"type:uuid" json:"order_id,omitempty"`
+	// StorePlatform is the store billing it (ios: App Store, android: Google
+	// Play), nil for a web pass, a promotion or an admin grant; Renews whether
+	// that store will renew it (the user can turn renewal off there).
+	StorePlatform *Platform `gorm:"type:varchar(10)" json:"store_platform,omitempty"`
+	Renews        bool      `gorm:"not null;default:false" json:"renews"`
 
 	Plan *SubscriptionPlan `gorm:"foreignKey:PlanID" json:"plan,omitempty"`
 }

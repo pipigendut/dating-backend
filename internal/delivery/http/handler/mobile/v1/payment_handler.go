@@ -36,8 +36,28 @@ func paymentErrorStatus(err error) int {
 		return http.StatusUnprocessableEntity
 	case errors.Is(err, payments.ErrChargeFailed):
 		return http.StatusBadGateway
+	case purchaseRuleCode(err) != "":
+		return http.StatusConflict
 	}
 	return http.StatusInternalServerError
+}
+
+// purchaseRuleCode is errors.code of a purchase the running subscription
+// rules out.
+func purchaseRuleCode(err error) string {
+	switch {
+	case errors.Is(err, payments.ErrStoreRenews):
+		return "store_renews"
+	case errors.Is(err, payments.ErrStoreUpgrade):
+		return "store_upgrade"
+	case errors.Is(err, payments.ErrLowerPlan):
+		return "lower_plan"
+	case errors.Is(err, payments.ErrUpgradeLength):
+		return "upgrade_length"
+	case errors.Is(err, payments.ErrUpgradePending):
+		return "upgrade_pending"
+	}
+	return ""
 }
 
 func paymentError(c *gin.Context, err error) {
@@ -47,12 +67,17 @@ func paymentError(c *gin.Context, err error) {
 		base.Error(c, status, "Something went wrong", nil)
 		return
 	}
+	if code := purchaseRuleCode(err); code != "" {
+		base.Error(c, status, err.Error(), gin.H{"code": code})
+		return
+	}
 	base.Error(c, status, err.Error(), nil)
 }
 
 func toOrderResponse(o *entities.Order) dtov1.OrderResponse {
 	out := dtov1.OrderResponse{
 		ID: o.ID, Number: o.Number, Status: string(o.Status), Product: o.Product, Amount: o.Amount, Currency: o.Currency,
+		Credit: o.Credit, Days: o.Days,
 		ExpiresAt: o.ExpiresAt, PaidAt: o.PaidAt, FailureReason: o.FailureReason, CreatedAt: o.CreatedAt,
 	}
 	if o.Status == entities.OrderPending {
@@ -90,6 +115,39 @@ func (h *PaymentHandler) ListMethods(c *gin.Context) {
 			}
 		}
 		out = append(out, item)
+	}
+	base.OK(c, out)
+}
+
+// GetQuote godoc
+// @Summary      What buying a product costs now, before paying
+// @Description  Against the running subscription: the same plan extends it; a higher plan upgrades it now, the running pass's remaining worth off the price (converted into days when it covers the whole price), to the same length; a lower plan, or anything on the web while a store subscription renews, is refused (409 with errors.code).
+// @Tags         payments
+// @Security     BearerAuth
+// @Produce      json
+// @Param        product query string true "Product code" example(ultimate_1m)
+// @Success      200  {object}  base.BaseResponse{data=dtov1.QuoteResponse}
+// @Failure      404  {object}  base.BaseResponse "Unknown product"
+// @Failure      409  {object}  base.BaseResponse "errors.code store_renews, store_upgrade, lower_plan, upgrade_length or upgrade_pending"
+// @Router       /payments/quote [get]
+func (h *PaymentHandler) GetQuote(c *gin.Context) {
+	q, err := h.payments.Quote(c.Request.Context(), c.MustGet("userID").(uuid.UUID), c.Query("product"))
+	if err != nil {
+		paymentError(c, err)
+		return
+	}
+	out := dtov1.QuoteResponse{
+		Product: q.Product.Code, Kind: string(q.Kind), Price: q.Price, Credit: q.Credit, Pay: q.Pay,
+		Currency: q.Product.Currency, Days: q.Days, Converted: q.Converted,
+	}
+	if q.Days > 0 {
+		until := q.Until
+		out.Until = &until
+	}
+	if q.Current != nil && q.Current.Plan != nil {
+		out.CurrentPlan = q.Current.Plan.Name
+		ends := q.Current.ExpiredAt
+		out.CurrentEnds = &ends
 	}
 	base.OK(c, out)
 }

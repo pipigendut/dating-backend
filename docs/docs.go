@@ -4205,6 +4205,65 @@ const docTemplate = `{
                 }
             }
         },
+        "/payments/quote": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Against the running subscription: the same plan extends it; a higher plan upgrades it now, the running pass's remaining worth off the price (converted into days when it covers the whole price), to the same length; a lower plan, or anything on the web while a store subscription renews, is refused (409 with errors.code).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "payments"
+                ],
+                "summary": "What buying a product costs now, before paying",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "example": "ultimate_1m",
+                        "description": "Product code",
+                        "name": "product",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dtov1.QuoteResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Unknown product",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "errors.code store_renews, store_upgrade, lower_plan, upgrade_length or upgrade_pending",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/payments/webhooks/{provider}": {
             "post": {
                 "description": "Called by the providers, not the app. The notification is verified by the provider's adapter, recorded, and applied; a repeated one is acknowledged and ignored.",
@@ -5898,7 +5957,6 @@ const docTemplate = `{
         "dtov1.CreateOrderRequest": {
             "type": "object",
             "required": [
-                "method",
                 "product"
             ],
             "properties": {
@@ -7049,9 +7107,17 @@ const docTemplate = `{
                 "created_at": {
                     "type": "string"
                 },
+                "credit": {
+                    "description": "Credit: the upgraded pass's worth taken off the price (amount is what\nwas left to pay); Days: an upgrade's length when it differs.",
+                    "type": "number",
+                    "example": 13333
+                },
                 "currency": {
                     "type": "string",
                     "example": "IDR"
+                },
+                "days": {
+                    "type": "integer"
                 },
                 "expires_at": {
                     "type": "string"
@@ -7565,6 +7631,59 @@ const docTemplate = `{
                 },
                 "relationship_type": {
                     "$ref": "#/definitions/dtov1.MasterItemResponse"
+                }
+            }
+        },
+        "dtov1.QuoteResponse": {
+            "type": "object",
+            "properties": {
+                "converted": {
+                    "description": "Converted: the running pass was worth the whole price, so nothing is\npaid and it becomes Days of the new plan.",
+                    "type": "boolean"
+                },
+                "credit": {
+                    "type": "number",
+                    "example": 13333
+                },
+                "currency": {
+                    "type": "string",
+                    "example": "IDR"
+                },
+                "current_ends": {
+                    "type": "string"
+                },
+                "current_plan": {
+                    "type": "string",
+                    "example": "Premium"
+                },
+                "days": {
+                    "description": "Days: how long the plan bought runs; Until: when the user's plan ends\nafter buying.",
+                    "type": "integer",
+                    "example": 30
+                },
+                "kind": {
+                    "description": "Kind: new (nothing runs), extend (the same plan: days added after it\nends) or upgrade (a higher plan: starts now, the running pass's worth\noff the price).",
+                    "type": "string",
+                    "enum": [
+                        "new",
+                        "extend",
+                        "upgrade"
+                    ]
+                },
+                "pay": {
+                    "type": "number",
+                    "example": 16667
+                },
+                "price": {
+                    "type": "number",
+                    "example": 30000
+                },
+                "product": {
+                    "type": "string",
+                    "example": "ultimate_1m"
+                },
+                "until": {
+                    "type": "string"
                 }
             }
         },

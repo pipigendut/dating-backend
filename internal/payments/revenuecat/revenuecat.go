@@ -94,8 +94,8 @@ func (s *Store) ParseNotification(_ context.Context, header http.Header, body []
 // kind maps a RevenueCat event type to ours. RevenueCat reports a refund as
 // a cancellation: by customer support for a subscription, and any
 // cancellation of a purchase that does not renew (it has no period end).
-// Events that change no access here (uncancellations, transfers, tests…)
-// are recorded only.
+// An uncancellation turns renewal back on. Events that change nothing here
+// (transfers, tests…) are recorded only.
 func kind(e *event) payments.StoreEventKind {
 	switch e.Type {
 	case "INITIAL_PURCHASE", "NON_RENEWING_PURCHASE":
@@ -107,6 +107,8 @@ func kind(e *event) payments.StoreEventKind {
 			return payments.StoreRefund
 		}
 		return payments.StoreCancellation
+	case "UNCANCELLATION":
+		return payments.StoreUncancellation
 	case "EXPIRATION":
 		return payments.StoreExpiration
 	case "BILLING_ISSUE":

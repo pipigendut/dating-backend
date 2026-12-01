@@ -100,6 +100,13 @@ type OrderResponse struct {
 	RefundedAt       *time.Time               `json:"refunded_at"`
 	FailureReason    *string                  `json:"failure_reason"`
 	CreatedAt        time.Time                `json:"created_at"`
+	// Credit: the upgraded pass's worth taken off the price (amount is what
+	// was paid); CreditOrderID: the order of that pass; Days: an upgrade's
+	// length from when it was paid (more than the product's when a credit
+	// was converted).
+	Credit        float64    `json:"credit"`
+	CreditOrderID *uuid.UUID `json:"credit_order_id"`
+	Days          *int       `json:"days"`
 }
 
 type PaymentEventResponse struct {

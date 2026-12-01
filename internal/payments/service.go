@@ -102,7 +102,10 @@ func (s *Service) sellableProduct(ctx context.Context, q *gorm.DB, code string) 
 
 // CreateOrder creates an order for a product, to be paid with a gateway
 // method, and has the gateway charge it. The order returned carries what
-// the client needs to pay (Checkout) and until when.
+// the client needs to pay (Checkout) and until when. Its price is the
+// Quote's: an upgrade has the running subscription's worth taken off, and
+// one that costs nothing is done at once (the order comes back paid, and no
+// method is needed).
 func (s *Service) CreateOrder(ctx context.Context, userID uuid.UUID, productCode, methodCode string, platform entities.Platform) (*entities.Order, error) {
 	if platform == "" {
 		return nil, ErrPlatformRequired
@@ -111,6 +114,25 @@ func (s *Service) CreateOrder(ctx context.Context, userID uuid.UUID, productCode
 	product, err := s.sellableProduct(ctx, db, productCode)
 	if err != nil {
 		return nil, err
+	}
+	q, err := s.quote(db, userID, product, s.now())
+	if err != nil {
+		return nil, err
+	}
+	if q.CreditOrderID != nil {
+		// One upgrade at a time from the same pass: its worth is used once.
+		var pending int64
+		if err := db.Model(&entities.Order{}).
+			Where("user_id = ? AND credit_order_id = ? AND status = ?", userID, *q.CreditOrderID, entities.OrderPending).
+			Count(&pending).Error; err != nil {
+			return nil, err
+		}
+		if pending > 0 {
+			return nil, ErrUpgradePending
+		}
+	}
+	if q.Pay == 0 && q.Kind == QuoteUpgrade {
+		return s.convert(ctx, userID, product, q, platform)
 	}
 	var method entities.PaymentMethod
 	err = db.Preload("Provider").Where("code = ?", methodCode).First(&method).Error
@@ -141,10 +163,11 @@ func (s *Service) CreateOrder(ctx context.Context, userID uuid.UUID, productCode
 
 	order := &entities.Order{
 		UserID: userID, ProductID: product.ID, Product: snapshot(product),
-		Amount: product.Price, Currency: product.Currency,
+		Amount: q.Pay, Currency: product.Currency,
 		MethodID: method.ID, ProviderID: method.Provider.ID, Platform: platform,
 		Status: entities.OrderPending, Environment: env,
 	}
+	upgrade(order, q)
 	if err := s.insertOrder(db, order); err != nil {
 		return nil, err
 	}
@@ -169,6 +192,48 @@ func (s *Service) CreateOrder(ctx context.Context, userID uuid.UUID, productCode
 	}
 	order.Method, order.Provider = &method, method.Provider
 	return order, nil
+}
+
+// upgrade marks an order as the upgrade q works out: it starts the plan when
+// paid, for q.Days, with q.Credit taken off.
+func upgrade(order *entities.Order, q *Quote) {
+	if q.Kind != QuoteUpgrade {
+		return
+	}
+	days := q.Days
+	order.Days = &days
+	order.Credit = q.Credit
+	order.CreditOrderID = q.CreditOrderID
+}
+
+// convert does an upgrade whose price the running pass's worth covers:
+// nothing to pay, so it is recorded as a paid order of 0, with the method
+// of the pass it converts, and the plan changes at once.
+func (s *Service) convert(ctx context.Context, userID uuid.UUID, product *entities.Product, q *Quote, platform entities.Platform) (*entities.Order, error) {
+	var order *entities.Order
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var pass entities.Order
+		if err := tx.First(&pass, "id = ?", *q.CreditOrderID).Error; err != nil {
+			return err
+		}
+		now := s.now()
+		zero := 0.0
+		order = &entities.Order{
+			UserID: userID, ProductID: product.ID, Product: snapshot(product),
+			Amount: 0, Currency: product.Currency, Fee: &zero, Net: &zero,
+			MethodID: pass.MethodID, ProviderID: pass.ProviderID, Platform: platform,
+			Status: entities.OrderPaid, Environment: pass.Environment, PaidAt: &now,
+		}
+		upgrade(order, q)
+		if err := s.insertOrder(tx, order); err != nil {
+			return err
+		}
+		return s.grant(tx, order, nil, now)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return s.Order(ctx, userID, order.ID)
 }
 
 func snapshot(p *entities.Product) entities.ProductSnapshot {

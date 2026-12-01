@@ -83,14 +83,15 @@ type Store interface {
 type StoreEventKind string
 
 const (
-	StorePurchase      StoreEventKind = "purchase"
-	StoreRenewal       StoreEventKind = "renewal"
-	StoreCancellation  StoreEventKind = "cancellation" // renewal turned off; access runs to the period end
-	StoreExpiration    StoreEventKind = "expiration"
-	StoreRefund        StoreEventKind = "refund"
-	StoreBillingIssue  StoreEventKind = "billing_issue"
-	StoreProductChange StoreEventKind = "product_change" // takes effect at the next renewal
-	StoreOther         StoreEventKind = "other"
+	StorePurchase       StoreEventKind = "purchase"
+	StoreRenewal        StoreEventKind = "renewal"
+	StoreCancellation   StoreEventKind = "cancellation"   // renewal turned off; access runs to the period end
+	StoreUncancellation StoreEventKind = "uncancellation" // renewal turned back on
+	StoreExpiration     StoreEventKind = "expiration"
+	StoreRefund         StoreEventKind = "refund"
+	StoreBillingIssue   StoreEventKind = "billing_issue"
+	StoreProductChange  StoreEventKind = "product_change" // takes effect at the next renewal
+	StoreOther          StoreEventKind = "other"
 )
 
 // StoreEvent is one thing a store reports.
