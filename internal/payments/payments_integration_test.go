@@ -393,20 +393,21 @@ func TestStoreEvents(t *testing.T) {
 	}
 }
 
-// A store subscription bought while a longer web pass runs does not cut the
-// pass short, nor lower its plan.
-func TestStorePurchaseKeepsALongerPass(t *testing.T) {
+// A store subscription bought while a higher web pass runs takes over now
+// (the store bills it), and what is left of the pass is kept at its worth,
+// as days of the store's plan after its period: 30 Ultimate days (30 000)
+// are 45 of Premium.
+func TestStorePurchaseKeepsAHigherPassWorth(t *testing.T) {
 	f := newFixture(t)
 	u := f.user("both")
 	pass := f.order(u, "ultimate_30")
 	f.notify("evt-u", pass, entities.OrderPaid, amount(30000))
-	until := f.subscription(u).ExpiredAt
 
 	soon := time.Now().Add(7 * 24 * time.Hour).Truncate(time.Second)
 	f.storeEvent(fakeStoreEvent{ID: "k-1", Kind: "purchase", User: u.ID.String(), Platform: "ios", Product: *f.products["premium_30"].AppleProductID, Tx: "k-tx", OriginalTx: "k-tx", PeriodEnd: &soon})
 	s := f.subscription(u)
-	if !s.ExpiredAt.Equal(until) || s.PlanID != f.plans["ultimate"].ID {
-		t.Fatalf("subscription %v until %v, want ultimate until %v", s.PlanID, s.ExpiredAt, until)
+	if s.PlanID != f.plans["premium"].ID || s.CarriedDays != 45 || !approx(s.ExpiredAt, soon.AddDate(0, 0, 45)) {
+		t.Fatalf("subscription %v carried %d until %v, want premium, 45 days after %v", s.PlanID, s.CarriedDays, s.ExpiredAt, soon)
 	}
 }
 

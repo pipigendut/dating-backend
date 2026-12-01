@@ -1,0 +1,11 @@
+Hi {{.Data.Name}},
+
+Your {{.AppName}} {{.Data.Plan}} ends on {{.Data.Ends}} ({{.Data.Left}}).
+{{if .Data.Store}}
+You turned its renewal off in {{.Data.Store}}. To keep {{.Data.Plan}}, turn renewal back on there. Nothing is charged until then.
+{{else}}
+It doesn't renew and you won't be charged. To keep {{.Data.Plan}}, extend it: the days are added after {{.Data.Ends}}, so nothing you have is lost.
+{{end}}
+See your subscription: {{.Data.Link}}
+
+After it ends your account goes back to free. Your matches and chats stay.

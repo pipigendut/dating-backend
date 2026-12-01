@@ -97,7 +97,7 @@ func (s *EventService) notice(ctx context.Context, userIDs []uuid.UUID, title, b
 	if s.notify == nil || len(userIDs) == 0 {
 		return
 	}
-	if err := s.notify.TriggerEventNotice(ctx, EventNoticePayload{UserIDs: userIDs, Title: title, Body: body, Data: data}); err != nil {
+	if err := s.notify.TriggerNotice(ctx, NoticePayload{UserIDs: userIDs, Title: title, Body: body, Data: data}); err != nil {
 		log.Printf("[Events] failed to send %s: %v", data["notification_type"], err)
 	}
 }

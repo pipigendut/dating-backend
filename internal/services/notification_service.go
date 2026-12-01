@@ -23,10 +23,10 @@ const (
 	// TaskTypeNotificationEventInvite tells someone an organizer invited them
 	// to an event.
 	TaskTypeNotificationEventInvite = "notification:event_invite"
-	// TaskTypeNotificationEvent is any other event notice (a match, a
-	// comment, the results), already worded.
-	TaskTypeNotificationEvent = "notification:event"
-	NotificationDebounceSec   = 10
+	// TaskTypeNotificationNotice is any other notice, already worded: of an
+	// event (a match, a comment, the results), or a subscription about to end.
+	TaskTypeNotificationNotice = "notification:notice"
+	NotificationDebounceSec    = 10
 )
 
 type NotificationTaskPayload struct {
@@ -68,10 +68,10 @@ type EventInviteNotificationPayload struct {
 	EventTitle string    `json:"event_title"`
 }
 
-// EventNoticePayload is a worded event notification for some users. Data
-// must carry notification_type (event_matches, event_comment, event_results)
-// and event_id.
-type EventNoticePayload struct {
+// NoticePayload is a worded notification for some users. Data must carry
+// notification_type (event_matches, event_comment, event_results with
+// event_id; subscription_ending).
+type NoticePayload struct {
 	UserIDs []uuid.UUID       `json:"user_ids"`
 	Title   string            `json:"title"`
 	Body    string            `json:"body"`
@@ -87,7 +87,7 @@ type NotificationService interface {
 	TriggerVerificationNotification(ctx context.Context, payload VerificationNotificationPayload) error
 	TriggerReportReviewedNotification(ctx context.Context, userIDs []uuid.UUID) error
 	TriggerEventInviteNotification(ctx context.Context, p EventInviteNotificationPayload) error
-	TriggerEventNotice(ctx context.Context, p EventNoticePayload) error
+	TriggerNotice(ctx context.Context, p NoticePayload) error
 }
 
 type notificationService struct {
@@ -190,12 +190,12 @@ func (s *notificationService) TriggerEventInviteNotification(ctx context.Context
 	return err
 }
 
-func (s *notificationService) TriggerEventNotice(ctx context.Context, p EventNoticePayload) error {
+func (s *notificationService) TriggerNotice(ctx context.Context, p NoticePayload) error {
 	if len(p.UserIDs) == 0 {
 		return nil
 	}
 	payload, _ := json.Marshal(p)
-	task := asynq.NewTask(TaskTypeNotificationEvent, payload, asynq.MaxRetry(5))
+	task := asynq.NewTask(TaskTypeNotificationNotice, payload, asynq.MaxRetry(5))
 	_, err := s.asynqClient.EnqueueContext(ctx, task)
 	return err
 }

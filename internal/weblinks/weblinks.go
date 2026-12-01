@@ -42,3 +42,7 @@ func GroupInvite(token string) string { return page("/invite/" + url.PathEscape(
 // Order is where a gateway sends the user back after paying: the order's
 // page, which follows its status.
 func Order(id string) string { return page("/payments/" + url.PathEscape(id)) }
+
+// Subscription is the user's subscription page: until when it runs, and
+// extending or upgrading it.
+func Subscription() string { return page("/subscription") }

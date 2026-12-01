@@ -288,6 +288,14 @@ type UserSubscription struct {
 	// that store will renew it (the user can turn renewal off there).
 	StorePlatform *Platform `gorm:"type:varchar(10)" json:"store_platform,omitempty"`
 	Renews        bool      `gorm:"not null;default:false" json:"renews"`
+	// CarriedDays are days the store subscription runs on after its billing
+	// period: what was left of the plan it replaced (a web pass, a promo),
+	// and days bought on the web while renewal was off. ExpiredAt includes
+	// them; a renewal or the store ending it keeps them.
+	CarriedDays int `gorm:"not null;default:0" json:"carried_days"`
+	// RemindedFor is the end the user was last reminded of (the reminder
+	// that a subscription that does not renew is about to end).
+	RemindedFor *time.Time `json:"reminded_for,omitempty"`
 
 	Plan *SubscriptionPlan `gorm:"foreignKey:PlanID" json:"plan,omitempty"`
 }

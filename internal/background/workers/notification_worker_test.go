@@ -173,16 +173,16 @@ func TestEventInviteNotification(t *testing.T) {
 	}
 }
 
-func TestEventNotice(t *testing.T) {
+func TestNotice(t *testing.T) {
 	ctx := context.Background()
 	a, b := uuid.New(), uuid.New()
 	devices := fakeDevices{tokens: map[uuid.UUID][]string{a: {"a1"}, b: {"b1", "b2"}}}
 	push := &fakePush{}
 	w := NewNotificationWorker(nil, nil, nil, devices, nil, nil, push)
-	p := services.EventNoticePayload{UserIDs: []uuid.UUID{a, b}, Title: "Gala has ended", Body: "The ranking is out.",
+	p := services.NoticePayload{UserIDs: []uuid.UUID{a, b}, Title: "Gala has ended", Body: "The ranking is out.",
 		Data: map[string]string{"notification_type": "event_results", "event_id": uuid.NewString()}}
 	raw, _ := json.Marshal(p)
-	if err := w.HandleEventNoticeTask(ctx, asynq.NewTask(services.TaskTypeNotificationEvent, raw)); err != nil {
+	if err := w.HandleNoticeTask(ctx, asynq.NewTask(services.TaskTypeNotificationNotice, raw)); err != nil {
 		t.Fatal(err)
 	}
 	if len(push.sent) != 1 || len(push.sent[0].tokens) != 3 || push.sent[0].title != p.Title || push.sent[0].data["notification_type"] != "event_results" {

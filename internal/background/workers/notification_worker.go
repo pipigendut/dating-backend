@@ -402,10 +402,10 @@ func (w *NotificationWorker) HandleEventInviteTask(ctx context.Context, t *asynq
 	return w.push.SendMulticast(ctx, tokens, "You're invited to an event 🎉", fmt.Sprintf("You were invited to %s. Open Swipee to join.", p.EventTitle), data)
 }
 
-// HandleEventNoticeTask sends a worded event notification (a match, a
-// comment, the results) to its users.
-func (w *NotificationWorker) HandleEventNoticeTask(ctx context.Context, t *asynq.Task) error {
-	var p services.EventNoticePayload
+// HandleNoticeTask sends a worded notification (of an event, or a
+// subscription about to end) to its users.
+func (w *NotificationWorker) HandleNoticeTask(ctx context.Context, t *asynq.Task) error {
+	var p services.NoticePayload
 	if err := json.Unmarshal(t.Payload(), &p); err != nil {
 		return fmt.Errorf("json.Unmarshal failed: %v: %w", err, asynq.SkipRetry)
 	}

@@ -27,6 +27,10 @@ import (
 //   - Nothing can be bought on the web while a store subscription that
 //     renews runs (it would be billed twice); with renewal off it can only
 //     be extended there, and upgraded in the app it came from.
+//
+// In the apps the store sells, so none of this applies: a store subscription
+// bought while a plan not billed by a store runs starts now, and what is
+// left of that plan runs on after its period (CarriedDays).
 
 // QuoteKind is what a purchase does.
 type QuoteKind string
@@ -55,6 +59,9 @@ type Quote struct {
 	// the credit comes from.
 	Current       *entities.UserSubscription
 	CreditOrderID *uuid.UUID
+	// CarriedDays, for a store purchase: the days of the new plan what is
+	// left of the running one (not billed by a store) is kept as.
+	CarriedDays int
 }
 
 // Errors of a purchase that the running subscription rules out.
@@ -66,14 +73,44 @@ var (
 	ErrUpgradePending = errors.New("an upgrade payment of yours is still open: pay it, or let it expire, first")
 )
 
-// Quote is what buying a subscription or item would cost the user now.
-func (s *Service) Quote(ctx context.Context, userID uuid.UUID, productCode string) (*Quote, error) {
+// Quote is what buying a subscription or item would cost the user now, on
+// platform: on the web, a web purchase; in the apps, a store one.
+func (s *Service) Quote(ctx context.Context, userID uuid.UUID, productCode string, platform entities.Platform) (*Quote, error) {
 	db := s.db.WithContext(ctx)
 	product, err := s.sellableProduct(ctx, db, productCode)
 	if err != nil {
 		return nil, err
 	}
+	if platform != entities.PlatformWeb {
+		return s.storeQuote(db, userID, product, s.now())
+	}
 	return s.quote(db, userID, product, s.now())
+}
+
+// storeQuote works out a store purchase of product: the store's price, and
+// what of the running plan is kept.
+func (s *Service) storeQuote(tx *gorm.DB, userID uuid.UUID, product *entities.Product, now time.Time) (*Quote, error) {
+	q := &Quote{Product: product, Kind: QuoteNew, Price: product.Price, Pay: product.Price}
+	if product.Kind != entities.ProductSubscription || product.Days == nil || product.Plan == nil {
+		return q, nil
+	}
+	q.Days = *product.Days
+	var current entities.UserSubscription
+	err := tx.Preload("Plan").Where("user_id = ? AND is_active AND expired_at > ?", userID, now).First(&current).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return q, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	q.Current = &current
+	if current.StorePlatform != nil {
+		return q, nil // the store changes its own subscription
+	}
+	if q.CarriedDays, err = carriedDays(tx, &current, product.Plan.ID, now); err != nil {
+		return nil, err
+	}
+	return q, nil
 }
 
 // quote works out a purchase of product against the user's running

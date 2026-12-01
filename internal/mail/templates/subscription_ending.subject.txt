@@ -1,0 +1,1 @@
+Your {{.AppName}} {{.Data.Plan}} ends on {{.Data.Ends}}

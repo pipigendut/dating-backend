@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"net/http"
 	"strings"
 	"time"
@@ -208,6 +209,9 @@ func (s *Service) grant(tx *gorm.DB, order *entities.Order, until *time.Time, no
 		if order.Platform != entities.PlatformWeb {
 			platform := order.Platform
 			g.StorePlatform, g.Renews = &platform, true
+			g.Carry = func(current *entities.UserSubscription) (int, error) {
+				return carriedDays(tx, current, product.Plan.ID, now)
+			}
 		}
 		if order.Days != nil {
 			// An upgrade starts the plan now. If the pass its credit came
@@ -259,6 +263,24 @@ func (s *Service) revokePass(tx *gorm.DB, order *entities.Order, now time.Time) 
 		return services.RevokeConsumable(tx, order.UserID, order.Product.ItemType, order.Product.Amount)
 	}
 	return nil
+}
+
+// carriedDays is what is left of a running plan not billed by a store,
+// in days of plan: a paid web pass by what its days cost, a promo or an
+// admin grant by its plan's price.
+func carriedDays(tx *gorm.DB, current *entities.UserSubscription, plan uuid.UUID, now time.Time) (int, error) {
+	left := current.ExpiredAt.Sub(now).Hours() / 24
+	if left <= 0 {
+		return 0, nil
+	}
+	paid, err := paidPass(tx, current)
+	if err != nil {
+		return 0, err
+	}
+	if paid != nil {
+		return services.WorthDays(tx, plan, left*dayWorth(paid))
+	}
+	return services.PlanDays(tx, current.PlanID, plan, int(math.Round(left)))
 }
 
 // creditGone reports whether the pass an upgrade's credit came from no

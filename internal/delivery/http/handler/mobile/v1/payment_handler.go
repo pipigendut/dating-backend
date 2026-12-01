@@ -121,26 +121,27 @@ func (h *PaymentHandler) ListMethods(c *gin.Context) {
 
 // GetQuote godoc
 // @Summary      What buying a product costs now, before paying
-// @Description  Against the running subscription: the same plan extends it; a higher plan upgrades it now, the running pass's remaining worth off the price (converted into days when it covers the whole price), to the same length; a lower plan, or anything on the web while a store subscription renews, is refused (409 with errors.code).
+// @Description  On the web, against the running subscription: the same plan extends it; a higher plan upgrades it now, the running pass's remaining worth off the price (converted into days when it covers the whole price), to the same length; a lower plan, or anything on the web while a store subscription renews, is refused (409 with errors.code). In the apps (a store purchase): carried_days is what is left of a running plan not billed by a store, kept as days of the new plan after each store period.
 // @Tags         payments
 // @Security     BearerAuth
 // @Produce      json
+// @Param        X-Client-Platform header string true "Platform" Enums(web,ios,android)
 // @Param        product query string true "Product code" example(ultimate_1m)
 // @Success      200  {object}  base.BaseResponse{data=dtov1.QuoteResponse}
 // @Failure      404  {object}  base.BaseResponse "Unknown product"
 // @Failure      409  {object}  base.BaseResponse "errors.code store_renews, store_upgrade, lower_plan, upgrade_length or upgrade_pending"
 // @Router       /payments/quote [get]
 func (h *PaymentHandler) GetQuote(c *gin.Context) {
-	q, err := h.payments.Quote(c.Request.Context(), c.MustGet("userID").(uuid.UUID), c.Query("product"))
+	q, err := h.payments.Quote(c.Request.Context(), c.MustGet("userID").(uuid.UUID), c.Query("product"), clientinfo.From(c).Platform)
 	if err != nil {
 		paymentError(c, err)
 		return
 	}
 	out := dtov1.QuoteResponse{
 		Product: q.Product.Code, Kind: string(q.Kind), Price: q.Price, Credit: q.Credit, Pay: q.Pay,
-		Currency: q.Product.Currency, Days: q.Days, Converted: q.Converted,
+		Currency: q.Product.Currency, Days: q.Days, Converted: q.Converted, CarriedDays: q.CarriedDays,
 	}
-	if q.Days > 0 {
+	if !q.Until.IsZero() {
 		until := q.Until
 		out.Until = &until
 	}

@@ -2,6 +2,7 @@ package services
 
 import (
 	"errors"
+	"math"
 	"time"
 
 	"github.com/google/uuid"
@@ -43,6 +44,12 @@ type SubscriptionGrant struct {
 	// whether that store renews it.
 	StorePlatform *entities.Platform
 	Renews        bool
+	// Carry, for a store subscription bought while a plan not billed by a
+	// store runs (a web pass, a promo, an admin grant), is how many days of
+	// the new plan what is left of that one is worth. The store subscription
+	// starts now on its plan, and those days run on after its period
+	// (CarriedDays), so nothing either side paid for is lost.
+	Carry func(current *entities.UserSubscription) (int, error)
 }
 
 // GrantSubscription gives a user a plan. A running subscription is extended
@@ -63,6 +70,7 @@ func GrantSubscription(tx *gorm.DB, g SubscriptionGrant, now time.Time) (time.Ti
 		return time.Time{}, "", err
 	}
 	sub.StorePlatform, sub.Renews = g.StorePlatform, g.Renews
+	sub.Source, sub.PromotionID, sub.OrderID = g.Source, g.PromotionID, g.OrderID
 	if current != nil && runs(current, now) && !g.Restart {
 		replace := false
 		if g.Replaces != nil {
@@ -71,7 +79,20 @@ func GrantSubscription(tx *gorm.DB, g SubscriptionGrant, now time.Time) (time.Ti
 			}
 		}
 		sub.StartedAt = current.StartedAt
-		if !replace {
+		switch {
+		case replace:
+			// The same store subscription renewing or changing plan: its
+			// carried days still run on after the new period.
+			sub.CarriedDays = current.CarriedDays
+			end = end.AddDate(0, 0, current.CarriedDays)
+		case g.StorePlatform != nil && current.StorePlatform == nil && g.Carry != nil:
+			carry, err := g.Carry(current)
+			if err != nil {
+				return time.Time{}, "", err
+			}
+			sub.StartedAt, sub.CarriedDays = now, carry
+			end = end.AddDate(0, 0, carry)
+		default:
 			days := g.Days
 			if current.Plan != nil && current.Plan.Rank > g.Plan.Rank {
 				sub.PlanID, planName = current.PlanID, current.Plan.Name
@@ -87,23 +108,28 @@ func GrantSubscription(tx *gorm.DB, g SubscriptionGrant, now time.Time) (time.Ti
 			} else if current.ExpiredAt.After(end) {
 				end = current.ExpiredAt
 			}
-			// Days added to a store subscription keep it the store's.
+			sub.CarriedDays = current.CarriedDays
+			// Days added to a store subscription keep it the store's, and
+			// run on after its period.
 			if g.StorePlatform == nil {
 				sub.StorePlatform, sub.Renews = current.StorePlatform, current.Renews
+				if current.StorePlatform != nil {
+					// It stays the store's subscription, so its renewals
+					// still find it.
+					sub.CarriedDays += days
+					sub.Source, sub.PromotionID, sub.OrderID = current.Source, current.PromotionID, current.OrderID
+				}
 			}
 		}
 	}
 
 	sub.ExpiredAt = end
 	sub.IsActive = true
-	sub.Source = g.Source
-	sub.PromotionID = g.PromotionID
-	sub.OrderID = g.OrderID
 	if err := tx.Clauses(clause.OnConflict{
 		Columns: []clause.Column{{Name: "user_id"}},
 		DoUpdates: clause.AssignmentColumns([]string{
 			"plan_id", "started_at", "expired_at", "is_active", "source", "promotion_id", "order_id",
-			"store_platform", "renews", "deleted_at", "updated_at",
+			"store_platform", "renews", "carried_days", "deleted_at", "updated_at",
 		}),
 	}).Create(&sub).Error; err != nil {
 		return time.Time{}, "", err
@@ -112,7 +138,9 @@ func GrantSubscription(tx *gorm.DB, g SubscriptionGrant, now time.Time) (time.Ti
 }
 
 // EndSubscription ends the user's running subscription now, when belongs says
-// it is the one to end. It reports whether it ended one.
+// it is the one to end. It reports whether it ended one. Days it carries
+// (CarriedDays: what was left of the plan a store subscription replaced, or
+// days bought on the web) still run, from now, no longer billed by a store.
 func EndSubscription(tx *gorm.DB, userID uuid.UUID, now time.Time, belongs func(*entities.UserSubscription) (bool, error)) (bool, error) {
 	current, err := lockSubscription(tx, userID)
 	if err != nil || current == nil || !runs(current, now) {
@@ -122,7 +150,10 @@ func EndSubscription(tx *gorm.DB, userID uuid.UUID, now time.Time, belongs func(
 	if err != nil || !ok {
 		return false, err
 	}
-	return true, tx.Model(current).UpdateColumns(map[string]any{"expired_at": now, "updated_at": now}).Error
+	return true, tx.Model(current).UpdateColumns(map[string]any{
+		"expired_at": now.AddDate(0, 0, current.CarriedDays), "carried_days": 0,
+		"store_platform": nil, "renews": false, "updated_at": now,
+	}).Error
 }
 
 // SetRenewal records whether the store renews the user's running
@@ -150,7 +181,22 @@ func ShortenSubscription(tx *gorm.DB, userID uuid.UUID, days int, now time.Time)
 	if end.Before(now) {
 		end = now
 	}
-	return tx.Model(current).UpdateColumns(map[string]any{"expired_at": end, "updated_at": now}).Error
+	// Days carried past a store period are the first to go: a renewal
+	// would otherwise give them back.
+	return tx.Model(current).UpdateColumns(map[string]any{
+		"expired_at": end, "carried_days": max(0, current.CarriedDays-days), "updated_at": now,
+	}).Error
+}
+
+// WorthDays is how many days of a plan an amount is worth, by the price per
+// day of its monthly web product (rounded to the nearest day). It is 0 when
+// the plan has no such price.
+func WorthDays(tx *gorm.DB, plan uuid.UUID, worth float64) (int, error) {
+	rate, err := planDayPrice(tx, plan)
+	if err != nil || rate <= 0 {
+		return 0, err
+	}
+	return int(math.Round(worth / rate)), nil
 }
 
 // PlanDays converts days of one plan into days of another of the same worth,

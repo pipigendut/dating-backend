@@ -34,7 +34,7 @@ const (
 // eventNotifier sends event notifications.
 type eventNotifier interface {
 	TriggerEventInviteNotification(ctx context.Context, p EventInviteNotificationPayload) error
-	TriggerEventNotice(ctx context.Context, p EventNoticePayload) error
+	TriggerNotice(ctx context.Context, p NoticePayload) error
 }
 
 // EventService is the app side of events: what a user sees and, for

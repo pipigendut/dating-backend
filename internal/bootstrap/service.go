@@ -27,30 +27,31 @@ import (
 // Services holds all service instances
 type Services struct {
 	// RateLimiter lets everything through without Redis.
-	RateLimiter        *middleware.RateLimiter
-	User               *services.UserService
-	DataExport         *services.DataExportService
-	Auth               *services.AuthService
-	Master             *services.MasterService
-	Announcement       *services.AnnouncementService
-	Verify             *services.VerificationService
-	Chat               services.ChatService
-	Presence           services.PresenceService
-	Promotion          services.PromotionService
-	Entity             services.EntityService
-	Group              services.GroupService
-	Subscription       services.SubscriptionService
-	Swipe              services.SwipeService
-	NotificationConfig services.NotificationConfigService
-	Gif                services.GifService
-	Media              *services.MediaService
-	Notification       services.NotificationService
-	Config             services.ConfigService
-	Mail               *services.MailService
-	Block              *services.BlockService
-	Report             *services.ReportService
-	Event              *services.EventService
-	Payments           *payments.Service
+	RateLimiter           *middleware.RateLimiter
+	User                  *services.UserService
+	DataExport            *services.DataExportService
+	Auth                  *services.AuthService
+	Master                *services.MasterService
+	Announcement          *services.AnnouncementService
+	Verify                *services.VerificationService
+	Chat                  services.ChatService
+	Presence              services.PresenceService
+	Promotion             services.PromotionService
+	Entity                services.EntityService
+	Group                 services.GroupService
+	Subscription          services.SubscriptionService
+	Swipe                 services.SwipeService
+	NotificationConfig    services.NotificationConfigService
+	Gif                   services.GifService
+	Media                 *services.MediaService
+	Notification          services.NotificationService
+	Config                services.ConfigService
+	Mail                  *services.MailService
+	Block                 *services.BlockService
+	Report                *services.ReportService
+	Event                 *services.EventService
+	Payments              *payments.Service
+	SubscriptionReminders *services.SubscriptionReminders
 }
 
 // initConfig loads the app configs. Every one comes from the seeder; without
@@ -133,30 +134,31 @@ func initServices(infra *Infrastructure, repos *Repositories, configSvc services
 	reportSvc := services.NewReportService(repos.Report, repos.Entity, blockSvc).WithEvents(repos.Event, repos.User)
 
 	return &Services{
-		RateLimiter:        rateLimiter,
-		User:               userSvc,
-		DataExport:         services.NewDataExportService(infra.DB, repos.User, repos.Device, repos.Notification, mediaSvc),
-		Auth:               authSvc,
-		Master:             masterSvc,
-		Announcement:       services.NewAnnouncementService(repos.Announcement),
-		Verify:             verifySvc,
-		Chat:               chatSvc,
-		Presence:           services.NewPresenceService(repos.Presence, repos.Redis, chatSvc),
-		Promotion:          promotionSvc,
-		Entity:             entitySvc,
-		Group:              groupSvc,
-		Subscription:       subscriptionService,
-		Swipe:              swipeSvc,
-		NotificationConfig: notifConfigSvc,
-		Gif:                gifSvc,
-		Media:              mediaSvc,
-		Notification:       notifySvc,
-		Config:             configSvc,
-		Mail:               mailSvc,
-		Block:              blockSvc,
-		Report:             reportSvc,
-		Event:              services.NewEventService(repos.Event, repos.User, repos.Block, reportSvc, notifySvc, configSvc),
-		Payments:           payments.NewService(infra.DB, initPaymentProviders()),
+		RateLimiter:           rateLimiter,
+		User:                  userSvc,
+		DataExport:            services.NewDataExportService(infra.DB, repos.User, repos.Device, repos.Notification, mediaSvc),
+		Auth:                  authSvc,
+		Master:                masterSvc,
+		Announcement:          services.NewAnnouncementService(repos.Announcement),
+		Verify:                verifySvc,
+		Chat:                  chatSvc,
+		Presence:              services.NewPresenceService(repos.Presence, repos.Redis, chatSvc),
+		Promotion:             promotionSvc,
+		Entity:                entitySvc,
+		Group:                 groupSvc,
+		Subscription:          subscriptionService,
+		Swipe:                 swipeSvc,
+		NotificationConfig:    notifConfigSvc,
+		Gif:                   gifSvc,
+		Media:                 mediaSvc,
+		Notification:          notifySvc,
+		Config:                configSvc,
+		Mail:                  mailSvc,
+		Block:                 blockSvc,
+		Report:                reportSvc,
+		Event:                 services.NewEventService(repos.Event, repos.User, repos.Block, reportSvc, notifySvc, configSvc),
+		Payments:              payments.NewService(infra.DB, initPaymentProviders()),
+		SubscriptionReminders: services.NewSubscriptionReminders(infra.DB, notifySvc, mailSvc),
 	}
 }
 

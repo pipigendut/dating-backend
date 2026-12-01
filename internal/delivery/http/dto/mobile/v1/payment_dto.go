@@ -45,6 +45,9 @@ type QuoteResponse struct {
 	Converted   bool       `json:"converted"`
 	CurrentPlan string     `json:"current_plan,omitempty" example:"Premium"`
 	CurrentEnds *time.Time `json:"current_ends,omitempty"`
+	// CarriedDays, in the apps: the days of the new plan what is left of the
+	// running one (a web pass, a promo) is kept as, after each store period.
+	CarriedDays int `json:"carried_days,omitempty" example:"10"`
 }
 
 // OrderResponse is an order. A pending one carries what the client needs to

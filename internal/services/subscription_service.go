@@ -50,8 +50,16 @@ type SubscriptionInfo struct {
 	// PeriodDays is the length of what was bought (30, 365), when paid: an
 	// upgrade is to the same length.
 	PeriodDays int `json:"period_days,omitempty"`
-	// Product is the product bought, when paid.
-	Product string `json:"product,omitempty"`
+	// Product is the product bought, when paid; BoughtOn where (web, ios,
+	// android).
+	Product  string `json:"product,omitempty"`
+	BoughtOn string `json:"bought_on,omitempty"`
+	// CarriedDays run on after a store subscription's billing period: what
+	// was left of the plan it replaced, and days bought on the web. For a
+	// store subscription, PeriodEndsAt is when that period ends (and it
+	// renews, when Renews); EndsAt is that plus the carried days.
+	CarriedDays  int        `json:"carried_days,omitempty"`
+	PeriodEndsAt *time.Time `json:"period_ends_at,omitempty"`
 }
 
 type subscriptionService struct {
@@ -173,6 +181,9 @@ func (s *subscriptionService) GetStatus(ctx context.Context, userID uuid.UUID) (
 		}
 		if sub.StorePlatform != nil {
 			info.Store = string(*sub.StorePlatform)
+			info.CarriedDays = sub.CarriedDays
+			periodEnd := sub.ExpiredAt.AddDate(0, 0, -sub.CarriedDays)
+			info.PeriodEndsAt = &periodEnd
 		}
 		if sub.OrderID != nil {
 			order, err := s.repo.Order(ctx, *sub.OrderID)
@@ -180,7 +191,7 @@ func (s *subscriptionService) GetStatus(ctx context.Context, userID uuid.UUID) (
 				return nil, err
 			}
 			if order != nil {
-				info.PeriodDays, info.Product = order.Product.Days, order.Product.Code
+				info.PeriodDays, info.Product, info.BoughtOn = order.Product.Days, order.Product.Code, string(order.Platform)
 			}
 		}
 		status.Subscription = info

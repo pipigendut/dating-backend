@@ -19,7 +19,7 @@ import (
 type invitesSent struct {
 	mu      sync.Mutex
 	calls   []EventInviteNotificationPayload
-	notices []EventNoticePayload
+	notices []NoticePayload
 }
 
 func (n *invitesSent) TriggerEventInviteNotification(_ context.Context, p EventInviteNotificationPayload) error {
@@ -29,7 +29,7 @@ func (n *invitesSent) TriggerEventInviteNotification(_ context.Context, p EventI
 	return nil
 }
 
-func (n *invitesSent) TriggerEventNotice(_ context.Context, p EventNoticePayload) error {
+func (n *invitesSent) TriggerNotice(_ context.Context, p NoticePayload) error {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	n.notices = append(n.notices, p)
@@ -37,10 +37,10 @@ func (n *invitesSent) TriggerEventNotice(_ context.Context, p EventNoticePayload
 }
 
 // noticesOf returns the notices of one type.
-func (n *invitesSent) noticesOf(kind string) []EventNoticePayload {
+func (n *invitesSent) noticesOf(kind string) []NoticePayload {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	var out []EventNoticePayload
+	var out []NoticePayload
 	for _, p := range n.notices {
 		if p.Data["notification_type"] == kind {
 			out = append(out, p)

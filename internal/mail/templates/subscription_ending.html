@@ -1,0 +1,11 @@
+{{define "content"}}
+<p style="margin:0 0 16px;">Hi {{.Data.Name}},</p>
+<p style="margin:0 0 16px;">Your {{.AppName}} <b>{{.Data.Plan}}</b> ends on <b>{{.Data.Ends}}</b> ({{.Data.Left}}).</p>
+{{if .Data.Store}}
+<p style="margin:0 0 16px;">You turned its renewal off in {{.Data.Store}}. To keep {{.Data.Plan}}, turn renewal back on there. Nothing is charged until then.</p>
+{{else}}
+<p style="margin:0 0 16px;">It doesn't renew and you won't be charged. To keep {{.Data.Plan}}, extend it: the days are added after {{.Data.Ends}}, so nothing you have is lost.</p>
+{{end}}
+<p style="margin:0 0 16px;"><a href="{{.Data.Link}}" style="display:inline-block;padding:12px 20px;border-radius:999px;background:#DC2626;color:#ffffff;font-weight:700;text-decoration:none;">See your subscription</a></p>
+<p style="margin:0;color:#5c5350;">After it ends your account goes back to free. Your matches and chats stay.</p>
+{{end}}

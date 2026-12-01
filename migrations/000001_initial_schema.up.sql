@@ -586,6 +586,9 @@ CREATE TABLE user_subscriptions (
     order_id uuid,
     renews boolean DEFAULT false NOT NULL,
     store_platform character varying(10),
+    carried_days integer DEFAULT 0 NOT NULL,
+    reminded_for timestamp with time zone,
+    CONSTRAINT user_subscriptions_carried_days_check CHECK ((carried_days >= 0)),
     CONSTRAINT user_subscriptions_store_platform_check CHECK (((store_platform IS NULL) OR ((store_platform)::text = ANY ((ARRAY['ios'::character varying, 'android'::character varying])::text[])))),
     CONSTRAINT user_subscriptions_source_check CHECK (((source)::text = ANY ((ARRAY['paid'::character varying, 'admin'::character varying, 'promo'::character varying])::text[])))
 );

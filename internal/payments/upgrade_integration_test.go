@@ -21,7 +21,7 @@ func (f *fixture) endsIn(u *entities.User, d time.Duration) {
 }
 
 func (f *fixture) quote(u *entities.User, product string) (*Quote, error) {
-	return f.svc.Quote(context.Background(), u.ID, f.products[product].Code)
+	return f.svc.Quote(context.Background(), u.ID, f.products[product].Code, entities.PlatformWeb)
 }
 
 func (f *fixture) paidPass(u *entities.User, product string, price float64) *entities.Order {
@@ -146,7 +146,7 @@ func TestUpgradeFromAFreePlanKeepsItsDays(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	q, err := f.svc.Quote(ctx, u.ID, f.products["ultimate_30"].Code)
+	q, err := f.svc.Quote(ctx, u.ID, f.products["ultimate_30"].Code, entities.PlatformWeb)
 	// 30 Plus days are worth 10 000: 10 days of Ultimate on top.
 	if err != nil || q.Kind != QuoteUpgrade || q.Credit != 0 || q.Pay != 30000 || q.Days < 39 || q.Days > 40 {
 		t.Fatalf("upgrade from a promo = %+v, %v", q, err)
@@ -211,5 +211,65 @@ func TestStoreSubscriptionsAndTheWeb(t *testing.T) {
 		Product: *f.products["premium_30"].GoogleProductID, Tx: "gpa-1", OriginalTx: "gpa-1"})
 	if sub := f.subscription(u); !sub.Renews {
 		t.Fatal("renewal not back on")
+	}
+}
+
+// A store subscription bought while a web pass runs starts now; what is left
+// of the pass runs on after the store's period, through its renewals, and
+// stays when the store ends it.
+func TestStoreSubscriptionCarriesAWebPass(t *testing.T) {
+	f := newFixture(t)
+	u := f.user("carry")
+	f.paidPass(u, "premium_30", 20000)
+	f.endsIn(u, 15*day) // worth 10 000: 10 days of Ultimate
+	// The app shows it before buying.
+	if q, err := f.svc.Quote(context.Background(), u.ID, f.products["ultimate_30"].Code, entities.PlatformIOS); err != nil || q.CarriedDays != 10 {
+		t.Fatalf("store quote = %+v, %v", q, err)
+	}
+
+	period := time.Now().AddDate(0, 1, 0).Truncate(time.Second)
+	f.storeEvent(fakeStoreEvent{ID: "c-1", Kind: "purchase", User: u.ID.String(), Platform: "ios",
+		Product: *f.products["ultimate_30"].AppleProductID, Tx: "ipc-1", OriginalTx: "ipc-1", PeriodEnd: &period})
+	sub := f.subscription(u)
+	if sub.PlanID != f.plans["ultimate"].ID || sub.CarriedDays != 10 || !approx(sub.ExpiredAt, period.AddDate(0, 0, 10)) || !approx(sub.StartedAt, time.Now()) {
+		t.Fatalf("store over a web pass: plan %v carried %d until %v", sub.PlanID, sub.CarriedDays, sub.ExpiredAt)
+	}
+
+	next := period.AddDate(0, 1, 0)
+	f.storeEvent(fakeStoreEvent{ID: "c-2", Kind: "renewal", User: u.ID.String(), Platform: "ios",
+		Product: *f.products["ultimate_30"].AppleProductID, Tx: "ipc-2", OriginalTx: "ipc-1", PeriodEnd: &next})
+	if sub := f.subscription(u); sub.CarriedDays != 10 || !approx(sub.ExpiredAt, next.AddDate(0, 0, 10)) {
+		t.Fatalf("after a renewal: carried %d until %v", sub.CarriedDays, sub.ExpiredAt)
+	}
+
+	f.storeEvent(fakeStoreEvent{ID: "c-3", Kind: "expiration", User: u.ID.String(), Platform: "ios",
+		Product: *f.products["ultimate_30"].AppleProductID, Tx: "ipc-2", OriginalTx: "ipc-1"})
+	sub = f.subscription(u)
+	if sub.StorePlatform != nil || sub.Renews || sub.CarriedDays != 0 || !approx(sub.ExpiredAt, time.Now().AddDate(0, 0, 10)) {
+		t.Fatalf("after the store ended it: %+v", sub)
+	}
+}
+
+// Days bought on the web for a store subscription whose renewal is off are
+// kept when renewal is turned back on and it renews.
+func TestWebDaysOnAStoreSubscriptionSurviveARenewal(t *testing.T) {
+	f := newFixture(t)
+	u := f.user("keep")
+	period := time.Now().AddDate(0, 1, 0).Truncate(time.Second)
+	f.storeEvent(fakeStoreEvent{ID: "k-1", Kind: "purchase", User: u.ID.String(), Platform: "ios",
+		Product: *f.products["premium_30"].AppleProductID, Tx: "ios-1", OriginalTx: "ios-1", PeriodEnd: &period})
+	f.storeEvent(fakeStoreEvent{ID: "k-2", Kind: "cancellation", User: u.ID.String(), Platform: "ios",
+		Product: *f.products["premium_30"].AppleProductID, Tx: "ios-1", OriginalTx: "ios-1"})
+	f.paidPass(u, "premium_30", 20000)
+	if sub := f.subscription(u); sub.CarriedDays != 30 || sub.StorePlatform == nil {
+		t.Fatalf("web days on a store subscription: %+v", sub)
+	}
+	f.storeEvent(fakeStoreEvent{ID: "k-3", Kind: "uncancellation", User: u.ID.String(), Platform: "ios",
+		Product: *f.products["premium_30"].AppleProductID, Tx: "ios-1", OriginalTx: "ios-1"})
+	next := period.AddDate(0, 1, 0)
+	f.storeEvent(fakeStoreEvent{ID: "k-4", Kind: "renewal", User: u.ID.String(), Platform: "ios",
+		Product: *f.products["premium_30"].AppleProductID, Tx: "ios-2", OriginalTx: "ios-1", PeriodEnd: &next})
+	if sub := f.subscription(u); !approx(sub.ExpiredAt, next.AddDate(0, 0, 30)) {
+		t.Fatalf("after the renewal: until %v, want %v", sub.ExpiredAt, next.AddDate(0, 0, 30))
 	}
 }

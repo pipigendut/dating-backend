@@ -1369,6 +1369,12 @@ definitions:
     type: object
   dtov1.QuoteResponse:
     properties:
+      carried_days:
+        description: |-
+          CarriedDays, in the apps: the days of the new plan what is left of the
+          running one (a web pass, a promo) is kept as, after each store period.
+        example: 10
+        type: integer
       converted:
         description: |-
           Converted: the running pass was worth the whole price, so nothing is
@@ -5191,12 +5197,23 @@ paths:
       - payments
   /payments/quote:
     get:
-      description: 'Against the running subscription: the same plan extends it; a
-        higher plan upgrades it now, the running pass''s remaining worth off the price
-        (converted into days when it covers the whole price), to the same length;
-        a lower plan, or anything on the web while a store subscription renews, is
-        refused (409 with errors.code).'
+      description: 'On the web, against the running subscription: the same plan extends
+        it; a higher plan upgrades it now, the running pass''s remaining worth off
+        the price (converted into days when it covers the whole price), to the same
+        length; a lower plan, or anything on the web while a store subscription renews,
+        is refused (409 with errors.code). In the apps (a store purchase): carried_days
+        is what is left of a running plan not billed by a store, kept as days of the
+        new plan after each store period.'
       parameters:
+      - description: Platform
+        enum:
+        - web
+        - ios
+        - android
+        in: header
+        name: X-Client-Platform
+        required: true
+        type: string
       - description: Product code
         example: ultimate_1m
         in: query

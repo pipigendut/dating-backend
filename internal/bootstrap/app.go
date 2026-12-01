@@ -62,6 +62,7 @@ func NewApp() *App {
 	}
 	handlersV1 := initHandlersV1(infra, repos, svcs)
 	go expirePendingOrders(svcs.Payments)
+	go remindEndingSubscriptions(svcs.SubscriptionReminders)
 
 	if err := auth.ValidateConfig(infra.AppEnv); err != nil {
 		log.Fatalf("Refusing to start: %v", err)
@@ -240,6 +241,24 @@ func expirePendingOrders(p *payments.Service) {
 		}
 		if n > 0 {
 			log.Printf("[Payments] settled %d pending order(s) past their deadline", n)
+		}
+	}
+}
+
+// remindEndingSubscriptions periodically tells users their subscription
+// that does not renew ends in a few days. Every instance runs it; each end is
+// reminded once.
+func remindEndingSubscriptions(r *services.SubscriptionReminders) {
+	ticker := time.NewTicker(time.Hour)
+	defer ticker.Stop()
+	for range ticker.C {
+		n, err := r.Send(context.Background(), time.Now())
+		if err != nil {
+			log.Printf("[Subscription] reminders failed: %v", err)
+			continue
+		}
+		if n > 0 {
+			log.Printf("[Subscription] reminded %d user(s) their subscription ends soon", n)
 		}
 	}
 }

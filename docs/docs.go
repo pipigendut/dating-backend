@@ -4212,7 +4212,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Against the running subscription: the same plan extends it; a higher plan upgrades it now, the running pass's remaining worth off the price (converted into days when it covers the whole price), to the same length; a lower plan, or anything on the web while a store subscription renews, is refused (409 with errors.code).",
+                "description": "On the web, against the running subscription: the same plan extends it; a higher plan upgrades it now, the running pass's remaining worth off the price (converted into days when it covers the whole price), to the same length; a lower plan, or anything on the web while a store subscription renews, is refused (409 with errors.code). In the apps (a store purchase): carried_days is what is left of a running plan not billed by a store, kept as days of the new plan after each store period.",
                 "produces": [
                     "application/json"
                 ],
@@ -4221,6 +4221,18 @@ const docTemplate = `{
                 ],
                 "summary": "What buying a product costs now, before paying",
                 "parameters": [
+                    {
+                        "enum": [
+                            "web",
+                            "ios",
+                            "android"
+                        ],
+                        "type": "string",
+                        "description": "Platform",
+                        "name": "X-Client-Platform",
+                        "in": "header",
+                        "required": true
+                    },
                     {
                         "type": "string",
                         "example": "ultimate_1m",
@@ -7637,6 +7649,11 @@ const docTemplate = `{
         "dtov1.QuoteResponse": {
             "type": "object",
             "properties": {
+                "carried_days": {
+                    "description": "CarriedDays, in the apps: the days of the new plan what is left of the\nrunning one (a web pass, a promo) is kept as, after each store period.",
+                    "type": "integer",
+                    "example": 10
+                },
                 "converted": {
                     "description": "Converted: the running pass was worth the whole price, so nothing is\npaid and it becomes Days of the new plan.",
                     "type": "boolean"
