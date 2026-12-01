@@ -85,6 +85,7 @@ var Defaults = map[string]Default{
 	"event-comment-delete": user(60, time.Minute),
 	"event-invite":         user(60, time.Hour),
 	"event-share-link":     user(30, time.Minute), // opening one, and asking to join from it
+	"event-code":           user(10, time.Minute), // typing an invite code (guessing one is slow)
 	"event-request":        user(30, time.Hour),   // asking to join a public event, and cancelling
 	"event-invite-answer":  user(30, time.Minute),
 	"event-manage":         user(60, time.Minute), // organizer actions

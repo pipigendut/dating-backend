@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -44,6 +45,8 @@ type EventRepository interface {
 	// the person already has a pending direct invite to the event.
 	CreateInvite(ctx context.Context, invite *entities.EventInvite) (bool, error)
 	GetInvite(ctx context.Context, id uuid.UUID) (*entities.EventInvite, error)
+	// PendingInvite is userID's pending, unexpired invite to the event, if any.
+	PendingInvite(ctx context.Context, eventID, userID uuid.UUID, now time.Time) (*entities.EventInvite, error)
 	ListInvites(ctx context.Context, eventID uuid.UUID, page Page) ([]entities.EventInvite, int64, error)
 	// RevokeInvite revokes a pending invite of the event and reports whether
 	// there was one.
@@ -54,14 +57,24 @@ type EventRepository interface {
 	// row is locked so two people accepting at once cannot pass the quota.
 	AcceptInvite(ctx context.Context, inviteID, userID, entityID uuid.UUID, at time.Time) (JoinOutcome, error)
 
-	// MyEvents lists what a user sees under Events in the app.
-	MyEvents(ctx context.Context, userID uuid.UUID, entityIDs []uuid.UUID, now time.Time) (MyEvents, error)
+	// ListEvents lists one section of the app's Events, filtered and paged:
+	// happening now first, then the soonest (past: the latest first). An
+	// event is in one section only (see EventSection).
+	ListEvents(ctx context.Context, f EventListFilter) ([]EventListRow, int64, error)
+	// EventCities lists the cities of the events a user can find, A to Z.
+	EventCities(ctx context.Context, userID, entityID uuid.UUID, now time.Time) ([]string, error)
 
 	// GetByShareToken returns the event whose share link has this token (with
 	// its cover and organizers), or gorm.ErrRecordNotFound.
 	GetByShareToken(ctx context.Context, token string) (*entities.Event, error)
 	// SetShareToken replaces the event's share token.
 	SetShareToken(ctx context.Context, eventID uuid.UUID, token string) error
+	// GetByInviteCode returns the event with this invite code (with its cover
+	// and organizers), or gorm.ErrRecordNotFound.
+	GetByInviteCode(ctx context.Context, code string) (*entities.Event, error)
+	// SetInviteCode replaces the event's invite code; ErrInviteCodeTaken when
+	// another event has it.
+	SetInviteCode(ctx context.Context, eventID uuid.UUID, code string) error
 	// LatestJoinRequests returns userID's newest request to each of the events.
 	LatestJoinRequests(ctx context.Context, userID uuid.UUID, eventIDs []uuid.UUID) (map[uuid.UUID]entities.EventJoinRequest, error)
 	// CreateJoinRequest stores a pending request. It reports false, storing
@@ -258,14 +271,62 @@ type EventParticipantRow struct {
 
 // MyEvents is a user's events: invitations waiting for an answer, events they
 // take part in, and events they organize.
-type MyEvents struct {
-	Invitations   []entities.EventInvite // with Event loaded
-	Participating []entities.Event
-	Organizing    []entities.Event
-	// Public: public events taking requests that the user is not in, does not
-	// organize and is not invited to, soonest first.
-	Public []entities.Event
+// EventSection is a part of the app's Events. An event is in the first that
+// fits: Mine (taking part or organizing), else Invitations (a pending invite),
+// else Public. Past holds the user's ended and cancelled events.
+type EventSection string
+
+const (
+	EventSectionMine        EventSection = "mine"
+	EventSectionInvitations EventSection = "invitations"
+	EventSectionPublic      EventSection = "public"
+	EventSectionPast        EventSection = "past"
+)
+
+// EventWhen narrows a list to events happening by then.
+type EventWhen string
+
+const (
+	EventWhenAny   EventWhen = ""
+	EventWhenNow   EventWhen = "now"   // happening now
+	EventWhenToday EventWhen = "today" // now, or starting before the day ends
+	EventWhenWeek  EventWhen = "week"  // now, or starting within 7 days
+	EventWhenMonth EventWhen = "month" // now, or starting within 30 days
+)
+
+// EventListFilter is one section of Events, as the user narrowed it.
+type EventListFilter struct {
+	UserID   uuid.UUID
+	EntityID uuid.UUID
+	Section  EventSection
+	// Q matches the title, venue or city.
+	Q    string
+	When EventWhen
+	City string
+	// PlacesLeft keeps events that are not full.
+	PlacesLeft bool
+	// Organizer narrows Mine: true to events the user organizes, false to
+	// those they take part in, nil to both.
+	Organizer *bool
+	Now       time.Time
+	// DayEnd is when today ends where the user is (for EventWhenToday).
+	DayEnd time.Time
+	Page   Page
 }
+
+// EventListRow is an event in a list, with what its card shows.
+type EventListRow struct {
+	Event            entities.Event
+	ParticipantCount int
+	// Organizer: the user organizes it.
+	Organizer bool
+	// InviteID is the user's pending invite (Invitations).
+	InviteID        *uuid.UUID
+	InviteExpiresAt *time.Time
+}
+
+// ErrInviteCodeTaken: another event already has the code.
+var ErrInviteCodeTaken = errors.New("invite code taken")
 
 // JoinRequestFilter narrows the pending requests an organizer sees.
 type JoinRequestFilter struct {

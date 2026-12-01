@@ -210,7 +210,7 @@ CREATE TABLE event_join_requests (
     decided_at timestamp with time zone,
     decided_by_user_id uuid,
     CONSTRAINT event_join_requests_status_check CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'approved'::character varying, 'rejected'::character varying, 'cancelled'::character varying])::text[]))),
-    CONSTRAINT event_join_requests_via_check CHECK (((via)::text = ANY ((ARRAY['list'::character varying, 'link'::character varying])::text[])))
+    CONSTRAINT event_join_requests_via_check CHECK (((via)::text = ANY ((ARRAY['list'::character varying, 'link'::character varying, 'code'::character varying])::text[])))
 );
 
 CREATE TABLE event_participants (
@@ -240,6 +240,7 @@ CREATE TABLE events (
     title character varying(120) NOT NULL,
     description text DEFAULT ''::text NOT NULL,
     location text DEFAULT ''::text NOT NULL,
+    city character varying(60) DEFAULT ''::character varying NOT NULL,
     cover_media_id uuid,
     starts_at timestamp with time zone NOT NULL,
     ends_at timestamp with time zone NOT NULL,
@@ -248,6 +249,7 @@ CREATE TABLE events (
     max_quota integer NOT NULL,
     visibility character varying(10) DEFAULT 'private'::character varying NOT NULL,
     share_token character varying(64),
+    invite_code character(8),
     primary_color character(7) NOT NULL,
     secondary_color character(7) NOT NULL,
     participant_kind character varying(20) DEFAULT 'user'::character varying NOT NULL,
@@ -710,6 +712,9 @@ ALTER TABLE ONLY events
 
 ALTER TABLE ONLY events
     ADD CONSTRAINT events_share_token_key UNIQUE (share_token);
+
+ALTER TABLE ONLY events
+    ADD CONSTRAINT events_invite_code_key UNIQUE (invite_code);
 
 ALTER TABLE ONLY group_invites
     ADD CONSTRAINT group_invites_pkey PRIMARY KEY (id);

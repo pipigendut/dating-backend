@@ -6,7 +6,9 @@ func registerEventRoutes(v1 *gin.RouterGroup, h *Handlers, cfg RouterConfig) {
 	events := v1.Group("/events")
 	events.Use(cfg.AuthMiddleware)
 	{
-		events.GET("", h.Event.MyEvents)
+		events.GET("", h.Event.EventsOverview)
+		events.GET("/list", h.Event.ListEvents)
+		events.GET("/cities", h.Event.EventCities)
 		events.GET("/:id", h.Event.GetEvent)
 		events.GET("/:id/participants", h.Event.ListParticipants)
 		events.GET("/:id/participants/:entity_id", h.Event.GetParticipant)
@@ -34,8 +36,10 @@ func registerEventRoutes(v1 *gin.RouterGroup, h *Handlers, cfg RouterConfig) {
 		events.GET("/:id/requests", h.Event.ListRequests)
 		events.GET("/:id/match-pairs", h.Event.ListMatchPairs)
 		events.GET("/:id/share-link", h.Event.GetShareLink)
+		events.GET("/:id/invite-code", h.Event.GetInviteCode)
 		manage := cfg.RateLimiter.For("event-manage")
 		events.POST("/:id/share-link", manage, h.Event.NewShareLink)
+		events.POST("/:id/invite-code", manage, h.Event.NewInviteCode)
 		events.POST("/:id/requests/decide", manage, h.Event.DecideRequests)
 		events.DELETE("/:id/invites/:invite_id", manage, h.Event.RevokeInvite)
 		events.PATCH("/:id/quota", manage, h.Event.SetQuota)
@@ -56,5 +60,13 @@ func registerEventRoutes(v1 *gin.RouterGroup, h *Handlers, cfg RouterConfig) {
 		links.Use(cfg.RateLimiter.For("event-share-link"))
 		links.GET("/:token", h.Event.PreviewShareLink)
 		links.POST("/:token/request", h.Event.RequestByShareLink)
+	}
+
+	// Invite codes: typed in the app, they lead to a request to join.
+	codes := v1.Group("/event-codes")
+	codes.Use(cfg.AuthMiddleware, cfg.RateLimiter.For("event-code"))
+	{
+		codes.GET("/:code", h.Event.PreviewInviteCode)
+		codes.POST("/:code/request", h.Event.RequestByInviteCode)
 	}
 }

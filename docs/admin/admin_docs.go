@@ -5286,6 +5286,9 @@ const docTemplateadmin = `{
                 "cancelled_at": {
                     "type": "string"
                 },
+                "city": {
+                    "type": "string"
+                },
                 "cover": {
                     "$ref": "#/definitions/admindto.MediaResponse"
                 },
@@ -6967,6 +6970,9 @@ const docTemplateadmin = `{
                 "visibility"
             ],
             "properties": {
+                "city": {
+                    "type": "string"
+                },
                 "cover_media_id": {
                     "type": "string"
                 },

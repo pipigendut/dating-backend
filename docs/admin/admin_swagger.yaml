@@ -303,6 +303,8 @@ definitions:
     properties:
       cancelled_at:
         type: string
+      city:
+        type: string
       cover:
         $ref: '#/definitions/admindto.MediaResponse'
       created_at:
@@ -1441,6 +1443,8 @@ definitions:
     type: object
   admindto.SaveEventRequest:
     properties:
+      city:
+        type: string
       cover_media_id:
         type: string
       description:

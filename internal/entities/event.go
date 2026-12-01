@@ -31,12 +31,15 @@ const (
 
 // Event is an isolated space with its own participants, run by organizers.
 type Event struct {
-	ID           uuid.UUID `gorm:"type:uuid;primaryKey"`
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
-	Title        string
-	Description  string
-	Location     string
+	ID          uuid.UUID `gorm:"type:uuid;primaryKey"`
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	Title       string
+	Description string
+	Location    string
+	// City is where it happens, for filtering ("Jakarta"); Location is the
+	// venue or address.
+	City         string
 	CoverMediaID *uuid.UUID `gorm:"type:uuid"`
 	StartsAt     time.Time
 	EndsAt       time.Time
@@ -48,6 +51,10 @@ type Event struct {
 	// whoever opens it can request to join. Organizers replace it to stop a
 	// link that went too far; nil until first asked for.
 	ShareToken *string
+	// InviteCode is the event's invite code (see package invitecode): someone
+	// who types it in the app can request to join. Organizers replace it to
+	// stop a code that went too far; nil until first asked for.
+	InviteCode *string
 	// The event's theme in the app, as #RRGGBB.
 	PrimaryColor   string
 	SecondaryColor string
@@ -161,6 +168,7 @@ type EventJoinRequestVia string
 const (
 	EventRequestViaList EventJoinRequestVia = "list" // a public event, from the app
 	EventRequestViaLink EventJoinRequestVia = "link" // the event's share link
+	EventRequestViaCode EventJoinRequestVia = "code" // the event's invite code
 )
 
 // EventJoinRequest is someone asking to join; an organizer approves it (they

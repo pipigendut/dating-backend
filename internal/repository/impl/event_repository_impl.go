@@ -3,10 +3,12 @@ package impl
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/pipigendut/dating-backend/internal/entities"
 	"github.com/pipigendut/dating-backend/internal/repository"
 	"gorm.io/gorm"
@@ -329,59 +331,159 @@ func addParticipant(tx *gorm.DB, eventID, userID, entityID uuid.UUID, at time.Ti
 	}).Error
 }
 
-func (r *eventRepository) MyEvents(ctx context.Context, userID uuid.UUID, entityIDs []uuid.UUID, now time.Time) (repository.MyEvents, error) {
-	var out repository.MyEvents
+// Membership in SQL, for an event aliased e (named args: user, entity, now).
+const (
+	eventLive    = `e.status IN ('published', 'ongoing')`
+	eventTakesIn = `e.id IN (SELECT event_id FROM event_participants WHERE entity_id = @entity AND removed_at IS NULL)`
+	eventRuns    = `e.id IN (SELECT event_id FROM event_organizers WHERE user_id = @user)`
+	eventMine    = `(` + eventTakesIn + ` OR ` + eventRuns + `)`
+	eventInvited = `EXISTS (SELECT 1 FROM event_invites i WHERE i.event_id = e.id AND i.invitee_user_id = @user
+		AND i.status = 'pending' AND i.expires_at > @now)`
+	eventCount = `(SELECT count(*) FROM event_participants p WHERE p.event_id = e.id AND p.removed_at IS NULL)`
+)
+
+func (r *eventRepository) ListEvents(ctx context.Context, f repository.EventListFilter) ([]repository.EventListRow, int64, error) {
 	db := r.db.WithContext(ctx)
-	visible := []entities.EventStatus{entities.EventStatusPublished, entities.EventStatusOngoing, entities.EventStatusEnded}
-
-	err := db.Preload("Event.Cover").
-		Joins("JOIN events ev ON ev.id = event_invites.event_id").
-		Where("event_invites.invitee_user_id = ? AND event_invites.status = ? AND event_invites.expires_at > ?",
-			userID, entities.EventInvitePending, now).
-		Where("ev.status IN ?", visible).
-		Order("event_invites.created_at DESC").
-		Find(&out.Invitations).Error
-	if err != nil {
-		return out, err
+	args := map[string]any{"user": f.UserID, "entity": f.EntityID, "now": f.Now}
+	where := []string{}
+	switch f.Section {
+	case repository.EventSectionMine:
+		where = append(where, eventLive)
+		switch {
+		case f.Organizer == nil:
+			where = append(where, eventMine)
+		case *f.Organizer:
+			where = append(where, eventRuns)
+		default:
+			where = append(where, eventTakesIn)
+		}
+	case repository.EventSectionPast:
+		where = append(where, `e.status IN ('ended', 'cancelled')`, eventMine)
+	case repository.EventSectionInvitations:
+		where = append(where, eventLive, eventInvited, `NOT `+eventMine)
+	case repository.EventSectionPublic:
+		where = append(where, eventLive, `e.visibility = 'public'`, `NOT `+eventMine, `NOT `+eventInvited)
+	default:
+		return nil, 0, fmt.Errorf("unknown event section %q", f.Section)
 	}
+	if q := strings.TrimSpace(f.Q); q != "" {
+		where = append(where, `(e.title ILIKE @q OR e.location ILIKE @q OR e.city ILIKE @q)`)
+		args["q"] = "%" + escapeLike(q) + "%"
+	}
+	if c := strings.TrimSpace(f.City); c != "" {
+		where = append(where, `lower(e.city) = lower(@city)`)
+		args["city"] = c
+	}
+	if f.PlacesLeft {
+		where = append(where, eventCount+` < e.quota`)
+	}
+	switch f.When {
+	case repository.EventWhenNow:
+		where = append(where, `e.status = 'ongoing'`)
+	case repository.EventWhenToday:
+		where = append(where, `(e.status = 'ongoing' OR e.starts_at < @until)`)
+		args["until"] = f.DayEnd
+	case repository.EventWhenWeek:
+		where = append(where, `(e.status = 'ongoing' OR e.starts_at < @until)`)
+		args["until"] = f.Now.Add(7 * 24 * time.Hour)
+	case repository.EventWhenMonth:
+		where = append(where, `(e.status = 'ongoing' OR e.starts_at < @until)`)
+		args["until"] = f.Now.Add(30 * 24 * time.Hour)
+	}
+	from := ` FROM events e WHERE ` + strings.Join(where, ` AND `)
 
-	if len(entityIDs) > 0 {
-		err = db.Preload("Cover").
-			Where("status <> ?", entities.EventStatusDraft).
-			Where("id IN (SELECT event_id FROM event_participants WHERE entity_id IN ? AND removed_at IS NULL)", entityIDs).
-			Order("starts_at DESC").
-			Find(&out.Participating).Error
-		if err != nil {
-			return out, err
+	var total int64
+	if err := db.Raw(`SELECT count(*)`+from, args).Scan(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	// Happening now (ending soonest) first, then the soonest to start; past
+	// events, the latest first.
+	order := ` ORDER BY CASE WHEN e.status = 'ongoing' THEN 0 ELSE 1 END,
+		CASE WHEN e.status = 'ongoing' THEN e.ends_at END, e.starts_at, e.id`
+	if f.Section == repository.EventSectionPast {
+		order = ` ORDER BY COALESCE(e.ended_at, e.cancelled_at, e.ends_at) DESC, e.id`
+	}
+	page := f.Page.Normalize()
+	args["limit"], args["offset"] = page.Size, page.Offset()
+	type row struct {
+		ID               uuid.UUID
+		ParticipantCount int
+		Organizer        bool
+		InviteID         *uuid.UUID
+		InviteExpiresAt  *time.Time
+	}
+	var rows []row
+	err := db.Raw(`SELECT e.id, `+eventCount+` AS participant_count,
+		EXISTS (SELECT 1 FROM event_organizers o WHERE o.event_id = e.id AND o.user_id = @user) AS organizer,
+		(SELECT i.id FROM event_invites i WHERE i.event_id = e.id AND i.invitee_user_id = @user
+			AND i.status = 'pending' AND i.expires_at > @now ORDER BY i.created_at DESC LIMIT 1) AS invite_id,
+		(SELECT i.expires_at FROM event_invites i WHERE i.event_id = e.id AND i.invitee_user_id = @user
+			AND i.status = 'pending' AND i.expires_at > @now ORDER BY i.created_at DESC LIMIT 1) AS invite_expires_at`+
+		from+order+` LIMIT @limit OFFSET @offset`, args).Scan(&rows).Error
+	if err != nil || len(rows) == 0 {
+		return []repository.EventListRow{}, total, err
+	}
+	ids := make([]uuid.UUID, len(rows))
+	for i := range rows {
+		ids[i] = rows[i].ID
+	}
+	var events []entities.Event
+	if err := db.Preload("Cover").Where("id IN ?", ids).Find(&events).Error; err != nil {
+		return nil, 0, err
+	}
+	byID := make(map[uuid.UUID]entities.Event, len(events))
+	for _, e := range events {
+		byID[e.ID] = e
+	}
+	out := make([]repository.EventListRow, 0, len(rows))
+	for _, rw := range rows {
+		if e, ok := byID[rw.ID]; ok {
+			out = append(out, repository.EventListRow{
+				Event: e, ParticipantCount: rw.ParticipantCount, Organizer: rw.Organizer,
+				InviteID: rw.InviteID, InviteExpiresAt: rw.InviteExpiresAt,
+			})
 		}
 	}
+	return out, total, nil
+}
 
-	err = db.Preload("Cover").
-		Where("status <> ?", entities.EventStatusDraft).
-		Where("id IN (SELECT event_id FROM event_organizers WHERE user_id = ?)", userID).
-		Order("starts_at DESC").
-		Find(&out.Organizing).Error
+func (r *eventRepository) EventCities(ctx context.Context, userID, entityID uuid.UUID, now time.Time) ([]string, error) {
+	cities := []string{}
+	err := r.db.WithContext(ctx).Raw(`
+		SELECT DISTINCT e.city FROM events e
+		WHERE e.city <> '' AND `+eventLive+` AND (e.visibility = 'public' OR `+eventMine+` OR `+eventInvited+`)
+		ORDER BY e.city`, map[string]any{"user": userID, "entity": entityID, "now": now}).Scan(&cities).Error
+	return cities, err
+}
+
+func (r *eventRepository) PendingInvite(ctx context.Context, eventID, userID uuid.UUID, now time.Time) (*entities.EventInvite, error) {
+	var invites []entities.EventInvite
+	err := r.db.WithContext(ctx).
+		Where("event_id = ? AND invitee_user_id = ? AND status = ? AND expires_at > ?", eventID, userID, entities.EventInvitePending, now).
+		Order("created_at DESC").Limit(1).Find(&invites).Error
+	if err != nil || len(invites) == 0 {
+		return nil, err
+	}
+	return &invites[0], nil
+}
+
+func (r *eventRepository) GetByInviteCode(ctx context.Context, code string) (*entities.Event, error) {
+	var event entities.Event
+	err := r.db.WithContext(ctx).Preload("Cover").Preload("Organizers.User").First(&event, "invite_code = ?", code).Error
 	if err != nil {
-		return out, err
+		return nil, err
 	}
+	return &event, nil
+}
 
-	// Public events to request: not one of the above.
-	mine := []uuid.UUID{}
-	for _, inv := range out.Invitations {
-		mine = append(mine, inv.EventID)
+func (r *eventRepository) SetInviteCode(ctx context.Context, eventID uuid.UUID, code string) error {
+	err := r.db.WithContext(ctx).Model(&entities.Event{}).Where("id = ?", eventID).
+		Updates(map[string]any{"invite_code": code, "updated_at": time.Now()}).Error
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "events_invite_code_key" {
+		return repository.ErrInviteCodeTaken
 	}
-	for _, list := range [][]entities.Event{out.Participating, out.Organizing} {
-		for _, e := range list {
-			mine = append(mine, e.ID)
-		}
-	}
-	q := db.Preload("Cover").
-		Where("visibility = ? AND status IN ?", entities.EventPublic, []entities.EventStatus{entities.EventStatusPublished, entities.EventStatusOngoing})
-	if len(mine) > 0 {
-		q = q.Where("id NOT IN ?", mine)
-	}
-	err = q.Order("starts_at, id").Find(&out.Public).Error
-	return out, err
+	return err
 }
 
 func (r *eventRepository) GetByShareToken(ctx context.Context, token string) (*entities.Event, error) {

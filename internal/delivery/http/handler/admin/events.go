@@ -15,7 +15,7 @@ import (
 
 func (h *Handler) toEvent(e *entities.Event, count *int64) admindto.EventResponse {
 	out := admindto.EventResponse{
-		ID: e.ID, Title: e.Title, Description: e.Description, Location: e.Location,
+		ID: e.ID, Title: e.Title, Description: e.Description, Location: e.Location, City: e.City,
 		StartsAt: e.StartsAt, EndsAt: e.EndsAt, Status: string(e.Status), Quota: e.Quota, MaxQuota: e.MaxQuota,
 		PrimaryColor: e.PrimaryColor, SecondaryColor: e.SecondaryColor, Visibility: string(e.Visibility), ParticipantKind: string(e.ParticipantKind),
 		ParticipantCount: count, CreatedAt: e.CreatedAt, PublishedAt: e.PublishedAt, StartedAt: e.StartedAt,
@@ -48,7 +48,7 @@ func (h *Handler) eventDetail(c *gin.Context, d *adminsvc.EventDetail, err error
 
 func eventInput(r admindto.SaveEventRequest) adminsvc.SaveEventInput {
 	return adminsvc.SaveEventInput{
-		Title: r.Title, Description: r.Description, Location: r.Location, StartsAt: r.StartsAt, EndsAt: r.EndsAt,
+		Title: r.Title, Description: r.Description, Location: r.Location, City: r.City, StartsAt: r.StartsAt, EndsAt: r.EndsAt,
 		Quota: r.Quota, MaxQuota: r.MaxQuota, PrimaryColor: r.PrimaryColor, SecondaryColor: r.SecondaryColor,
 		Visibility: entities.EventVisibility(r.Visibility), CoverMediaID: r.CoverMediaID,
 	}

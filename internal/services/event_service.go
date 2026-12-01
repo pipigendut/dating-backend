@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/pipigendut/dating-backend/internal/entities"
+	"github.com/pipigendut/dating-backend/internal/invitecode"
 	"github.com/pipigendut/dating-backend/internal/repository"
 	"github.com/pipigendut/dating-backend/internal/username"
 	"github.com/pipigendut/dating-backend/internal/weblinks"
@@ -116,15 +117,13 @@ func (s *EventService) role(ctx context.Context, event *entities.Event, userID u
 	if in {
 		return EventRoleParticipant, nil, nil
 	}
-	mine, err := s.events.MyEvents(ctx, userID, nil, s.now())
+	inv, err := s.events.PendingInvite(ctx, event.ID, userID, s.now())
 	if err != nil {
 		return "", nil, err
 	}
-	for _, inv := range mine.Invitations {
-		if inv.EventID == event.ID {
-			id := inv.ID
-			return EventRoleInvited, &id, nil
-		}
+	if inv != nil {
+		id := inv.ID
+		return EventRoleInvited, &id, nil
 	}
 	if event.Visibility == entities.EventPublic && event.TakesRequests() {
 		return EventRoleVisitor, nil, nil
@@ -132,40 +131,114 @@ func (s *EventService) role(ctx context.Context, event *entities.Event, userID u
 	return "", nil, ErrEventNotFound
 }
 
-// EventsOverview is event mode's list: the user's invitations, events and
-// organized events, and the public ones they can request, with where their
-// requests to those stand.
-type EventsOverview struct {
-	repository.MyEvents
-	// Requests holds the public events' request states (missing: can request).
+// EventPage is a page of one section of Events, with where the user's
+// requests to its public events stand.
+type EventPage struct {
+	Rows  []repository.EventListRow
+	Total int64
+	// Requests holds request states by event (missing: can request).
 	Requests map[uuid.UUID]JoinRequestState
 }
 
-// MyEvents lists what event mode shows a user.
-func (s *EventService) MyEvents(ctx context.Context, userID uuid.UUID) (*EventsOverview, error) {
+// EventsOverview is the Events screen: the first few of each section, with
+// how many there are.
+type EventsOverview struct {
+	Mine, Invitations, Public EventPage
+	PastTotal                 int64
+}
+
+// OverviewSize is how many events each section shows on the Events screen.
+const OverviewSize = 3
+
+// EventListQuery is a section of Events as the user narrowed it.
+type EventListQuery struct {
+	Section    repository.EventSection
+	Q          string
+	When       repository.EventWhen
+	City       string
+	PlacesLeft bool
+	Organizer  *bool
+	// DayEnd is when the user's today ends; zero: the end of today in
+	// Jakarta.
+	DayEnd time.Time
+	Page   repository.Page
+}
+
+var jakarta = func() *time.Location {
+	loc, err := time.LoadLocation("Asia/Jakarta")
+	if err != nil {
+		return time.FixedZone("WIB", 7*3600)
+	}
+	return loc
+}()
+
+// ListEvents is one section of Events, filtered and paged.
+func (s *EventService) ListEvents(ctx context.Context, userID uuid.UUID, q EventListQuery) (*EventPage, error) {
 	entityID, err := s.memberEntity(userID)
 	if err != nil {
 		return nil, err
 	}
-	mine, err := s.events.MyEvents(ctx, userID, []uuid.UUID{entityID}, s.now())
+	now := s.now()
+	dayEnd := q.DayEnd
+	if dayEnd.IsZero() || dayEnd.Before(now) || dayEnd.After(now.Add(24*time.Hour)) {
+		local := now.In(jakarta)
+		dayEnd = time.Date(local.Year(), local.Month(), local.Day()+1, 0, 0, 0, 0, jakarta)
+	}
+	rows, total, err := s.events.ListEvents(ctx, repository.EventListFilter{
+		UserID: userID, EntityID: entityID, Section: q.Section, Q: q.Q, When: q.When, City: q.City,
+		PlacesLeft: q.PlacesLeft, Organizer: q.Organizer, Now: now, DayEnd: dayEnd, Page: q.Page,
+	})
 	if err != nil {
 		return nil, err
 	}
-	ids := make([]uuid.UUID, len(mine.Public))
-	for i := range mine.Public {
-		ids[i] = mine.Public[i].ID
-	}
-	latest, err := s.events.LatestJoinRequests(ctx, userID, ids)
-	if err != nil {
-		return nil, err
-	}
-	out := &EventsOverview{MyEvents: mine, Requests: map[uuid.UUID]JoinRequestState{}}
-	for id, q := range latest {
-		if st := s.requestState(&q); st != nil {
-			out.Requests[id] = *st
+	page := &EventPage{Rows: rows, Total: total, Requests: map[uuid.UUID]JoinRequestState{}}
+	if q.Section == repository.EventSectionPublic && len(rows) > 0 {
+		ids := make([]uuid.UUID, len(rows))
+		for i := range rows {
+			ids[i] = rows[i].Event.ID
+		}
+		latest, err := s.events.LatestJoinRequests(ctx, userID, ids)
+		if err != nil {
+			return nil, err
+		}
+		for id, req := range latest {
+			if st := s.requestState(&req); st != nil {
+				page.Requests[id] = *st
+			}
 		}
 	}
+	return page, nil
+}
+
+// Overview is the Events screen: each section's first OverviewSize events
+// and its total, and how many past events the user has.
+func (s *EventService) Overview(ctx context.Context, userID uuid.UUID) (*EventsOverview, error) {
+	first := repository.Page{Number: 1, Size: OverviewSize}
+	out := &EventsOverview{}
+	for section, dst := range map[repository.EventSection]*EventPage{
+		repository.EventSectionMine: &out.Mine, repository.EventSectionInvitations: &out.Invitations, repository.EventSectionPublic: &out.Public,
+	} {
+		page, err := s.ListEvents(ctx, userID, EventListQuery{Section: section, Page: first})
+		if err != nil {
+			return nil, err
+		}
+		*dst = *page
+	}
+	past, err := s.ListEvents(ctx, userID, EventListQuery{Section: repository.EventSectionPast, Page: repository.Page{Number: 1, Size: 1}})
+	if err != nil {
+		return nil, err
+	}
+	out.PastTotal = past.Total
 	return out, nil
+}
+
+// EventCities lists the cities of the events the user can find.
+func (s *EventService) EventCities(ctx context.Context, userID uuid.UUID) ([]string, error) {
+	entityID, err := s.memberEntity(userID)
+	if err != nil {
+		return nil, err
+	}
+	return s.events.EventCities(ctx, userID, entityID, s.now())
 }
 
 // requestState is where request q stands, or nil when its person can ask
@@ -557,6 +630,88 @@ func (s *EventService) RequestByShareLink(ctx context.Context, userID uuid.UUID,
 		return nil, err
 	}
 	return s.request(ctx, event, userID, entities.EventRequestViaLink)
+}
+
+// InviteCode is the event's invite code, made on first use. Whoever types
+// it in the app can request to join.
+func (s *EventService) InviteCode(ctx context.Context, organizerID, eventID uuid.UUID) (string, error) {
+	event, err := s.organized(ctx, organizerID, eventID)
+	if err != nil {
+		return "", err
+	}
+	if event.InviteCode != nil {
+		return *event.InviteCode, nil
+	}
+	return s.newInviteCode(ctx, event.ID)
+}
+
+// NewInviteCode replaces the event's invite code: the old one stops working.
+func (s *EventService) NewInviteCode(ctx context.Context, organizerID, eventID uuid.UUID) (string, error) {
+	if _, err := s.organized(ctx, organizerID, eventID); err != nil {
+		return "", err
+	}
+	return s.newInviteCode(ctx, eventID)
+}
+
+func (s *EventService) newInviteCode(ctx context.Context, eventID uuid.UUID) (string, error) {
+	// Another event having the code is unlikely (31^8 codes); try again.
+	for attempt := 0; attempt < 5; attempt++ {
+		code, err := invitecode.New()
+		if err != nil {
+			return "", err
+		}
+		err = s.events.SetInviteCode(ctx, eventID, code)
+		if errors.Is(err, repository.ErrInviteCodeTaken) {
+			continue
+		}
+		return code, err
+	}
+	return "", errors.New("could not make a unique invite code")
+}
+
+// codedEvent is the event an invite code leads to.
+func (s *EventService) codedEvent(ctx context.Context, code string) (*entities.Event, error) {
+	normal, err := invitecode.Normalize(code)
+	if err != nil {
+		return nil, ErrInviteCodeUnusable
+	}
+	event, err := s.events.GetByInviteCode(ctx, normal)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrInviteCodeUnusable
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !event.IsVisibleInApp() {
+		return nil, ErrInviteCodeUnusable
+	}
+	return event, nil
+}
+
+// PreviewInviteCode is the event an invite code leads to, as userID sees it:
+// someone not in a private event sees it too, as a visitor.
+func (s *EventService) PreviewInviteCode(ctx context.Context, userID uuid.UUID, code string) (*EventView, error) {
+	event, err := s.codedEvent(ctx, code)
+	if err != nil {
+		return nil, err
+	}
+	role, inviteID, err := s.role(ctx, event, userID)
+	if errors.Is(err, ErrEventNotFound) {
+		role, err = EventRoleVisitor, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return s.view(ctx, event, role, inviteID, userID)
+}
+
+// RequestByInviteCode asks to join the event an invite code leads to.
+func (s *EventService) RequestByInviteCode(ctx context.Context, userID uuid.UUID, code string) (*entities.EventJoinRequest, error) {
+	event, err := s.codedEvent(ctx, code)
+	if err != nil {
+		return nil, err
+	}
+	return s.request(ctx, event, userID, entities.EventRequestViaCode)
 }
 
 func (s *EventService) request(ctx context.Context, event *entities.Event, userID uuid.UUID, via entities.EventJoinRequestVia) (*entities.EventJoinRequest, error) {

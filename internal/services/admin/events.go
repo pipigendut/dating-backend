@@ -40,6 +40,7 @@ type SaveEventInput struct {
 	Title          string
 	Description    string
 	Location       string
+	City           string // for the app's City filter ("Jakarta")
 	StartsAt       time.Time
 	EndsAt         time.Time
 	Quota          int
@@ -75,6 +76,7 @@ func (in *SaveEventInput) validate() error {
 	in.Title = strings.TrimSpace(in.Title)
 	in.Description = strings.TrimSpace(in.Description)
 	in.Location = strings.TrimSpace(in.Location)
+	in.City = strings.Join(strings.Fields(in.City), " ")
 	switch {
 	case in.Title == "" || utf8.RuneCountInString(in.Title) > 120:
 		return fmt.Errorf("%w: title is required (at most 120 characters)", ErrValidation)
@@ -82,6 +84,8 @@ func (in *SaveEventInput) validate() error {
 		return fmt.Errorf("%w: description must be at most 4000 characters", ErrValidation)
 	case utf8.RuneCountInString(in.Location) > 300:
 		return fmt.Errorf("%w: location must be at most 300 characters", ErrValidation)
+	case utf8.RuneCountInString(in.City) > 60:
+		return fmt.Errorf("%w: city must be at most 60 characters", ErrValidation)
 	case in.StartsAt.IsZero() || in.EndsAt.IsZero() || !in.EndsAt.After(in.StartsAt):
 		return fmt.Errorf("%w: the event must end after it starts", ErrValidation)
 	case in.Quota < 1 || in.Quota > 100000:
@@ -187,7 +191,7 @@ func (s *EventService) apply(ctx context.Context, event *entities.Event, in Save
 	} else if in.CoverMediaID == nil {
 		event.CoverMediaID = nil
 	}
-	event.Title, event.Description, event.Location = in.Title, in.Description, in.Location
+	event.Title, event.Description, event.Location, event.City = in.Title, in.Description, in.Location, in.City
 	event.StartsAt, event.EndsAt = in.StartsAt, in.EndsAt
 	event.Quota, event.MaxQuota = in.Quota, in.MaxQuota
 	event.PrimaryColor, event.SecondaryColor = in.PrimaryColor, in.SecondaryColor

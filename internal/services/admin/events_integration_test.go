@@ -22,7 +22,7 @@ func (f *fixture) eventService() *EventService {
 func validEvent() SaveEventInput {
 	start := time.Now().Add(24 * time.Hour).Truncate(time.Second)
 	return SaveEventInput{
-		Title: " Jakarta speed dating ", Location: "Kemang", StartsAt: start, EndsAt: start.Add(3 * time.Hour),
+		Title: " Jakarta speed dating ", Location: "Kemang", City: "  South   Jakarta ", StartsAt: start, EndsAt: start.Add(3 * time.Hour),
 		Quota: 20, MaxQuota: 50, PrimaryColor: "e11d48", SecondaryColor: "#fdf2f8", Visibility: entities.EventPrivate,
 	}
 }
@@ -54,7 +54,7 @@ func TestAdminEventLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.Status != entities.EventStatusDraft || d.Title != "Jakarta speed dating" || d.PrimaryColor != "#E11D48" || d.SecondaryColor != "#FDF2F8" {
+	if d.Status != entities.EventStatusDraft || d.Title != "Jakarta speed dating" || d.City != "South Jakarta" || d.PrimaryColor != "#E11D48" || d.SecondaryColor != "#FDF2F8" {
 		t.Fatalf("created = %+v", d.Event)
 	}
 	id := d.ID

@@ -11,6 +11,8 @@ type EventSummary struct {
 	ID             uuid.UUID `json:"id"`
 	Title          string    `json:"title"`
 	Location       string    `json:"location"`
+	City           string    `json:"city,omitempty"`
+	Quota          int       `json:"quota"`
 	CoverURL       string    `json:"cover_url,omitempty"`
 	StartsAt       time.Time `json:"starts_at"`
 	EndsAt         time.Time `json:"ends_at"`
@@ -47,30 +49,45 @@ type JoinRequestStateDTO struct {
 	RetryAt *time.Time `json:"retry_at,omitempty"`
 }
 
-// PublicEventDTO is a public event the user can request to join.
-type PublicEventDTO struct {
-	Event     EventSummary         `json:"event"`
-	MyRequest *JoinRequestStateDTO `json:"my_request,omitempty"`
-}
-
 type EventPersonDTO struct {
 	UserID uuid.UUID `json:"user_id"`
 	Name   string    `json:"name"`
 }
 
-type EventInvitationDTO struct {
-	InviteID  uuid.UUID    `json:"invite_id"`
-	ExpiresAt time.Time    `json:"expires_at"`
-	Event     EventSummary `json:"event"`
+// EventListItem is an event's card under Events.
+type EventListItem struct {
+	Event            EventSummary `json:"event"`
+	ParticipantCount int          `json:"participant_count"`
+	// Organizer: you organize it (Your events).
+	Organizer bool `json:"organizer"`
+	// InviteID: your pending invitation to it (Invitations): accept or decline.
+	InviteID        *uuid.UUID `json:"invite_id,omitempty"`
+	InviteExpiresAt *time.Time `json:"invite_expires_at,omitempty"`
+	// MyRequest: your request to join it (Public events), when you made one.
+	MyRequest *JoinRequestStateDTO `json:"my_request,omitempty"`
 }
 
-// MyEventsResponse is what the Events screen lists.
-type MyEventsResponse struct {
-	Invitations   []EventInvitationDTO `json:"invitations"`
-	Participating []EventSummary       `json:"participating"`
-	Organizing    []EventSummary       `json:"organizing"`
-	// Public: public events taking requests that the user is not in.
-	Public []PublicEventDTO `json:"public"`
+// EventListPage is a page of one section of Events.
+type EventListPage struct {
+	Items    []EventListItem `json:"items"`
+	Page     int             `json:"page"`
+	PageSize int             `json:"page_size"`
+	Total    int64           `json:"total"`
+}
+
+// EventsOverviewResponse is the Events screen: the first few events of each
+// section and how many there are (each event in one section only).
+type EventsOverviewResponse struct {
+	Mine        EventListPage `json:"mine"`
+	Invitations EventListPage `json:"invitations"`
+	Public      EventListPage `json:"public"`
+	// PastTotal: your ended and cancelled events (section past).
+	PastTotal int64 `json:"past_total"`
+}
+
+// EventInviteCodeResponse is an event's invite code, as XXXX-XXXX.
+type EventInviteCodeResponse struct {
+	Code string `json:"code"`
 }
 
 type EventParticipantResponse struct {

@@ -70,6 +70,8 @@ var (
 	ErrAlreadyRequested    = errors.New("you already asked to join this event")
 	ErrRequestNotFound     = errors.New("no pending request to join")
 	ErrShareLinkUnusable   = errors.New("this link no longer works")
+	// ErrInviteCodeUnusable: no event has this code (any more).
+	ErrInviteCodeUnusable  = errors.New("This code doesn't match any event. Check it, or ask the organizer: they may have made a new one.") //nolint:staticcheck // ST1005: user-facing text
 	ErrEventStatus         = errors.New("the event cannot do this in its current status")
 	ErrInvalidQuota        = errors.New("the quota must be between the number of participants and the event's maximum")
 	ErrParticipantNotFound = errors.New("not a participant of this event")

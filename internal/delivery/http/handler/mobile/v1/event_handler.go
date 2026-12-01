@@ -36,7 +36,8 @@ func eventError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, services.ErrEventNotFound), errors.Is(err, services.ErrParticipantNotFound),
 		errors.Is(err, services.ErrInviteeNotFound), errors.Is(err, services.ErrCommentNotFound),
-		errors.Is(err, services.ErrRequestNotFound), errors.Is(err, services.ErrShareLinkUnusable):
+		errors.Is(err, services.ErrRequestNotFound), errors.Is(err, services.ErrShareLinkUnusable),
+		errors.Is(err, services.ErrInviteCodeUnusable):
 		status = http.StatusNotFound
 	case errors.Is(err, services.ErrNotEventOrganizer), errors.Is(err, services.ErrNotEventParticipant):
 		status = http.StatusForbidden
@@ -62,7 +63,7 @@ func eventError(c *gin.Context, err error) {
 
 func (h *EventHandler) summary(e *entities.Event) dtov1.EventSummary {
 	out := dtov1.EventSummary{
-		ID: e.ID, Title: e.Title, Location: e.Location, StartsAt: e.StartsAt, EndsAt: e.EndsAt,
+		ID: e.ID, Title: e.Title, Location: e.Location, City: e.City, Quota: e.Quota, StartsAt: e.StartsAt, EndsAt: e.EndsAt,
 		Status: string(e.Status), Visibility: string(e.Visibility), PrimaryColor: e.PrimaryColor, SecondaryColor: e.SecondaryColor,
 	}
 	if e.Cover != nil {
@@ -98,48 +99,6 @@ func pageOf(c *gin.Context) repository.Page {
 	n, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	size, _ := strconv.Atoi(c.DefaultQuery("page_size", "30"))
 	return repository.Page{Number: n, Size: size}.Normalize()
-}
-
-// MyEvents godoc
-// @Summary  Event mode: your invitations, events you take part in or organize, and public events to request
-// @Tags     events
-// @Security BearerAuth
-// @Success  200 {object} base.BaseResponse{data=dtov1.MyEventsResponse}
-// @Router   /events [get]
-func (h *EventHandler) MyEvents(c *gin.Context) {
-	userID := c.MustGet("userID").(uuid.UUID)
-	mine, err := h.events.MyEvents(c.Request.Context(), userID)
-	if err != nil {
-		eventError(c, err)
-		return
-	}
-	out := dtov1.MyEventsResponse{
-		Invitations:   make([]dtov1.EventInvitationDTO, 0, len(mine.Invitations)),
-		Participating: make([]dtov1.EventSummary, 0, len(mine.Participating)),
-		Organizing:    make([]dtov1.EventSummary, 0, len(mine.Organizing)),
-		Public:        make([]dtov1.PublicEventDTO, 0, len(mine.Public)),
-	}
-	for i := range mine.Invitations {
-		inv := &mine.Invitations[i]
-		if inv.Event != nil {
-			out.Invitations = append(out.Invitations, dtov1.EventInvitationDTO{InviteID: inv.ID, ExpiresAt: inv.ExpiresAt, Event: h.summary(inv.Event)})
-		}
-	}
-	for i := range mine.Participating {
-		out.Participating = append(out.Participating, h.summary(&mine.Participating[i]))
-	}
-	for i := range mine.Organizing {
-		out.Organizing = append(out.Organizing, h.summary(&mine.Organizing[i]))
-	}
-	for i := range mine.Public {
-		e := &mine.Public[i]
-		item := dtov1.PublicEventDTO{Event: h.summary(e)}
-		if st, ok := mine.Requests[e.ID]; ok {
-			item.MyRequest = requestState(&st)
-		}
-		out.Public = append(out.Public, item)
-	}
-	base.OK(c, out)
 }
 
 // GetEvent godoc

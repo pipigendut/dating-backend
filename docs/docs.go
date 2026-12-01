@@ -1326,6 +1326,102 @@ const docTemplate = `{
                 }
             }
         },
+        "/event-codes/{code}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "events"
+                ],
+                "summary": "The event an invite code leads to, as you see it (a visitor if you are not in it)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Invite code (any case, dash optional)",
+                        "name": "code",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dtov1.EventResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "No event has this code",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/event-codes/{code}/request": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "events"
+                ],
+                "summary": "Ask to join the event an invite code leads to; its organizers approve or reject",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Invite code",
+                        "name": "code",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dtov1.JoinRequestStateDTO"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "409": {
+                        "description": "Already in, invited or asked; or errors.code request_cooldown with errors.retry_at",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/event-invites/links/{token}": {
             "get": {
                 "security": [
@@ -1507,10 +1603,11 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Each event is in one section only: yours (taking part or organizing), else an invitation, else public. Happening now first, then the soonest.",
                 "tags": [
                     "events"
                 ],
-                "summary": "Event mode: your invitations, events you take part in or organize, and public events to request",
+                "summary": "The Events screen: the first 3 of your events, invitations and public events, with their totals",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -1523,11 +1620,143 @@ const docTemplate = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/dtov1.MyEventsResponse"
+                                            "$ref": "#/definitions/dtov1.EventsOverviewResponse"
                                         }
                                     }
                                 }
                             ]
+                        }
+                    }
+                }
+            }
+        },
+        "/events/cities": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "events"
+                ],
+                "summary": "The cities of the events you can find, A to Z (for the City filter)",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "string"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/events/list": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "events"
+                ],
+                "summary": "One section of Events, filtered and paged (\"See all\")",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "mine, invitations, public or past",
+                        "name": "section",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Part of the title, venue or city",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "now, today, week or month (empty: any time)",
+                        "name": "when",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "A city from GET /events/cities",
+                        "name": "city",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Only events that are not full",
+                        "name": "places_left",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "mine only: organizer or participant",
+                        "name": "role",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "When your today ends (RFC 3339), for when=today",
+                        "name": "day_end",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page (from 1)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 20)",
+                        "name": "page_size",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dtov1.EventListPage"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Unknown section, when or role",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
                         }
                     }
                 }
@@ -1735,6 +1964,89 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/events/{id}/invite-code": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Whoever types it in the app (Events → Join with a code) can request to join; the organizers approve.",
+                "tags": [
+                    "events"
+                ],
+                "summary": "The event's invite code (made on first use), for its organizers",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Event ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dtov1.EventInviteCodeResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "events"
+                ],
+                "summary": "Replace the event's invite code; the old one stops working",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Event ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/base.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dtov1.EventInviteCodeResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 }
@@ -5802,16 +6114,10 @@ const docTemplate = `{
                 }
             }
         },
-        "dtov1.EventInvitationDTO": {
+        "dtov1.EventInviteCodeResponse": {
             "type": "object",
             "properties": {
-                "event": {
-                    "$ref": "#/definitions/dtov1.EventSummary"
-                },
-                "expires_at": {
-                    "type": "string"
-                },
-                "invite_id": {
+                "code": {
                     "type": "string"
                 }
             }
@@ -5865,6 +6171,56 @@ const docTemplate = `{
             "properties": {
                 "event_id": {
                     "type": "string"
+                }
+            }
+        },
+        "dtov1.EventListItem": {
+            "type": "object",
+            "properties": {
+                "event": {
+                    "$ref": "#/definitions/dtov1.EventSummary"
+                },
+                "invite_expires_at": {
+                    "type": "string"
+                },
+                "invite_id": {
+                    "description": "InviteID: your pending invitation to it (Invitations): accept or decline.",
+                    "type": "string"
+                },
+                "my_request": {
+                    "description": "MyRequest: your request to join it (Public events), when you made one.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/dtov1.JoinRequestStateDTO"
+                        }
+                    ]
+                },
+                "organizer": {
+                    "description": "Organizer: you organize it (Your events).",
+                    "type": "boolean"
+                },
+                "participant_count": {
+                    "type": "integer"
+                }
+            }
+        },
+        "dtov1.EventListPage": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dtov1.EventListItem"
+                    }
+                },
+                "page": {
+                    "type": "integer"
+                },
+                "page_size": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
                 }
             }
         },
@@ -6055,6 +6411,9 @@ const docTemplate = `{
         "dtov1.EventResponse": {
             "type": "object",
             "properties": {
+                "city": {
+                    "type": "string"
+                },
                 "cover_url": {
                     "type": "string"
                 },
@@ -6176,6 +6535,9 @@ const docTemplate = `{
         "dtov1.EventSummary": {
             "type": "object",
             "properties": {
+                "city": {
+                    "type": "string"
+                },
                 "cover_url": {
                     "type": "string"
                 },
@@ -6190,6 +6552,9 @@ const docTemplate = `{
                 },
                 "primary_color": {
                     "type": "string"
+                },
+                "quota": {
+                    "type": "integer"
                 },
                 "secondary_color": {
                     "type": "string"
@@ -6207,6 +6572,24 @@ const docTemplate = `{
                 "visibility": {
                     "description": "public or private",
                     "type": "string"
+                }
+            }
+        },
+        "dtov1.EventsOverviewResponse": {
+            "type": "object",
+            "properties": {
+                "invitations": {
+                    "$ref": "#/definitions/dtov1.EventListPage"
+                },
+                "mine": {
+                    "$ref": "#/definitions/dtov1.EventListPage"
+                },
+                "past_total": {
+                    "description": "PastTotal: your ended and cancelled events (section past).",
+                    "type": "integer"
+                },
+                "public": {
+                    "$ref": "#/definitions/dtov1.EventListPage"
                 }
             }
         },
@@ -6585,36 +6968,6 @@ const docTemplate = `{
                 },
                 "type": {
                     "$ref": "#/definitions/entities.MessageType"
-                }
-            }
-        },
-        "dtov1.MyEventsResponse": {
-            "type": "object",
-            "properties": {
-                "invitations": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/dtov1.EventInvitationDTO"
-                    }
-                },
-                "organizing": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/dtov1.EventSummary"
-                    }
-                },
-                "participating": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/dtov1.EventSummary"
-                    }
-                },
-                "public": {
-                    "description": "Public: public events taking requests that the user is not in.",
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/dtov1.PublicEventDTO"
-                    }
                 }
             }
         },
@@ -7148,17 +7501,6 @@ const docTemplate = `{
                 },
                 "signup_token": {
                     "type": "string"
-                }
-            }
-        },
-        "dtov1.PublicEventDTO": {
-            "type": "object",
-            "properties": {
-                "event": {
-                    "$ref": "#/definitions/dtov1.EventSummary"
-                },
-                "my_request": {
-                    "$ref": "#/definitions/dtov1.JoinRequestStateDTO"
                 }
             }
         },
@@ -7830,19 +8172,23 @@ const docTemplate = `{
             "type": "string",
             "enum": [
                 "list",
-                "link"
+                "link",
+                "code"
             ],
             "x-enum-comments": {
+                "EventRequestViaCode": "the event's invite code",
                 "EventRequestViaLink": "the event's share link",
                 "EventRequestViaList": "a public event, from the app"
             },
             "x-enum-descriptions": [
                 "a public event, from the app",
-                "the event's share link"
+                "the event's share link",
+                "the event's invite code"
             ],
             "x-enum-varnames": [
                 "EventRequestViaList",
-                "EventRequestViaLink"
+                "EventRequestViaLink",
+                "EventRequestViaCode"
             ]
         },
         "entities.GrantedReward": {

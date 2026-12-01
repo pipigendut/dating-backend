@@ -10,6 +10,7 @@ type SaveEventRequest struct {
 	Title          string    `json:"title" binding:"required"`
 	Description    string    `json:"description"`
 	Location       string    `json:"location"`
+	City           string    `json:"city"`
 	StartsAt       time.Time `json:"starts_at" binding:"required"`
 	EndsAt         time.Time `json:"ends_at" binding:"required"`
 	Quota          int       `json:"quota" binding:"required"`
@@ -38,6 +39,7 @@ type EventResponse struct {
 	Title            string                   `json:"title"`
 	Description      string                   `json:"description"`
 	Location         string                   `json:"location"`
+	City             string                   `json:"city"`
 	Cover            *MediaResponse           `json:"cover,omitempty"`
 	StartsAt         time.Time                `json:"starts_at"`
 	EndsAt           time.Time                `json:"ends_at"`

@@ -132,19 +132,20 @@ func TestEventVisibilityAndRoles(t *testing.T) {
 	}
 
 	mine := func(u *entities.User) *EventsOverview {
-		m, err := f.svc.MyEvents(ctx, u.ID)
+		m, err := f.svc.Overview(ctx, u.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
 		return m
 	}
-	if m := mine(org); len(m.Organizing) != 1 || m.Organizing[0].ID != e.ID || len(m.Participating)+len(m.Invitations) != 0 {
+	if m := mine(org); len(m.Mine.Rows) != 1 || m.Mine.Rows[0].Event.ID != e.ID || !m.Mine.Rows[0].Organizer || m.Invitations.Total != 0 {
 		t.Errorf("organizer's events = %+v", m)
 	}
-	if m := mine(alice); len(m.Participating) != 1 || len(m.Invitations)+len(m.Organizing) != 0 {
+	if m := mine(alice); len(m.Mine.Rows) != 1 || m.Mine.Rows[0].Organizer || m.Mine.Rows[0].ParticipantCount != 1 || m.Invitations.Total != 0 {
 		t.Errorf("alice's events = %+v", m)
 	}
-	if m := mine(bob); len(m.Invitations) != 1 || m.Invitations[0].Event == nil || m.Invitations[0].Event.ID != e.ID {
+	if m := mine(bob); len(m.Invitations.Rows) != 1 || m.Invitations.Rows[0].Event.ID != e.ID || m.Invitations.Rows[0].InviteID == nil ||
+		*m.Invitations.Rows[0].InviteID != invite.ID || m.Mine.Total != 0 {
 		t.Errorf("bob's events = %+v", m)
 	}
 	// Organizers are not participants.

@@ -47,12 +47,24 @@ func TestPublicEventsAndRequests(t *testing.T) {
 	priv := f.event(entities.EventStatusPublished, 10, 10, org)
 	f.public(f.event(entities.EventStatusEnded, 10, 10, org)) // over: not listed
 
-	list, err := f.svc.MyEvents(ctx, rina.ID)
-	if err != nil {
-		t.Fatal(err)
+	publicFor := func(u *entities.User) *EventPage {
+		p, err := f.svc.ListEvents(ctx, u.ID, EventListQuery{Section: repository.EventSectionPublic, Page: repository.Page{Number: 1, Size: repository.MaxPageSize}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The test database is shared: keep this test's events.
+		rows := p.Rows[:0]
+		for _, r := range p.Rows {
+			if r.Event.ID == pub.ID || r.Event.ID == priv.ID {
+				rows = append(rows, r)
+			}
+		}
+		p.Rows = rows
+		return p
 	}
-	if len(list.Public) != 1 || list.Public[0].ID != pub.ID {
-		t.Fatalf("public events listed: %+v, want only the published public one", list.Public)
+	list := publicFor(rina)
+	if len(list.Rows) != 1 || list.Rows[0].Event.ID != pub.ID {
+		t.Fatalf("public events listed: %+v, want only the published public one", list.Rows)
 	}
 	if v, err := f.svc.Get(ctx, rina.ID, pub.ID); err != nil || v.Role != EventRoleVisitor || v.Request != nil {
 		t.Fatalf("a public event to a stranger: %+v, %v", v, err)
@@ -80,7 +92,7 @@ func TestPublicEventsAndRequests(t *testing.T) {
 	if got := f.notify.noticesOf("event_request"); len(got) != 1 || len(got[0].UserIDs) != 1 || got[0].UserIDs[0] != org.ID {
 		t.Fatalf("organizers told of the request: %+v", got)
 	}
-	list, _ = f.svc.MyEvents(ctx, rina.ID)
+	list = publicFor(rina)
 	if st, ok := list.Requests[pub.ID]; !ok || st.Status != entities.EventRequestPending {
 		t.Fatalf("the list shows the request as %+v", list.Requests)
 	}
@@ -111,8 +123,8 @@ func TestPublicEventsAndRequests(t *testing.T) {
 		t.Fatalf("an invitee asking to join: %v", err)
 	}
 	f.join(org, f.user("sari"), pub)
-	if list, _ := f.svc.MyEvents(ctx, budi.ID); len(list.Public) != 0 {
-		t.Fatalf("an invited event is also listed as public: %+v", list.Public)
+	if list := publicFor(budi); len(list.Rows) != 0 {
+		t.Fatalf("an invited event is also listed as public: %+v", list.Rows)
 	}
 }
 
