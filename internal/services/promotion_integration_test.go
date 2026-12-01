@@ -38,7 +38,6 @@ func newPromoFixture(t *testing.T) *promoFixture {
 }
 
 type promoSpec struct {
-	trigger    entities.PromotionTrigger
 	starts     *time.Time
 	ends       *time.Time
 	inactive   bool
@@ -51,14 +50,11 @@ type promoSpec struct {
 
 func n(v int) *int { return &v }
 
-// promotion creates a promotion and, for a code promotion, a code for it.
+// promotion creates a promotion and a code for it.
 func (f *promoFixture) promotion(spec promoSpec, codeMax *int) (*entities.Promotion, string) {
 	f.t.Helper()
-	if spec.trigger == "" {
-		spec.trigger = entities.PromotionTriggerCode
-	}
 	p := &entities.Promotion{
-		Name: "promo", Trigger: spec.trigger, StartsAt: spec.starts, EndsAt: spec.ends,
+		Name: "promo", StartsAt: spec.starts, EndsAt: spec.ends,
 		IsActive: !spec.inactive, MaxTotal: spec.maxTotal, MaxPerUser: spec.maxPerUser,
 	}
 	if spec.plan != "" {
@@ -74,9 +70,6 @@ func (f *promoFixture) promotion(spec promoSpec, codeMax *int) (*entities.Promot
 	}
 	// IsActive false would be skipped by gorm's default on create.
 	f.db.Model(p).UpdateColumn("is_active", !spec.inactive)
-	if spec.trigger != entities.PromotionTriggerCode {
-		return p, ""
-	}
 	code := "CODE" + NormalizeCode(uuid.NewString()[:8])
 	if err := f.db.Create(&entities.PromoCode{PromotionID: p.ID, Code: code, MaxRedemptions: codeMax, IsActive: true}).Error; err != nil {
 		f.t.Fatal(err)
@@ -287,28 +280,6 @@ func TestSubscriptionRewardsExtendAndNeverDowngrade(t *testing.T) {
 	}
 	if sub := f.subscription(lapsed); sub.PlanID != f.plans["plus"].ID || !sub.ExpiredAt.Equal(f.now.AddDate(0, 0, 7)) {
 		t.Fatalf("lapsed: %s until %v", sub.Plan.Name, sub.ExpiredAt)
-	}
-}
-
-func TestRegistrationPromotionsAreGivenOnce(t *testing.T) {
-	ctx := context.Background()
-	f := newPromoFixture(t)
-	past := f.now.Add(-time.Hour)
-	// Isolate from other tests' registration promotions.
-	f.db.Model(&entities.Promotion{}).Where("trigger = ?", entities.PromotionTriggerRegistration).UpdateColumn("is_active", false)
-	f.promotion(promoSpec{trigger: entities.PromotionTriggerRegistration, plan: "premium", days: 14, crushes: 5}, nil)
-	f.promotion(promoSpec{trigger: entities.PromotionTriggerRegistration, inactive: true, crushes: 100}, nil)
-	f.promotion(promoSpec{trigger: entities.PromotionTriggerRegistration, ends: &past, crushes: 100}, nil)
-
-	u := f.user("new")
-	f.svc.GrantRegistration(ctx, u.ID)
-	f.svc.GrantRegistration(ctx, u.ID)
-
-	if c := f.crushes(u); c != 5 {
-		t.Fatalf("crushes = %d, want 5 (once, from the running promotion only)", c)
-	}
-	if sub := f.subscription(u); sub == nil || sub.PlanID != f.plans["premium"].ID {
-		t.Fatalf("subscription %+v, want premium", sub)
 	}
 }
 

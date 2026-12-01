@@ -110,7 +110,7 @@ func TestAppleTokensNeedAnIssuedNonce(t *testing.T) {
 }
 
 func TestSignInNonceNeedsAProviderThatIssuesThem(t *testing.T) {
-	svc := NewAuthService(nil, nil, nil, nil, nil, identity.Verifiers{identity.Google: fakeTokens{}})
+	svc := NewAuthService(nil, nil, nil, nil, identity.Verifiers{identity.Google: fakeTokens{}})
 	for _, p := range []identity.Provider{identity.Google, identity.Apple} {
 		if _, err := svc.SignInNonce(context.Background(), p); !errors.Is(err, identity.ErrNotConfigured) {
 			t.Errorf("%s: err = %v, want ErrNotConfigured", p, err)

@@ -28,7 +28,7 @@ func newSessionFixture(t *testing.T) *sessionFixture {
 	ids := identity.Verifiers{identity.Google: tokens, identity.Apple: tokens}
 	return &sessionFixture{
 		swipeFixture: f,
-		auth:         NewAuthService(impl.NewUserRepo(f.db), impl.NewSessionRepo(f.db), devices, nil, nil, ids),
+		auth:         NewAuthService(impl.NewUserRepo(f.db), impl.NewSessionRepo(f.db), devices, nil, ids),
 		devices:      devices,
 		tokens:       tokens,
 	}

@@ -3488,7 +3488,7 @@ const docTemplateadmin = `{
                 "tags": [
                     "admin-promotions"
                 ],
-                "summary": "Edit a promotion, replacing its rewards (the trigger cannot change; past redemptions keep what they gave)",
+                "summary": "Edit a promotion, replacing its rewards (past redemptions keep what they gave)",
                 "parameters": [
                     {
                         "type": "string",
@@ -6450,9 +6450,6 @@ const docTemplateadmin = `{
                         "running",
                         "ended"
                     ]
-                },
-                "trigger": {
-                    "type": "string"
                 }
             }
         },
@@ -6528,9 +6525,6 @@ const docTemplateadmin = `{
                         "running",
                         "ended"
                     ]
-                },
-                "trigger": {
-                    "type": "string"
                 }
             }
         },
@@ -7130,13 +7124,6 @@ const docTemplateadmin = `{
                 },
                 "starts_at": {
                     "type": "string"
-                },
-                "trigger": {
-                    "type": "string",
-                    "enum": [
-                        "code",
-                        "registration"
-                    ]
                 }
             }
         },

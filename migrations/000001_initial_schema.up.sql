@@ -1543,13 +1543,11 @@ CREATE TABLE promotions (
     updated_at timestamp with time zone NOT NULL,
     name text NOT NULL,
     description text DEFAULT ''::text NOT NULL,
-    trigger character varying(20) NOT NULL,
     starts_at timestamp with time zone,
     ends_at timestamp with time zone,
     is_active boolean DEFAULT true NOT NULL,
     max_total integer,
     max_per_user integer,
-    CONSTRAINT promotions_trigger_check CHECK (((trigger)::text = ANY ((ARRAY['code'::character varying, 'registration'::character varying])::text[]))),
     CONSTRAINT promotions_limits_check CHECK (((max_total IS NULL OR max_total > 0) AND (max_per_user IS NULL OR max_per_user > 0))),
     CONSTRAINT promotions_period_check CHECK ((starts_at IS NULL OR ends_at IS NULL OR starts_at < ends_at))
 );

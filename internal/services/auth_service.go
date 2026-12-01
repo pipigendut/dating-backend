@@ -29,11 +29,10 @@ func RefreshTokenExpiry() time.Duration {
 }
 
 type AuthService struct {
-	repo             repository.UserRepository
-	sessionRepo      repository.SessionRepository
-	devices          repository.DeviceRepository
-	mediaService     *MediaService
-	promotionService PromotionService
+	repo         repository.UserRepository
+	sessionRepo  repository.SessionRepository
+	devices      repository.DeviceRepository
+	mediaService *MediaService
 	// identities verifies Google and Apple ID tokens.
 	identities identity.Verifiers
 	// codes and mailer email the codes that prove an address (WithEmailCodes).
@@ -41,14 +40,13 @@ type AuthService struct {
 	mailer codeMailer
 }
 
-func NewAuthService(repo repository.UserRepository, sessionRepo repository.SessionRepository, devices repository.DeviceRepository, mediaService *MediaService, promotionService PromotionService, identities identity.Verifiers) *AuthService {
+func NewAuthService(repo repository.UserRepository, sessionRepo repository.SessionRepository, devices repository.DeviceRepository, mediaService *MediaService, identities identity.Verifiers) *AuthService {
 	return &AuthService{
-		repo:             repo,
-		sessionRepo:      sessionRepo,
-		devices:          devices,
-		mediaService:     mediaService,
-		promotionService: promotionService,
-		identities:       identities,
+		repo:         repo,
+		sessionRepo:  sessionRepo,
+		devices:      devices,
+		mediaService: mediaService,
+		identities:   identities,
 	}
 }
 
@@ -441,9 +439,6 @@ func (u *AuthService) newAccount(ctx context.Context, email string, passwordHash
 	}
 
 	token, refresh, err := u.signIn(userID, device)
-	if err == nil && u.promotionService != nil {
-		go u.promotionService.GrantRegistration(context.Background(), userID)
-	}
 	return token, refresh, user, err
 }
 

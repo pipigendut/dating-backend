@@ -17,13 +17,11 @@ type PromotionRewardRequest struct {
 	Amount   int        `json:"amount"`
 }
 
-// SavePromotionRequest creates or edits a promotion. The trigger cannot
-// change after creation. A null limit is no limit. The rewards are replaced
-// as a whole.
+// SavePromotionRequest creates or edits a promotion, claimed with its codes.
+// A null limit is no limit. The rewards are replaced as a whole.
 type SavePromotionRequest struct {
 	Name        string                   `json:"name"`
 	Description string                   `json:"description"`
-	Trigger     string                   `json:"trigger" enums:"code,registration"`
 	StartsAt    *time.Time               `json:"starts_at"`
 	EndsAt      *time.Time               `json:"ends_at"`
 	IsActive    bool                     `json:"is_active"`
@@ -53,7 +51,6 @@ type PromotionResponse struct {
 	ID          uuid.UUID  `json:"id"`
 	Name        string     `json:"name"`
 	Description string     `json:"description"`
-	Trigger     string     `json:"trigger"`
 	StartsAt    *time.Time `json:"starts_at"`
 	EndsAt      *time.Time `json:"ends_at"`
 	IsActive    bool       `json:"is_active"`

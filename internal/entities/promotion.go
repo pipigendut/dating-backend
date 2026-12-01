@@ -6,24 +6,14 @@ import (
 	"github.com/google/uuid"
 )
 
-// PromotionTrigger is how a promotion is claimed.
-type PromotionTrigger string
-
-const (
-	// PromotionTriggerCode: the user types one of the promotion's codes.
-	PromotionTriggerCode PromotionTrigger = "code"
-	// PromotionTriggerRegistration: given on registration, no code.
-	PromotionTriggerRegistration PromotionTrigger = "registration"
-)
-
-// Promotion is something given away (its rewards) and the terms: when it
-// runs, and how many times it can be claimed in total and per user (nil:
-// no limit).
+// Promotion is something given away (its rewards) to whoever enters one of
+// its codes, and the terms: when it runs, and how many times it can be
+// claimed in total and per user (nil: no limit). Nothing is given without a
+// code: new users hear of codes through announcements.
 type Promotion struct {
 	BaseModel
-	Name        string           `gorm:"not null"`
-	Description string           `gorm:"not null;default:''"`
-	Trigger     PromotionTrigger `gorm:"type:varchar(20);not null"`
+	Name        string `gorm:"not null"`
+	Description string `gorm:"not null;default:''"`
 	StartsAt    *time.Time
 	EndsAt      *time.Time
 	IsActive    bool `gorm:"not null;default:true"`

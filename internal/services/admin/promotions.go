@@ -78,12 +78,10 @@ type RewardInput struct {
 	Amount   int
 }
 
-// SavePromotionInput is the editable part of a promotion. Trigger is set on
-// creation and cannot change.
+// SavePromotionInput is the editable part of a promotion.
 type SavePromotionInput struct {
 	Name        string
 	Description string
-	Trigger     entities.PromotionTrigger
 	StartsAt    *time.Time
 	EndsAt      *time.Time
 	IsActive    bool
@@ -102,8 +100,6 @@ func (s *PromotionService) validate(ctx context.Context, in *SavePromotionInput)
 		return nil, fmt.Errorf("%w: name is required (at most 120 characters)", ErrValidation)
 	case utf8.RuneCountInString(in.Description) > 2000:
 		return nil, fmt.Errorf("%w: description must be at most 2000 characters", ErrValidation)
-	case in.Trigger != entities.PromotionTriggerCode && in.Trigger != entities.PromotionTriggerRegistration:
-		return nil, fmt.Errorf("%w: trigger must be code or registration", ErrValidation)
 	case in.MaxTotal != nil && *in.MaxTotal < 1:
 		return nil, fmt.Errorf("%w: max_total must be at least 1 (or null for no limit)", ErrValidation)
 	case in.MaxPerUser != nil && *in.MaxPerUser < 1:
@@ -198,7 +194,7 @@ func (s *PromotionService) Create(ctx context.Context, actor Actor, in SavePromo
 	if err != nil {
 		return nil, err
 	}
-	p := &entities.Promotion{Trigger: in.Trigger}
+	p := &entities.Promotion{}
 	p.ID = uuid.New()
 	applyPromotion(p, in, rewards)
 	if err := s.promotions.Create(ctx, p); err != nil {
@@ -214,9 +210,6 @@ func (s *PromotionService) Update(ctx context.Context, actor Actor, id uuid.UUID
 	current, err := s.Get(ctx, id)
 	if err != nil {
 		return nil, err
-	}
-	if in.Trigger != current.Trigger {
-		return nil, fmt.Errorf("%w: the trigger of a promotion cannot change; create a new promotion", ErrValidation)
 	}
 	rewards, err := s.validate(ctx, &in)
 	if err != nil {
@@ -249,7 +242,7 @@ func promotionDetails(p *entities.Promotion) map[string]any {
 		}
 	}
 	return map[string]any{
-		"name": p.Name, "trigger": p.Trigger, "is_active": p.IsActive, "starts_at": p.StartsAt, "ends_at": p.EndsAt,
+		"name": p.Name, "is_active": p.IsActive, "starts_at": p.StartsAt, "ends_at": p.EndsAt,
 		"max_total": p.MaxTotal, "max_per_user": p.MaxPerUser, "rewards": rewards,
 	}
 }
@@ -281,14 +274,10 @@ const (
 	generateRounds = 5
 )
 
-// CreateCodes adds codes to a code promotion and returns them.
+// CreateCodes adds codes to a promotion and returns them.
 func (s *PromotionService) CreateCodes(ctx context.Context, actor Actor, promotionID uuid.UUID, in CreateCodesInput) ([]entities.PromoCode, error) {
-	p, err := s.Get(ctx, promotionID)
-	if err != nil {
+	if _, err := s.Get(ctx, promotionID); err != nil {
 		return nil, err
-	}
-	if p.Trigger != entities.PromotionTriggerCode {
-		return nil, fmt.Errorf("%w: a registration promotion has no codes", ErrValidation)
 	}
 	if in.MaxRedemptions != nil && *in.MaxRedemptions < 1 {
 		return nil, fmt.Errorf("%w: max_redemptions must be at least 1 (or null for no limit)", ErrValidation)
@@ -313,6 +302,7 @@ func (s *PromotionService) CreateCodes(ctx context.Context, actor Actor, promoti
 		}
 		codes = []string{code}
 	default:
+		var err error
 		if codes, err = s.generateCodes(ctx, in); err != nil {
 			return nil, err
 		}

@@ -25,7 +25,7 @@ func TestAppleNonce(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	expires := time.Date(2026, 1, 1, 12, 10, 0, 0, time.UTC)
 	call := func(ids identity.Verifiers) (*httptest.ResponseRecorder, map[string]any) {
-		h := NewAuthHandler(services.NewAuthService(nil, nil, nil, nil, nil, ids), nil)
+		h := NewAuthHandler(services.NewAuthService(nil, nil, nil, nil, ids), nil)
 		r := gin.New()
 		r.POST("/auth/apple/nonce", h.AppleNonce)
 		w := httptest.NewRecorder()

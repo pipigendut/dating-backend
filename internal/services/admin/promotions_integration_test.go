@@ -34,7 +34,7 @@ func validPromotion(planID uuid.UUID) SavePromotionInput {
 	start := time.Now().Add(-time.Hour).Truncate(time.Second)
 	end := start.Add(30 * 24 * time.Hour)
 	return SavePromotionInput{
-		Name: " Launch week ", Description: "Thanks for joining", Trigger: entities.PromotionTriggerCode,
+		Name: " Launch week ", Description: "Thanks for joining",
 		StartsAt: &start, EndsAt: &end, IsActive: true, MaxPerUser: intp(1),
 		Rewards: []RewardInput{
 			{Kind: entities.RewardSubscription, PlanID: &planID, Days: 7},
@@ -64,7 +64,6 @@ func TestAdminPromotions(t *testing.T) {
 		"ends before start":   func(in *SavePromotionInput) { in.EndsAt = in.StartsAt },
 		"a zero total limit":  func(in *SavePromotionInput) { in.MaxTotal = intp(0) },
 		"a zero user limit":   func(in *SavePromotionInput) { in.MaxPerUser = intp(0) },
-		"an unknown trigger":  func(in *SavePromotionInput) { in.Trigger = "signup" },
 	} {
 		in := validPromotion(plan.ID)
 		mutate(&in)
@@ -95,13 +94,8 @@ func TestAdminPromotions(t *testing.T) {
 	}
 	id := d.ID
 
-	// The trigger cannot change; rewards are replaced as a whole.
+	// Rewards are replaced as a whole.
 	in := validPromotion(plan.ID)
-	in.Trigger = entities.PromotionTriggerRegistration
-	if _, err := svc.Update(ctx, admin, id, in); !errors.Is(err, ErrValidation) {
-		t.Fatalf("changing the trigger: %v", err)
-	}
-	in = validPromotion(plan.ID)
 	in.Name, in.Rewards = "Launch", in.Rewards[1:]
 	if d, err = svc.Update(ctx, admin, id, in); err != nil || d.Name != "Launch" || len(d.Rewards) != 1 {
 		t.Fatalf("update: %+v, %v", d, err)
@@ -216,15 +210,11 @@ func TestAdminPromotions(t *testing.T) {
 		t.Fatalf("ended: %v, %v", d.Status, err)
 	}
 
-	// A registration promotion has no codes; created paused, it stays paused.
-	reg := validPromotion(plan.ID)
-	reg.Trigger, reg.IsActive = entities.PromotionTriggerRegistration, false
-	rd, err := svc.Create(ctx, admin, reg)
-	if err != nil || rd.IsActive {
-		t.Fatalf("registration promotion: %+v, %v", rd, err)
-	}
-	if _, err := svc.CreateCodes(ctx, admin, rd.ID, CreateCodesInput{Code: "REGCODE1"}); !errors.Is(err, ErrValidation) {
-		t.Fatalf("a code for a registration promotion: %v", err)
+	// Created paused, it stays paused.
+	paused := validPromotion(plan.ID)
+	paused.IsActive = false
+	if pd, err := svc.Create(ctx, admin, paused); err != nil || pd.IsActive {
+		t.Fatalf("paused promotion: %+v, %v", pd, err)
 	}
 	if _, err := svc.Get(ctx, uuid.New()); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("an unknown promotion: %v", err)

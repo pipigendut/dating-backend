@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"strings"
 	"time"
 	"unicode"
@@ -29,8 +28,6 @@ type PromotionService interface {
 	// Redeem claims the promotion behind code for the user, giving its
 	// rewards; it returns what was given, and the promotion.
 	Redeem(ctx context.Context, userID uuid.UUID, code string) (*entities.PromotionRedemption, *entities.Promotion, error)
-	// GrantRegistration gives a new user the registration promotions that run.
-	GrantRegistration(ctx context.Context, userID uuid.UUID)
 }
 
 type promotionService struct {
@@ -74,7 +71,7 @@ func (s *promotionService) Redeem(ctx context.Context, userID uuid.UUID, code st
 		if err != nil {
 			return err
 		}
-		if !pc.IsActive || promo.Trigger != entities.PromotionTriggerCode || !promo.RunsAt(s.now()) {
+		if !pc.IsActive || !promo.RunsAt(s.now()) {
 			return ErrPromoCodeInvalid
 		}
 		redemption, err = s.claim(tx, promo, &pc, userID)
@@ -84,32 +81,6 @@ func (s *promotionService) Redeem(ctx context.Context, userID uuid.UUID, code st
 		return nil, nil, err
 	}
 	return redemption, promo, nil
-}
-
-func (s *promotionService) GrantRegistration(ctx context.Context, userID uuid.UUID) {
-	var ids []uuid.UUID
-	if err := s.db.WithContext(ctx).Model(&entities.Promotion{}).
-		Where("trigger = ? AND is_active", entities.PromotionTriggerRegistration).
-		Pluck("id", &ids).Error; err != nil {
-		log.Printf("[Promotion] registration promotions for %s: %v", userID, err)
-		return
-	}
-	for _, id := range ids {
-		err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-			promo, err := lockPromotion(tx, id)
-			if err != nil {
-				return err
-			}
-			if !promo.RunsAt(s.now()) {
-				return nil
-			}
-			_, err = s.claim(tx, promo, nil, userID)
-			return err
-		})
-		if err != nil && !errors.Is(err, ErrPromoUsedUp) && !errors.Is(err, ErrPromoAlreadyRedeemed) {
-			log.Printf("[Promotion] registration promotion %s for %s: %v", id, userID, err)
-		}
-	}
 }
 
 func lockPromotion(tx *gorm.DB, id uuid.UUID) (*entities.Promotion, error) {
@@ -145,13 +116,7 @@ func (s *promotionService) claim(tx *gorm.DB, promo *entities.Promotion, code *e
 			return nil, ErrPromoUsedUp
 		}
 	}
-	// Registration promotions are for registering, once.
-	perUser := promo.MaxPerUser
-	if promo.Trigger == entities.PromotionTriggerRegistration {
-		once := 1
-		perUser = &once
-	}
-	if perUser != nil {
+	if perUser := promo.MaxPerUser; perUser != nil {
 		n, err := count("promotion_id = ? AND user_id = ?", promo.ID, userID)
 		if err != nil {
 			return nil, err

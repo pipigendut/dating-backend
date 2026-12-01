@@ -11,7 +11,7 @@ import (
 
 func toPromotion(p *entities.Promotion, status adminsvc.PromotionStatus, redemptions, codes int64) admindto.PromotionResponse {
 	return admindto.PromotionResponse{
-		ID: p.ID, Name: p.Name, Description: p.Description, Trigger: string(p.Trigger),
+		ID: p.ID, Name: p.Name, Description: p.Description,
 		StartsAt: p.StartsAt, EndsAt: p.EndsAt, IsActive: p.IsActive, MaxTotal: p.MaxTotal, MaxPerUser: p.MaxPerUser,
 		Status: string(status), RedemptionCount: redemptions, CodeCount: codes, CreatedAt: p.CreatedAt,
 	}
@@ -53,7 +53,7 @@ func promotionDetail(c *gin.Context, d *adminsvc.PromotionDetail, err error, cre
 
 func promotionInput(r admindto.SavePromotionRequest) adminsvc.SavePromotionInput {
 	in := adminsvc.SavePromotionInput{
-		Name: r.Name, Description: r.Description, Trigger: entities.PromotionTrigger(r.Trigger),
+		Name: r.Name, Description: r.Description,
 		StartsAt: r.StartsAt, EndsAt: r.EndsAt, IsActive: r.IsActive, MaxTotal: r.MaxTotal, MaxPerUser: r.MaxPerUser,
 	}
 	for _, rw := range r.Rewards {
@@ -117,7 +117,7 @@ func (h *Handler) CreatePromotion(c *gin.Context) {
 }
 
 // UpdatePromotion godoc
-// @Summary  Edit a promotion, replacing its rewards (the trigger cannot change; past redemptions keep what they gave)
+// @Summary  Edit a promotion, replacing its rewards (past redemptions keep what they gave)
 // @Tags     admin-promotions
 // @Security AdminBearer
 // @Param    id path string true "Promotion ID"

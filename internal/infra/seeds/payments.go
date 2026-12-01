@@ -92,6 +92,7 @@ func SeedPayments(db *gorm.DB) error {
 func seedProducts(tx *gorm.DB) error {
 	plusID := uuid.MustParse("d0000000-0000-0000-0000-000000000001")
 	premiumID := uuid.MustParse("d0000000-0000-0000-0000-000000000002")
+	ultimateID := uuid.MustParse("d0000000-0000-0000-0000-000000000003")
 	ptr := func(n int) *int { return &n }
 	str := func(s string) *string { return &s }
 	subscription := func(code, name string, plan uuid.UUID, d int, price float64, sort int) entities.Product {
@@ -111,8 +112,8 @@ func seedProducts(tx *gorm.DB) error {
 		subscription("plus_1y", "Plus, 1 year", plusID, 365, 120000, 20),
 		subscription("premium_1m", "Premium, 1 month", premiumID, 30, 20000, 30),
 		subscription("premium_1y", "Premium, 1 year", premiumID, 365, 240000, 40),
-		subscription("ultimate_1m", "Ultimate, 1 month", ultimatePlanID, 30, 30000, 50),
-		subscription("ultimate_1y", "Ultimate, 1 year", ultimatePlanID, 365, 360000, 60),
+		subscription("ultimate_1m", "Ultimate, 1 month", ultimateID, 30, 30000, 50),
+		subscription("ultimate_1y", "Ultimate, 1 year", ultimateID, 365, 360000, 60),
 		consumable("boost_1", "1 Boost", "boost", 1, 5000, 110),
 		consumable("boost_5", "5 Boosts", "boost", 5, 25000, 120),
 		consumable("boost_15", "15 Boosts", "boost", 15, 75000, 130),

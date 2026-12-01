@@ -1094,8 +1094,6 @@ definitions:
         - running
         - ended
         type: string
-      trigger:
-        type: string
     type: object
   admindto.PromotionRedemptionResponse:
     properties:
@@ -1147,8 +1145,6 @@ definitions:
         - scheduled
         - running
         - ended
-        type: string
-      trigger:
         type: string
     type: object
   admindto.PromotionRewardRequest:
@@ -1565,11 +1561,6 @@ definitions:
           $ref: '#/definitions/admindto.PromotionRewardRequest'
         type: array
       starts_at:
-        type: string
-      trigger:
-        enum:
-        - code
-        - registration
         type: string
     type: object
   admindto.SaveRoleRequest:
@@ -4273,8 +4264,8 @@ paths:
               type: object
       security:
       - AdminBearer: []
-      summary: Edit a promotion, replacing its rewards (the trigger cannot change;
-        past redemptions keep what they gave)
+      summary: Edit a promotion, replacing its rewards (past redemptions keep what
+        they gave)
       tags:
       - admin-promotions
   /promotions/{id}/codes:
