@@ -3755,6 +3755,10 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/base.BaseResponse'
+        "409":
+          description: 'already_reported: your report on its author is still open'
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
       security:
       - BearerAuth: []
       summary: Report a comment's author, with the comment as evidence
@@ -5347,8 +5351,9 @@ paths:
         underage, other ("other" needs details). From a chat, pass conversation_id:
         its last messages are kept as evidence. Without it, the most recent chat with
         them is used if there is one, including a chat ended by an unmatch in the
-        last 30 days. also_block blocks them too. Reporting again while a report is
-        still open files nothing new.'
+        last 30 days. also_block blocks them too. Reporting them again while your
+        report is still open files nothing new and answers 409 already_reported (also_block
+        is still applied).'
       parameters:
       - description: The report
         in: body
@@ -5369,6 +5374,10 @@ paths:
             $ref: '#/definitions/base.BaseResponse'
         "404":
           description: No such user or group
+          schema:
+            $ref: '#/definitions/base.BaseResponse'
+        "409":
+          description: 'already_reported: your report on them is still open'
           schema:
             $ref: '#/definitions/base.BaseResponse'
       security:

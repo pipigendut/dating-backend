@@ -32,6 +32,10 @@ func eventError(c *gin.Context, err error) {
 		base.Error(c, http.StatusConflict, err.Error(), gin.H{"code": "request_cooldown", "retry_at": cooldown.RetryAt})
 		return
 	}
+	if errors.Is(err, services.ErrAlreadyReported) {
+		base.Error(c, http.StatusConflict, err.Error(), gin.H{"code": "already_reported"})
+		return
+	}
 	status := http.StatusInternalServerError
 	switch {
 	case errors.Is(err, services.ErrEventNotFound), errors.Is(err, services.ErrParticipantNotFound),

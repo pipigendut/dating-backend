@@ -90,6 +90,10 @@ func (s *ReportService) inEvent(ctx context.Context, userID, eventID uuid.UUID) 
 // Report files a report. Reporting the same entity again while the first
 // report is still open succeeds without filing a second one (a block asked
 // for is still applied).
+// ErrAlreadyReported: the user has a report on them that moderators have not
+// closed yet. Nothing new is filed; a block asked for is still applied.
+var ErrAlreadyReported = errors.New("you already reported them: we're looking into it")
+
 func (s *ReportService) Report(ctx context.Context, userID uuid.UUID, in ReportInput) error {
 	if !in.Reason.IsValid() {
 		return fmt.Errorf("%w: unknown reason", ErrInvalidReport)
@@ -166,12 +170,18 @@ func (s *ReportService) Report(ctx context.Context, userID uuid.UUID, in ReportI
 			report.Evidence = msgs
 		}
 	}
-	if _, err := s.reports.Create(ctx, report); err != nil {
+	created, err := s.reports.Create(ctx, report)
+	if err != nil {
 		return err
 	}
 
 	if in.AlsoBlock && s.blocks != nil {
-		return s.blocks.Block(ctx, userID, in.EntityID)
+		if err := s.blocks.Block(ctx, userID, in.EntityID); err != nil {
+			return err
+		}
+	}
+	if !created {
+		return ErrAlreadyReported
 	}
 	return nil
 }

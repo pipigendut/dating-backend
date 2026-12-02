@@ -1935,6 +1935,12 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/base.BaseResponse"
                         }
+                    },
+                    "409": {
+                        "description": "already_reported: your report on its author is still open",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
                     }
                 }
             }
@@ -4434,7 +4440,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Reasons: fake_profile, inappropriate_content, harassment, scam, underage, other (\"other\" needs details). From a chat, pass conversation_id: its last messages are kept as evidence. Without it, the most recent chat with them is used if there is one, including a chat ended by an unmatch in the last 30 days. also_block blocks them too. Reporting again while a report is still open files nothing new.",
+                "description": "Reasons: fake_profile, inappropriate_content, harassment, scam, underage, other (\"other\" needs details). From a chat, pass conversation_id: its last messages are kept as evidence. Without it, the most recent chat with them is used if there is one, including a chat ended by an unmatch in the last 30 days. also_block blocks them too. Reporting them again while your report is still open files nothing new and answers 409 already_reported (also_block is still applied).",
                 "consumes": [
                     "application/json"
                 ],
@@ -4471,6 +4477,12 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "No such user or group",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "already_reported: your report on them is still open",
                         "schema": {
                             "$ref": "#/definitions/base.BaseResponse"
                         }

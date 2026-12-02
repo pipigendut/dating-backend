@@ -328,6 +328,7 @@ func (h *EventHandler) DeleteComment(c *gin.Context) {
 // @Param    comment_id path string true "Comment ID"
 // @Param    request body dtov1.ReportEventCommentRequest true "Reason"
 // @Success  200 {object} base.BaseResponse
+// @Failure  409 {object} base.BaseResponse "already_reported: your report on its author is still open"
 // @Router   /events/{id}/comments/{comment_id}/report [post]
 func (h *EventHandler) ReportComment(c *gin.Context) {
 	userID := c.MustGet("userID").(uuid.UUID)

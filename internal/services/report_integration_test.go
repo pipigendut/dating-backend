@@ -69,10 +69,10 @@ func TestReportOncePerOpenReportAndOptionalBlock(t *testing.T) {
 	if blocked, _ := f.blocks().BlockedByUser(ctx, alice.ID, bob.EntityID); blocked {
 		t.Fatal("reporting without also_block blocked")
 	}
-	// Again while the first is open: accepted, nothing new stored, but the
-	// block asked for this time is applied.
-	if err := r.Report(ctx, alice.ID, ReportInput{EntityID: bob.EntityID, Reason: entities.ReportReasonScam, AlsoBlock: true}); err != nil {
-		t.Fatal(err)
+	// Again while the first is open: refused as already reported, nothing new
+	// stored, but the block asked for this time is applied.
+	if err := r.Report(ctx, alice.ID, ReportInput{EntityID: bob.EntityID, Reason: entities.ReportReasonScam, AlsoBlock: true}); !errors.Is(err, ErrAlreadyReported) {
+		t.Fatalf("second report: err = %v, want ErrAlreadyReported", err)
 	}
 	got := f.reportsOn(bob.EntityID)
 	if len(got) != 1 || got[0].Reason != entities.ReportReasonFakeProfile || got[0].Details != "stolen photos" || got[0].Status != entities.ReportStatusOpen {
