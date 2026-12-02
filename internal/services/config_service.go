@@ -125,7 +125,8 @@ func (s *configService) decode(key string, v any) {
 		return
 	}
 	if err := json.Unmarshal([]byte(raw), v); err != nil {
-		configLogger.Error("config has the wrong type", "key", key, "value", raw, "type", fmt.Sprintf("%T", v), "error", err)
+		// Not the value: a config may hold anything (a page, a key).
+		configLogger.Error("config has the wrong type", "key", key, "size", len(raw), "type", fmt.Sprintf("%T", v), "error", err)
 	}
 }
 

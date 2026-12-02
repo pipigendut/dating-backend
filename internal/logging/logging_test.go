@@ -134,3 +134,17 @@ func TestStartAndContinue(t *testing.T) {
 		t.Fatalf("Continue kept a non-UUID: %q", got)
 	}
 }
+
+// A log directory that cannot be written does not stop the server: it logs
+// to the console only.
+func TestUnusableLogDirIsNotFatal(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "not-a-dir")
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	closeLogs, err := Setup(Config{Level: slog.LevelInfo, JSON: true, Dir: filepath.Join(file, "logs"), RetentionDays: 3})
+	if err != nil || closeLogs == nil {
+		t.Fatalf("Setup = %v", err)
+	}
+	_ = closeLogs()
+}

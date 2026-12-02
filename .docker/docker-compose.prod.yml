@@ -52,8 +52,20 @@ services:
       - ../firebase-service-account-prod.json:/app/firebase-service-account-prod.json:ro
       # ONNX runtime library and model, downloaded on the host by scripts/setup_ml.sh
       - ../lib/face-verification:/app/lib/face-verification:ro
+      # Log files per day (LOG_DIR=/app/logs), kept across deploys. A named
+      # volume, so it is writable by the image's non-root user.
+      - app_logs:/app/logs
+    # The console output (docker logs) duplicates the files: keep it small.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     restart: always
     deploy:
       resources:
         limits:
           memory: 512M
+
+volumes:
+  app_logs:

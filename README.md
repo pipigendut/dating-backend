@@ -393,6 +393,33 @@ sudo docker compose --env-file .env.production -f .docker/docker-compose.prod.ym
 sudo docker compose -f .docker/docker-compose.prod.yml logs -f
 ```
 
+### Logs in production
+
+Set in `.env.production`:
+
+```bash
+LOG_LEVEL=info
+LOG_DIR=/app/logs
+LOG_RETENTION_DAYS=14
+```
+
+The app writes one JSON-lines file per day to `/app/logs`, the `app_logs`
+volume of `.docker/docker-compose.prod.yml`: it outlives deploys and the
+files older than `LOG_RETENTION_DAYS` are removed by the app. The console
+output (`docker compose logs`) has the same lines and is capped at 3 files
+of 10 MB. If the directory cannot be written, the app says so and logs to
+the console only.
+
+```bash
+# Today's problems
+sudo docker compose -f .docker/docker-compose.prod.yml exec app \
+  sh -c 'grep -E "\"level\":\"(ERROR|WARN)\"" logs/app-$(date +%F).log'
+# One piece of work, by the error code a user reported (its uuid's start)
+sudo docker compose -f .docker/docker-compose.prod.yml exec app sh -c 'grep 9ebf122f logs/app-*.log'
+# Copy a day out to read it with jq
+sudo docker compose -f .docker/docker-compose.prod.yml cp app:/app/logs/app-2026-12-01.log .
+```
+
 ### 4. Native Nginx Reverse Proxy & SSL (VPS Host)
 
 The backend runs inside Docker but exposes port `8080` locally (`127.0.0.1:8080`). To hook it to a domain with SSL, we install Nginx directly on the VPS Host (not inside Docker) to save RAM and CPU.

@@ -125,7 +125,7 @@ func (s *MailService) deliver(ctx context.Context, m email.Message) (string, str
 		if err == nil {
 			return sender.Code(), id, nil
 		}
-		mailLogger.WarnContext(ctx, "send failed", "provider", sender.Code(), "category", m.Category, "to", maskEmail(m.To), "error", err)
+		mailLogger.WarnContext(ctx, "send failed", "provider", sender.Code(), "category", m.Category, "to", logging.MaskEmail(m.To), "error", err)
 		errs = append(errs, err)
 		allPermanent = allPermanent && email.IsPermanent(err)
 	}
@@ -163,13 +163,4 @@ func (s *MailService) configString(key string) string {
 		return ""
 	}
 	return strings.TrimSpace(s.config.String(key))
-}
-
-// maskEmail keeps addresses out of the logs: a***@example.com.
-func maskEmail(addr string) string {
-	at := strings.LastIndex(addr, "@")
-	if at < 1 {
-		return "***"
-	}
-	return addr[:1] + "***" + addr[at:]
 }

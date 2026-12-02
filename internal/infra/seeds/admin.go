@@ -156,7 +156,7 @@ func ensureSuperAdmin(tx *gorm.DB, superRole entities.Role) error {
 		// Printed once, on purpose: there is no other way to learn it.
 		fmt.Printf("\nCreated super admin %s with password: %s\nChange it after signing in.\n\n", email, password)
 	} else {
-		logger.Info("super admin created", "email", email)
+		logger.Info("super admin created", "email", logging.MaskEmail(email))
 	}
 	return nil
 }

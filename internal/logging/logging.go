@@ -76,10 +76,13 @@ func Setup(cfg Config) (func() error, error) {
 	if cfg.Dir != "" {
 		file, err := newDailyFile(cfg.Dir, "app", cfg.RetentionDays)
 		if err != nil {
-			return nil, err
+			// Without its files the server still logs to the console: better
+			// than not starting.
+			slog.New(console).Warn("log files unavailable, logging to the console only", "dir", cfg.Dir, "error", err)
+		} else {
+			closers = append(closers, file)
+			handlers = append(handlers, newJSONHandler(file, cfg.Level))
 		}
-		closers = append(closers, file)
-		handlers = append(handlers, newJSONHandler(file, cfg.Level))
 	}
 	root := &contextHandler{fanout(handlers)}
 	current.Store(&handlerBox{root})
@@ -224,4 +227,14 @@ func (h *contextHandler) WithGroup(name string) slog.Handler {
 func Fatal(msg string, args ...any) {
 	slog.Error(msg, args...)
 	os.Exit(1)
+}
+
+// MaskEmail is an email address as logs show it: its first letter and its
+// domain ("a***@example.com"), enough to tell whose without exposing it.
+func MaskEmail(addr string) string {
+	at := strings.LastIndex(addr, "@")
+	if at < 1 {
+		return "***"
+	}
+	return addr[:1] + "***" + addr[at:]
 }

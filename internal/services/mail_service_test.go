@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/pipigendut/dating-backend/internal/logging"
 	"strings"
 	"testing"
 
@@ -120,7 +121,7 @@ func TestSendTestUsesTheProviderAsked(t *testing.T) {
 }
 
 func TestMaskEmail(t *testing.T) {
-	if got := maskEmail("ana@example.com"); got != "a***@example.com" {
+	if got := logging.MaskEmail("ana@example.com"); got != "a***@example.com" {
 		t.Fatalf("maskEmail = %q", got)
 	}
 }

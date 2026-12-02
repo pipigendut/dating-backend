@@ -65,6 +65,10 @@ COPY --from=builder /app/migrations ./migrations
 # Path Library ONNX (Nantinya folder ./lib ini akan di-mount dari host VPS)
 ENV LD_LIBRARY_PATH=/app/lib/face-verification/onnxruntime:$LD_LIBRARY_PATH
 
+# Log files per day (LOG_DIR=/app/logs): a volume in production, so they
+# outlive deploys. Made here so the volume starts owned by appuser.
+RUN mkdir -p /app/logs
+
 # Pastikan folder bisa diakses
 RUN chown -R appuser:appuser /app
 
