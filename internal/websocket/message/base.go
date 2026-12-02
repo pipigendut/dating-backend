@@ -35,6 +35,9 @@ type ErrorPayload struct {
 	Request EventType `json:"request,omitempty"`
 	// RetryAfter is in seconds, with reason "rate_limited".
 	RetryAfter int `json:"retry_after,omitempty"`
+	// UUID is the failed request's uuid in the server's logs (the app shows
+	// its start as an error code for a failure on the server's side).
+	UUID string `json:"uuid,omitempty"`
 }
 
 // PresencePayload is the payload for PRESENCE events. Online false with no

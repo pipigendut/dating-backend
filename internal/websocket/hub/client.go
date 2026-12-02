@@ -155,7 +155,7 @@ func (c *Client) readPump() {
 				c.reply(message.WSEvent{
 					Type:           message.EventError,
 					ConversationID: event.ConversationID,
-					Payload:        sendErrorPayload(handleErr),
+					Payload:        withUUID(sendErrorPayload(handleErr), logging.UUID(ctx)),
 				})
 			}
 		}
@@ -177,6 +177,11 @@ func (c *Client) reply(event message.WSEvent) {
 
 // sendErrorPayload describes why a message was refused, without leaking
 // internal errors.
+func withUUID(p message.ErrorPayload, id string) message.ErrorPayload {
+	p.UUID = id
+	return p
+}
+
 func sendErrorPayload(err error) message.ErrorPayload {
 	p := message.ErrorPayload{Request: message.EventSendMessage, Code: http.StatusInternalServerError, Message: "Message could not be sent"}
 	switch {
