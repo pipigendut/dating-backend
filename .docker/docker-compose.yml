@@ -1,45 +1,77 @@
-version: '3.8'
-
-# Run from the repository root:
-#   docker compose -f .docker/docker-compose.yml up -d
+# Run from /home/ubuntu/apps/dating-backend:
+#   docker compose --env-file .env -f .docker/docker-compose.yml up -d --build
 #
-# Pinned so containers and volumes keep the names they had when this file
-# lived in the repository root (the default would now be "docker").
-name: dating-backend
+# Uses shared Postgres & Redis from /home/ubuntu/infra on external network "shared-net",
+# while keeping "app_default" so dating-admin can reach http://app:8080.
+name: app
 
 services:
-  db:
-    image: postgis/postgis:15-3.3
-    container_name: dating_db
-    environment:
-      POSTGRES_DB: dating_app
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: password
-    ports:
-      - "5432:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    restart: always
+  migrate:
+    build:
+      context: ..
+      dockerfile: .docker/Dockerfile
+    image: ${APP_IMAGE:-dockerpipigendut/dating-backend:latest}
+    container_name: dating_migrate_prod
+    env_file:
+      - ../.env
+    command: ["./migrate", "up"]
+    networks:
+      - default
+      - shared-net
+    restart: on-failure
+
+  seed:
+    image: ${APP_IMAGE:-dockerpipigendut/dating-backend:latest}
+    pull_policy: missing
+    container_name: dating_seed_prod
+    env_file:
+      - ../.env
+    command: ["./seed"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - default
+      - shared-net
+    restart: on-failure
 
   app:
     build:
       context: ..
       dockerfile: .docker/Dockerfile
-    container_name: dating_backend
+    image: ${APP_IMAGE:-dockerpipigendut/dating-backend:latest}
+    container_name: dating_backend_prod
     ports:
-      - "8080:8080"
-    environment:
-      - DB_HOST=db
-      - DB_PORT=5432
-      - DB_USER=postgres
-      - DB_PASSWORD=password
-      - DB_NAME=dating_app
-      - ONNXRUNTIME_SHARED_LIBRARY_PATH=/app/lib/face-verification/onnxruntime/libonnxruntime.so
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      seed:
+        condition: service_completed_successfully
     env_file:
       - ../.env
-    depends_on:
-      - db
+    volumes:
+      # ONNX runtime library and model, downloaded on the host
+      - ../lib/face-verification:/app/lib/face-verification:ro
+      # Log files per day (LOG_DIR=/app/logs), kept across deploys
+      - app_logs:/app/logs
+      - ../firebase-service-account-prod.json:/app/firebase-service-account-prod.json:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - default
+      - shared-net
     restart: always
+    deploy:
+      resources:
+        limits:
+          memory: 512M
 
 volumes:
-  postgres_data:
+  app_logs:
+
+networks:
+  shared-net:
+    name: shared-net
+    external: true
