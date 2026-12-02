@@ -4,7 +4,6 @@ import (
 	dtov1 "github.com/pipigendut/dating-backend/internal/delivery/http/dto/mobile/v1"
 
 	"errors"
-	"log"
 	"net/http"
 	"strconv"
 	"time"
@@ -13,8 +12,11 @@ import (
 	"github.com/google/uuid"
 	base "github.com/pipigendut/dating-backend/internal/delivery/http/dto"
 	"github.com/pipigendut/dating-backend/internal/delivery/http/mapper"
+	"github.com/pipigendut/dating-backend/internal/logging"
 	"github.com/pipigendut/dating-backend/internal/services"
 )
+
+var chatLogger = logging.Component("chat")
 
 // chatAccessErrorStatus maps conversation access errors to an HTTP status.
 func chatAccessErrorStatus(err error) (int, bool) {
@@ -142,7 +144,7 @@ func (h *ChatHandler) GetMessages(c *gin.Context) {
 
 	if before == nil && len(msgs) > 0 {
 		if err := h.chatService.SendReadReceipt(c.Request.Context(), userID, convID, msgs[0].ID); err != nil {
-			log.Printf("[ChatHandler] Failed to send read receipt: %v", err)
+			chatLogger.ErrorContext(c.Request.Context(), "read receipt not sent", "error", err)
 		}
 	}
 

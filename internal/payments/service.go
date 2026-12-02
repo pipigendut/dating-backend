@@ -5,15 +5,17 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
-	"log"
 	"math/big"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/pipigendut/dating-backend/internal/entities"
+	"github.com/pipigendut/dating-backend/internal/logging"
 	"github.com/pipigendut/dating-backend/internal/repository"
 	"gorm.io/gorm"
 )
+
+var logger = logging.Component("payments")
 
 // Service runs payments: orders the app creates, notifications the providers
 // send, and what admins configure.
@@ -181,7 +183,7 @@ func (s *Service) CreateOrder(ctx context.Context, userID uuid.UUID, productCode
 		// The provider never took it (refused, unreachable): the user got
 		// nothing to pay with, so there is no order to keep. An order fails
 		// only when its provider says so (a notification).
-		log.Printf("[Payments] %s did not charge order %s: %v", method.Provider.Code, order.Number, err)
+		logger.WarnContext(ctx, "charge refused", "provider", method.Provider.Code, "order", order.Number, "error", err)
 		if derr := db.Unscoped().Delete(order).Error; derr != nil {
 			return nil, derr
 		}

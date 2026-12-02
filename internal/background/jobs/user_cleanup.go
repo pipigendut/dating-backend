@@ -4,15 +4,17 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log"
 
 	"github.com/google/uuid"
 	"github.com/hibiken/asynq"
 	"github.com/pipigendut/dating-backend/internal/background"
 	"github.com/pipigendut/dating-backend/internal/entities"
+	"github.com/pipigendut/dating-backend/internal/logging"
 	"github.com/pipigendut/dating-backend/internal/repository/impl"
 	"gorm.io/gorm"
 )
+
+var logger = logging.Component("jobs")
 
 const TaskUserCleanup = "user:cleanup"
 
@@ -39,7 +41,7 @@ func (h *UserCleanupHandler) ProcessTask(ctx context.Context, t *asynq.Task) err
 	}
 
 	userID := p.UserID
-	log.Printf("[UserCleanupJob] Reclaiming data for user: %s", userID)
+	logger.InfoContext(ctx, "reclaiming user data", "user_id", userID)
 
 	// Unscoped: the account is already soft-deleted.
 	var user entities.User
@@ -50,7 +52,7 @@ func (h *UserCleanupHandler) ProcessTask(ctx context.Context, t *asynq.Task) err
 
 	return h.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// 1. Interactions (Swipes, Matches, Impressions, Unmatches)
-		log.Printf("[UserCleanupJob] Stage 1: Deleting interactions for entity: %s", entityID)
+		logger.DebugContext(ctx, "deleting interactions", "stage", "1", "entity_id", entityID)
 		if entityID != uuid.Nil {
 			if err := tx.Unscoped().Where("swiper_entity_id = ? OR swiped_entity_id = ?", entityID, entityID).Delete(&entities.Swipe{}).Error; err != nil {
 				return fmt.Errorf("failed to delete swipes: %w", err)
@@ -77,7 +79,7 @@ func (h *UserCleanupHandler) ProcessTask(ctx context.Context, t *asynq.Task) err
 		}
 
 		// 2. Chat Data: delete user's conversations as participant
-		log.Printf("[UserCleanupJob] Stage 2: Deleting chat data for user: %s", userID)
+		logger.DebugContext(ctx, "deleting chat data", "stage", "2", "user_id", userID)
 		var participants []entities.ConversationParticipant
 		if err := tx.Where("user_id = ?", userID).Find(&participants).Error; err != nil {
 			return fmt.Errorf("failed to find conversation participants: %w", err)
@@ -116,7 +118,7 @@ func (h *UserCleanupHandler) ProcessTask(ctx context.Context, t *asynq.Task) err
 		}
 
 		// 3. Disband Groups Created by User
-		log.Printf("[UserCleanupJob] Stage 3: Disbanding groups created by user: %s", userID)
+		logger.DebugContext(ctx, "disbanding created groups", "stage", "3", "user_id", userID)
 		var ownedGroups []entities.Group
 		if err := tx.Where("created_by = ?", userID).Find(&ownedGroups).Error; err != nil {
 			return fmt.Errorf("failed to find owned groups: %w", err)
@@ -138,7 +140,7 @@ func (h *UserCleanupHandler) ProcessTask(ctx context.Context, t *asynq.Task) err
 
 			groupEntityID := g.EntityID
 			if groupEntityID != uuid.Nil {
-				log.Printf("[UserCleanupJob] Stage 3.1: Deleting interactions and chat data for squad entity: %s", groupEntityID)
+				logger.DebugContext(ctx, "deleting squad interactions and chat data", "stage", "3.1", "entity_id", groupEntityID)
 
 				// 4. Find all match IDs involving this entity
 				var matchIDs []uuid.UUID
@@ -207,7 +209,7 @@ func (h *UserCleanupHandler) ProcessTask(ctx context.Context, t *asynq.Task) err
 		}
 
 		// 4. Remove User from Joined Groups & Invites
-		log.Printf("[UserCleanupJob] Stage 4: Removing user from joined groups")
+		logger.DebugContext(ctx, "removing user from joined groups", "stage", "4")
 		if err := tx.Unscoped().Where("user_id = ?", userID).Delete(&entities.GroupMember{}).Error; err != nil {
 			return fmt.Errorf("failed to remove user from groups: %w", err)
 		}
@@ -216,7 +218,7 @@ func (h *UserCleanupHandler) ProcessTask(ctx context.Context, t *asynq.Task) err
 		}
 
 		// 5. Monetization & Usage Data
-		log.Printf("[UserCleanupJob] Stage 5: Deleting monetization data")
+		logger.DebugContext(ctx, "deleting monetization data", "stage", "5")
 		if err := tx.Unscoped().Where("user_id = ?", userID).Delete(&entities.UserSubscription{}).Error; err != nil {
 			return fmt.Errorf("failed to delete subscriptions: %w", err)
 		}
@@ -229,7 +231,7 @@ func (h *UserCleanupHandler) ProcessTask(ctx context.Context, t *asynq.Task) err
 			}
 		}
 
-		log.Printf("[UserCleanupJob] Successfully wiped relations for user: %s", userID)
+		logger.InfoContext(ctx, "user relations wiped", "user_id", userID)
 		return nil
 	})
 }

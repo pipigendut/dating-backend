@@ -3,15 +3,17 @@ package middleware
 import (
 	"context"
 	"errors"
-	"log"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/pipigendut/dating-backend/internal/delivery/http/clientinfo"
+	"github.com/pipigendut/dating-backend/internal/logging"
 	"github.com/pipigendut/dating-backend/internal/repository"
 	"github.com/redis/go-redis/v9"
 )
+
+var devicesLogger = logging.Component("auth")
 
 // deviceSeenEvery is how often a device's activity is written: last seen is
 // shown in minutes, so writing it on every request would only load the DB.
@@ -56,7 +58,7 @@ func DeviceSeen(devices repository.DeviceRepository, gate SeenGate) gin.HandlerF
 			At: time.Now(), IP: client.IP, Platform: client.Platform, AppVersion: client.AppVersion, UserAgent: client.UserAgent,
 		})
 		if err != nil {
-			log.Printf("[DeviceSeen] %s/%s: %v", uid, client.DeviceID, err)
+			devicesLogger.ErrorContext(ctx, "device seen not recorded", "device_id", client.DeviceID, "error", err)
 		}
 	}
 }

@@ -5,18 +5,20 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
 	"reflect"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/pipigendut/dating-backend/internal/entities"
+	"github.com/pipigendut/dating-backend/internal/logging"
 	"github.com/pipigendut/dating-backend/internal/providers/faceverify"
 	"github.com/pipigendut/dating-backend/internal/repository"
 	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 )
+
+var verificationLogger = logging.Component("verification")
 
 // ConfigFaceVerificationMode is the app config that selects how face
 // verification requests are decided.
@@ -106,7 +108,7 @@ func (s *VerificationService) setting() (entities.VerificationMode, faceverify.E
 	case FaceVerificationManual:
 		return entities.VerificationModeManual, ""
 	default:
-		log.Printf("[verification] unknown %s %q, using manual", ConfigFaceVerificationMode, raw)
+		verificationLogger.Warn("unknown mode, using manual", "key", ConfigFaceVerificationMode, "value", raw)
 		return entities.VerificationModeManual, ""
 	}
 }
@@ -142,7 +144,7 @@ func (s *VerificationService) Submit(ctx context.Context, userID, selfieMediaID 
 	if mode == entities.VerificationModeAuto {
 		matcher, err = s.engines.Get(engine)
 		if err != nil {
-			log.Printf("[verification] user %s: face matcher %q unavailable: %v", userID, engine, err)
+			verificationLogger.WarnContext(ctx, "face matcher unavailable", "engine", engine, "error", err)
 			return nil, ErrFaceVerificationFailed
 		}
 	}
@@ -173,7 +175,7 @@ func (s *VerificationService) Submit(ctx context.Context, userID, selfieMediaID 
 
 	score, err := s.compare(ctx, matcher, mainPhoto.Media, selfie)
 	if err != nil {
-		log.Printf("[verification] user %s: face matcher %q failed: %v", userID, engine, err)
+		verificationLogger.ErrorContext(ctx, "face matcher failed", "engine", engine, "error", err)
 		return nil, ErrFaceVerificationFailed
 	}
 	now := s.now()
@@ -277,7 +279,7 @@ func (s *VerificationService) notifyDecision(ctx context.Context, req *entities.
 		ReviewNote: req.ReviewNote,
 	})
 	if err != nil {
-		log.Printf("[Verification] failed to queue the decision notification for request %s: %v", req.ID, err)
+		verificationLogger.ErrorContext(ctx, "decision notification not queued", "verification_request_id", req.ID, "error", err)
 	}
 }
 

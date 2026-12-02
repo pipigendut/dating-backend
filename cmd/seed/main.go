@@ -1,17 +1,18 @@
 package main
 
 import (
-	"log"
-
 	"github.com/joho/godotenv"
 	"github.com/pipigendut/dating-backend/internal/infra"
 	"github.com/pipigendut/dating-backend/internal/infra/seeds"
+	"github.com/pipigendut/dating-backend/internal/logging"
 )
+
+var logger = logging.Component("seed")
 
 func main() {
 	// 0. Load environment variables
 	if err := godotenv.Load(); err != nil {
-		log.Println("No .env file found, using system environment variables")
+		logger.Warn("no .env file found, using system environment variables")
 	}
 
 	// 1. Setup Infrastructure
@@ -19,23 +20,23 @@ func main() {
 
 	db, err := infra.NewPostgresDB(dbCfg)
 	if err != nil {
-		log.Fatalf("Failed to connect to database: %v", err)
+		logging.Fatal("database connection failed", "error", err)
 	}
 
 	// 2. Run Master Seeders
-	log.Println("Seeding master data...")
+	logger.Info("seeding master data")
 	if err := seeds.SeedMasterData(db); err != nil {
-		log.Fatalf("Failed to execute master data seeders: %v", err)
+		logging.Fatal("master data seeders failed", "error", err)
 	}
 
-	log.Println("Seeding products and payment methods...")
+	logger.Info("seeding products and payment methods")
 	if err := seeds.SeedPayments(db); err != nil {
-		log.Fatalf("Failed to seed payments: %v", err)
+		logging.Fatal("payments seed failed", "error", err)
 	}
 
-	log.Println("Seeding admin roles and the super admin...")
+	logger.Info("seeding admin roles and the super admin")
 	if err := seeds.SeedAdmins(db); err != nil {
-		log.Fatalf("Failed to seed admins: %v", err)
+		logging.Fatal("admins seed failed", "error", err)
 	}
-	log.Println("Seeding successful.")
+	logger.Info("seeding successful")
 }

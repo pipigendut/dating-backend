@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"slices"
 	"strings"
 	"time"
@@ -49,7 +48,7 @@ func (s *ReportService) tellReporters(ctx context.Context, reporters []uuid.UUID
 		}
 	}
 	if err := s.notify.TriggerReportReviewedNotification(ctx, unique); err != nil {
-		log.Printf("[Reports] failed to notify %d reporter(s): %v", len(unique), err)
+		logger.ErrorContext(ctx, "reporters not notified", "reporters", len(unique), "error", err)
 	}
 }
 

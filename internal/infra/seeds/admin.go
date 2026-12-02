@@ -5,16 +5,18 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"log"
 	"os"
 	"strings"
 
 	"github.com/google/uuid"
 	"github.com/pipigendut/dating-backend/internal/entities"
+	"github.com/pipigendut/dating-backend/internal/logging"
 	"github.com/pipigendut/dating-backend/internal/rbac"
 	"github.com/pipigendut/dating-backend/pkg/auth"
 	"gorm.io/gorm"
 )
+
+var logger = logging.Component("seed")
 
 // defaultRole is a role created on first seeding. Existing roles are left as
 // they are, so changes made from the dashboard survive re-seeding.
@@ -105,7 +107,7 @@ func ensureRole(tx *gorm.DB, dr defaultRole) (*entities.Role, error) {
 			return nil, err
 		}
 	}
-	log.Printf("Created role %q", role.Name)
+	logger.Info("role created", "role", role.Name)
 	return &role, nil
 }
 
@@ -154,7 +156,7 @@ func ensureSuperAdmin(tx *gorm.DB, superRole entities.Role) error {
 		// Printed once, on purpose: there is no other way to learn it.
 		fmt.Printf("\nCreated super admin %s with password: %s\nChange it after signing in.\n\n", email, password)
 	} else {
-		log.Printf("Created super admin %s", email)
+		logger.Info("super admin created", "email", email)
 	}
 	return nil
 }

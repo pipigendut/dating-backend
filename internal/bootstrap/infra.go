@@ -1,11 +1,11 @@
 package bootstrap
 
 import (
-	"log"
 	"os"
 
 	"github.com/joho/godotenv"
 	"github.com/pipigendut/dating-backend/internal/infra"
+	"github.com/pipigendut/dating-backend/internal/logging"
 	"github.com/pipigendut/dating-backend/internal/providers/faceverify"
 	"github.com/pipigendut/dating-backend/internal/providers/push"
 	"github.com/pipigendut/dating-backend/internal/providers/push/fcm"
@@ -27,6 +27,8 @@ type Infrastructure struct {
 	AppEnv string
 	// Development is APP_ENV development: verbose logs, quicker seed values.
 	Development bool
+	// CloseLogs closes the log files.
+	CloseLogs func() error
 	// RedisConfig also connects the background jobs (asynq).
 	RedisConfig infra.RedisConfig
 }
@@ -44,8 +46,13 @@ func initInfra() *Infrastructure {
 	envFile := ".env." + appEnv
 	errSpecific := godotenv.Load(envFile)
 	errBase := godotenv.Load()
+	// The logger first, so everything after it is written through it.
+	closeLogs, err := logging.Setup(logging.ConfigFromEnv(infra.IsDevelopment()))
+	if err != nil {
+		logging.Fatal("logging setup failed", "error", err)
+	}
 	if errSpecific != nil && errBase != nil {
-		log.Printf("Warning: neither %s nor .env found, using system environment variables", envFile)
+		logger.Warn("neither the env file nor .env found, using system environment variables", "file", envFile)
 	}
 
 	// 1. Setup Infrastructure
@@ -53,25 +60,25 @@ func initInfra() *Infrastructure {
 
 	db, err := infra.NewPostgresDB(dbCfg)
 	if err != nil {
-		log.Fatalf("Failed to connect to database: %v", err)
+		logging.Fatal("database connection failed", "error", err)
 	}
 
 	redisCfg, err := infra.RedisConfigFromEnv()
 	if err != nil {
-		log.Fatalf("Refusing to start: %v", err)
+		logging.Fatal("refusing to start", "error", err)
 	}
 	redisClient, err := infra.NewRedisClient(redisCfg)
 	if err != nil {
-		log.Fatalf("Failed to connect to Redis: %v", err)
+		logging.Fatal("redis connection failed", "error", err)
 	}
 
 	// 1.5 Setup object storages (see internal/providers/storage)
 	storages, err := storage.LoadFromEnv(os.Getenv)
 	if err != nil {
-		log.Printf("Warning: storage configuration is invalid, media uploads are disabled: %v", err)
+		logger.Warn("storage configuration invalid, media uploads disabled", "error", err)
 		storages = storage.NewRegistry()
 	} else if len(storages.Names()) == 0 {
-		log.Printf("Warning: no storage configured (S3_BUCKET, GCS_BUCKET or ORACLE_BUCKET), media uploads are disabled")
+		logger.Warn("no storage configured (S3_BUCKET, GCS_BUCKET or ORACLE_BUCKET), media uploads disabled")
 	}
 
 	// Face matching engines. Nothing is loaded here: the ONNX model is only
@@ -84,7 +91,7 @@ func initInfra() *Infrastructure {
 	var pushSender push.Sender
 	if svcAccountPath := os.Getenv("FIREBASE_SERVICE_ACCOUNT_PATH"); svcAccountPath != "" {
 		if fcmClient, err := fcm.NewClient(svcAccountPath); err != nil {
-			log.Printf("Warning: FCM Client not initialized: %v", err)
+			logger.Warn("fcm client not initialized", "error", err)
 		} else {
 			pushSender = fcmClient
 		}
@@ -99,5 +106,6 @@ func initInfra() *Infrastructure {
 		AppEnv:      appEnv,
 		RedisConfig: redisCfg,
 		Development: infra.IsDevelopment(),
+		CloseLogs:   closeLogs,
 	}
 }

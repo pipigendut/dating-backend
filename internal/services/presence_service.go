@@ -2,13 +2,15 @@ package services
 
 import (
 	"context"
-	"log"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/pipigendut/dating-backend/internal/logging"
 	"github.com/pipigendut/dating-backend/internal/repository"
 	wsmsg "github.com/pipigendut/dating-backend/internal/websocket/message"
 )
+
+var presenceLogger = logging.Component("presence")
 
 // presenceTTL is how long a connection counts as online without a ping
 // coming back. Sockets are pinged about once a minute, so a connection that
@@ -67,12 +69,12 @@ func NewPresenceService(repo repository.PresenceRepository, online presenceStore
 func (s *presenceService) Connected(ctx context.Context, userID uuid.UUID, connID string) {
 	first, err := s.online.PresenceConnect(ctx, userID, connID, presenceTTL)
 	if err != nil {
-		log.Printf("[Presence] connect %s: %v", userID, err)
+		presenceLogger.ErrorContext(ctx, "connect failed", "user_id", userID, "error", err)
 		return
 	}
 	now := s.now()
 	if err := s.repo.Touch(ctx, userID, now); err != nil {
-		log.Printf("[Presence] last active of %s: %v", userID, err)
+		presenceLogger.ErrorContext(ctx, "last active not updated", "user_id", userID, "error", err)
 	}
 	if first {
 		s.announce(ctx, userID, wsmsg.PresencePayload{UserID: userID, Online: true, LastActiveAt: &now})
@@ -81,14 +83,14 @@ func (s *presenceService) Connected(ctx context.Context, userID uuid.UUID, connI
 
 func (s *presenceService) Refreshed(ctx context.Context, userID uuid.UUID, connID string) {
 	if err := s.online.PresenceRefresh(ctx, userID, connID, presenceTTL); err != nil {
-		log.Printf("[Presence] refresh %s: %v", userID, err)
+		presenceLogger.ErrorContext(ctx, "refresh failed", "user_id", userID, "error", err)
 	}
 }
 
 func (s *presenceService) Disconnected(ctx context.Context, userID uuid.UUID, connID string) {
 	last, err := s.online.PresenceDisconnect(ctx, userID, connID)
 	if err != nil {
-		log.Printf("[Presence] disconnect %s: %v", userID, err)
+		presenceLogger.ErrorContext(ctx, "disconnect failed", "user_id", userID, "error", err)
 		return
 	}
 	if !last {
@@ -96,7 +98,7 @@ func (s *presenceService) Disconnected(ctx context.Context, userID uuid.UUID, co
 	}
 	now := s.now()
 	if err := s.repo.Touch(ctx, userID, now); err != nil {
-		log.Printf("[Presence] last active of %s: %v", userID, err)
+		presenceLogger.ErrorContext(ctx, "last active not updated", "user_id", userID, "error", err)
 	}
 	s.announce(ctx, userID, wsmsg.PresencePayload{UserID: userID, Online: false, LastActiveAt: &now})
 }
@@ -106,7 +108,7 @@ func (s *presenceService) Disconnected(ctx context.Context, userID uuid.UUID, co
 func (s *presenceService) announce(ctx context.Context, userID uuid.UUID, payload wsmsg.PresencePayload) {
 	show, err := s.repo.ShowActive(ctx, userID)
 	if err != nil {
-		log.Printf("[Presence] show active of %s: %v", userID, err)
+		presenceLogger.ErrorContext(ctx, "show active not loaded", "user_id", userID, "error", err)
 		return
 	}
 	if show {
@@ -117,7 +119,7 @@ func (s *presenceService) announce(ctx context.Context, userID uuid.UUID, payloa
 func (s *presenceService) tellWatchers(ctx context.Context, userID uuid.UUID, payload wsmsg.PresencePayload) {
 	watchers, err := s.repo.Watchers(ctx, userID)
 	if err != nil {
-		log.Printf("[Presence] watchers of %s: %v", userID, err)
+		presenceLogger.ErrorContext(ctx, "watchers not loaded", "user_id", userID, "error", err)
 		return
 	}
 	for _, w := range watchers {

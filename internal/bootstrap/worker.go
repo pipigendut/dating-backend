@@ -1,12 +1,11 @@
 package bootstrap
 
 import (
-	"log"
-
 	"github.com/hibiken/asynq"
 	"github.com/pipigendut/dating-backend/internal/background"
 	"github.com/pipigendut/dating-backend/internal/background/jobs"
 	"github.com/pipigendut/dating-backend/internal/background/workers"
+	"github.com/pipigendut/dating-backend/internal/logging"
 	"github.com/pipigendut/dating-backend/internal/services"
 )
 
@@ -24,6 +23,7 @@ func initWorkers(infra *Infrastructure, repos *Repositories) (*asynq.Client, *as
 	asynqServer := asynq.NewServer(
 		redisOpt,
 		asynq.Config{
+			Logger:      logging.AsynqLogger(),
 			Concurrency: 5,
 			Queues: map[string]int{
 				"default": 10,
@@ -48,7 +48,7 @@ func initWorkers(infra *Infrastructure, repos *Repositories) (*asynq.Client, *as
 	// Start Asynq Server in background
 	go func() {
 		if err := asynqServer.Run(jobRouter.Mux()); err != nil {
-			log.Fatalf("could not run asynq server: %v", err)
+			logging.Fatal("asynq server failed", "error", err)
 		}
 	}()
 

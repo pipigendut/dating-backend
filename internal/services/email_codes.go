@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"time"
 
 	"github.com/google/uuid"
@@ -189,7 +188,7 @@ func (u *AuthService) ResetPassword(ctx context.Context, email, code, password s
 		return err
 	}
 	if err := u.LogoutAll(user.ID); err != nil {
-		log.Printf("[AuthService] signing %s out after a password reset: %v", user.ID, err)
+		authLogger.ErrorContext(ctx, "sign-out after password reset failed", "user_id", user.ID, "error", err)
 	}
 	return nil
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/pipigendut/dating-backend/internal/logging"
 	"time"
 
 	"github.com/google/uuid"
@@ -124,7 +125,7 @@ func (s *notificationService) TriggerChatNotification(ctx context.Context, conve
 		LastMessageID:  lastMessageID,
 	})
 
-	task := asynq.NewTask(TaskTypeNotificationGroup, payload)
+	task := logging.NewTask(ctx, TaskTypeNotificationGroup, payload)
 	_, err = s.asynqClient.EnqueueContext(ctx, task, asynq.ProcessIn(time.Duration(NotificationDebounceSec)*time.Second))
 
 	return err
@@ -137,7 +138,7 @@ func (s *notificationService) TriggerMatchNotification(ctx context.Context, swip
 		SwipedEntityID: swipedEntityID,
 	})
 
-	task := asynq.NewTask(TaskTypeNotificationMatch, payload)
+	task := logging.NewTask(ctx, TaskTypeNotificationMatch, payload)
 	_, err := s.asynqClient.EnqueueContext(ctx, task)
 	return err
 }
@@ -156,7 +157,7 @@ func (s *notificationService) TriggerLikeNotification(ctx context.Context, liker
 		IsCrush:        isCrush,
 	})
 
-	task := asynq.NewTask(TaskTypeNotificationLike, payload)
+	task := logging.NewTask(ctx, TaskTypeNotificationLike, payload)
 	var opts []asynq.Option
 	if deliverAfter > 0 {
 		opts = append(opts, asynq.ProcessIn(deliverAfter))
@@ -168,7 +169,7 @@ func (s *notificationService) TriggerLikeNotification(ctx context.Context, liker
 func (s *notificationService) TriggerVerificationNotification(ctx context.Context, p VerificationNotificationPayload) error {
 	payload, _ := json.Marshal(p)
 	// Retried by the queue if FCM is briefly unavailable; the decision itself is already saved.
-	task := asynq.NewTask(TaskTypeNotificationVerification, payload, asynq.MaxRetry(5))
+	task := logging.NewTask(ctx, TaskTypeNotificationVerification, payload, asynq.MaxRetry(5))
 	_, err := s.asynqClient.EnqueueContext(ctx, task)
 	return err
 }
@@ -178,14 +179,14 @@ func (s *notificationService) TriggerReportReviewedNotification(ctx context.Cont
 		return nil
 	}
 	payload, _ := json.Marshal(ReportReviewedPayload{UserIDs: userIDs})
-	task := asynq.NewTask(TaskTypeNotificationReportReviewed, payload, asynq.MaxRetry(5))
+	task := logging.NewTask(ctx, TaskTypeNotificationReportReviewed, payload, asynq.MaxRetry(5))
 	_, err := s.asynqClient.EnqueueContext(ctx, task)
 	return err
 }
 
 func (s *notificationService) TriggerEventInviteNotification(ctx context.Context, p EventInviteNotificationPayload) error {
 	payload, _ := json.Marshal(p)
-	task := asynq.NewTask(TaskTypeNotificationEventInvite, payload, asynq.MaxRetry(5))
+	task := logging.NewTask(ctx, TaskTypeNotificationEventInvite, payload, asynq.MaxRetry(5))
 	_, err := s.asynqClient.EnqueueContext(ctx, task)
 	return err
 }
@@ -195,7 +196,7 @@ func (s *notificationService) TriggerNotice(ctx context.Context, p NoticePayload
 		return nil
 	}
 	payload, _ := json.Marshal(p)
-	task := asynq.NewTask(TaskTypeNotificationNotice, payload, asynq.MaxRetry(5))
+	task := logging.NewTask(ctx, TaskTypeNotificationNotice, payload, asynq.MaxRetry(5))
 	_, err := s.asynqClient.EnqueueContext(ctx, task)
 	return err
 }

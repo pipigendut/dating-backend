@@ -3,14 +3,16 @@ package services
 import (
 	"context"
 	"fmt"
-	"log"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/pipigendut/dating-backend/internal/entities"
+	"github.com/pipigendut/dating-backend/internal/logging"
 	"github.com/pipigendut/dating-backend/internal/weblinks"
 	"gorm.io/gorm"
 )
+
+var remindersLogger = logging.Component("payments")
 
 // A subscription that does not renew (a web pass, a promo, an admin grant,
 // a store subscription whose renewal was turned off) just ends. Its user is
@@ -102,7 +104,7 @@ func (r *SubscriptionReminders) remind(ctx context.Context, s endingSubscription
 			Data:    map[string]string{"notification_type": "subscription_ending"},
 		})
 		if err != nil {
-			log.Printf("[Subscription] reminder push to %s failed: %v", s.UserID, err)
+			remindersLogger.ErrorContext(ctx, "subscription reminder push failed", "user_id", s.UserID, "error", err)
 		}
 	}
 	if r.mail != nil && s.Email != nil && *s.Email != "" {
@@ -111,7 +113,7 @@ func (r *SubscriptionReminders) remind(ctx context.Context, s endingSubscription
 			"Link": weblinks.Subscription(),
 		}
 		if err := r.mail.Send(ctx, *s.Email, s.FullName, "subscription_ending", "subscription", data); err != nil {
-			log.Printf("[Subscription] reminder email to %s failed: %v", s.UserID, err)
+			remindersLogger.ErrorContext(ctx, "subscription reminder email failed", "user_id", s.UserID, "error", err)
 		}
 	}
 }

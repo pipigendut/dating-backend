@@ -5,14 +5,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
 	"strings"
 	"time"
 
 	"github.com/hibiken/asynq"
+	"github.com/pipigendut/dating-backend/internal/logging"
 	"github.com/pipigendut/dating-backend/internal/mail"
 	"github.com/pipigendut/dating-backend/internal/providers/email"
 )
+
+var mailLogger = logging.Component("mail")
 
 // App configs that choose the email provider. Both name a provider whose
 // credentials are configured on the server; admins switch them from the
@@ -66,7 +68,7 @@ func (s *MailService) Send(ctx context.Context, to, toName, template, category s
 		return err
 	}
 	// Codes expire in minutes: a few quick retries, then give up.
-	task := asynq.NewTask(TaskTypeEmailSend, payload, asynq.MaxRetry(5), asynq.Timeout(30*time.Second))
+	task := logging.NewTask(ctx, TaskTypeEmailSend, payload, asynq.MaxRetry(5), asynq.Timeout(30*time.Second))
 	_, err = s.queue.EnqueueContext(ctx, task)
 	return err
 }
@@ -123,7 +125,7 @@ func (s *MailService) deliver(ctx context.Context, m email.Message) (string, str
 		if err == nil {
 			return sender.Code(), id, nil
 		}
-		log.Printf("[mail] %s could not send %q (%s): %v", sender.Code(), m.Category, maskEmail(m.To), err)
+		mailLogger.WarnContext(ctx, "send failed", "provider", sender.Code(), "category", m.Category, "to", maskEmail(m.To), "error", err)
 		errs = append(errs, err)
 		allPermanent = allPermanent && email.IsPermanent(err)
 	}
@@ -150,7 +152,7 @@ func (s *MailService) chain() []email.Sender {
 		if sender, ok := s.providers.Get(code); ok {
 			chain = append(chain, sender)
 		} else {
-			log.Printf("[mail] %s is %q, which this server has no credentials for", key, code)
+			mailLogger.Warn("provider has no credentials on this server", "key", key, "provider", code)
 		}
 	}
 	return chain

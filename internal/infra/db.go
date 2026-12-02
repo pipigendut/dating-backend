@@ -2,7 +2,7 @@ package infra
 
 import (
 	"fmt"
-	"log"
+	"github.com/pipigendut/dating-backend/internal/logging"
 	"net"
 	"net/url"
 	"os"
@@ -11,7 +11,6 @@ import (
 
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 )
 
 // Config is how to reach PostgreSQL.
@@ -25,9 +24,9 @@ type Config struct {
 	// leaves the driver's default, prefer: TLS when the server offers it.
 	// Managed databases need require (or verify-full).
 	DBSSLMode string
-	// Verbose logs every query with its values (development). Otherwise
-	// only errors and slow queries are logged, without the values: they
-	// hold users' data.
+	// Verbose shows the values in the queries written (development); they
+	// hold users' data. Which queries are written is LOG_LEVEL's (failed and
+	// slow ones, every one at debug).
 	Verbose bool
 }
 
@@ -74,19 +73,8 @@ func NewPostgresDB(cfg Config) (*gorm.DB, error) {
 		dsn += " sslmode=" + cfg.DBSSLMode
 	}
 
-	logConfig := logger.Config{
-		SlowThreshold:             time.Second,
-		LogLevel:                  logger.Warn,
-		IgnoreRecordNotFoundError: true,
-		ParameterizedQueries:      true,
-	}
-	if cfg.Verbose {
-		logConfig.LogLevel, logConfig.ParameterizedQueries, logConfig.Colorful = logger.Info, false, true
-	}
-	newLogger := logger.New(log.New(os.Stdout, "\r\n", log.LstdFlags), logConfig)
-
 	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{
-		Logger: newLogger,
+		Logger: logging.GormLogger(cfg.Verbose),
 	})
 	if err != nil {
 		return nil, err

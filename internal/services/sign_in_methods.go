@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"strings"
 	"time"
 
@@ -61,7 +60,7 @@ func (e *SignInMethodsError) Unwrap() error { return e.Err }
 func (u *AuthService) methodsError(err error, user *entities.User) error {
 	methods, listErr := u.signInMethods(user)
 	if listErr != nil {
-		log.Printf("[AuthService] listing sign-in methods of %s: %v", user.ID, listErr)
+		authLogger.Error("sign-in methods not listed", "user_id", user.ID, "error", listErr)
 	}
 	return &SignInMethodsError{Err: err, Methods: methods}
 }

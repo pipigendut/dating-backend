@@ -42,3 +42,6 @@ google-services.json
 
 # Logs
 *.log
+
+# Log files per day (LOG_DIR)
+/logs/

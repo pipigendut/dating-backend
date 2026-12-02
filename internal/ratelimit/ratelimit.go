@@ -8,12 +8,15 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"log"
 	"sort"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/pipigendut/dating-backend/internal/logging"
 )
+
+var logger = logging.Component("ratelimit")
 
 // ConfigKey is the app config that holds the overrides, a JSON object keyed
 // by scope: {"profile-update": {"max": 60, "window_seconds": 60}}. Scopes not
@@ -153,7 +156,7 @@ func (c *Catalog) overrides() map[string]Override {
 	}
 	o, err := ParseOverrides(raw, nil)
 	if err != nil {
-		log.Printf("[RateLimit] ignoring the %s config: %v", ConfigKey, err)
+		logger.Warn("config ignored", "key", ConfigKey, "error", err)
 		o = nil
 	}
 	c.cache.Store(&parsed{raw: raw, overrides: o})

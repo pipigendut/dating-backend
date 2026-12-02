@@ -4,15 +4,17 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/pipigendut/dating-backend/internal/entities"
+	"github.com/pipigendut/dating-backend/internal/logging"
 	"github.com/pipigendut/dating-backend/internal/repository"
 	"gorm.io/gorm"
 )
+
+var logger = logging.Component("admin")
 
 // sessionRevoker ends an app user's sessions.
 type sessionRevoker interface {
@@ -121,10 +123,10 @@ func (s *UserService) Ban(ctx context.Context, actor Actor, id uuid.UUID, reason
 		return err
 	}
 	if err := s.sessions.RevokeAllUserTokens(id); err != nil {
-		log.Printf("[Admin] failed to revoke sessions of banned user %s: %v", id, err)
+		logger.ErrorContext(ctx, "banned user sessions not revoked", "user_id", id, "error", err)
 	}
 	if err := s.devices.SignOutAll(ctx, id, s.now()); err != nil {
-		log.Printf("[Admin] failed to sign out the devices of banned user %s: %v", id, err)
+		logger.ErrorContext(ctx, "banned user devices not signed out", "user_id", id, "error", err)
 	}
 	if s.sockets != nil {
 		s.sockets.DisconnectUser(id)

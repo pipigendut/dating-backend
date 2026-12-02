@@ -4,14 +4,16 @@ package fcm
 import (
 	"context"
 	"fmt"
-	"log"
 
 	firebase "firebase.google.com/go/v4"
 	"firebase.google.com/go/v4/messaging"
 	"google.golang.org/api/option"
 
+	"github.com/pipigendut/dating-backend/internal/logging"
 	"github.com/pipigendut/dating-backend/internal/providers/push"
 )
+
+var logger = logging.Component("push")
 
 type Client struct {
 	app *firebase.App
@@ -99,7 +101,7 @@ func (c *Client) SendToToken(ctx context.Context, token string, title, body stri
 
 	_, err := c.msg.Send(ctx, message)
 	if err != nil {
-		log.Printf("[FCM] Error sending message to token %s: %v", token, err)
+		logger.WarnContext(ctx, "push failed", "error", err)
 		return err
 	}
 
@@ -139,7 +141,7 @@ func (c *Client) SendMulticast(ctx context.Context, tokens []string, title, body
 
 	_, err := c.msg.SendEachForMulticast(ctx, message)
 	if err != nil {
-		log.Printf("[FCM] Error sending multicast message: %v", err)
+		logger.WarnContext(ctx, "multicast push failed", "error", err)
 		return err
 	}
 

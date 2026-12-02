@@ -4,16 +4,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/pipigendut/dating-backend/internal/entities"
+	"github.com/pipigendut/dating-backend/internal/logging"
 	"github.com/pipigendut/dating-backend/internal/repository"
 	wsmsg "github.com/pipigendut/dating-backend/internal/websocket/message"
 	"gorm.io/gorm"
 )
+
+var chatLogger = logging.Component("chat")
 
 type ChatService interface {
 	SendMessage(ctx context.Context, senderID, conversationID uuid.UUID, messageType entities.MessageType, content string, metadata *entities.MessageMetadata, mediaID *uuid.UUID) error
@@ -151,7 +153,7 @@ func (s *chatService) deliver(ctx context.Context, targetUserID uuid.UUID, event
 		Event:        event,
 	})
 	if err != nil {
-		log.Printf("[ChatService] Failed to publish chat event, delivering locally: %v", err)
+		chatLogger.WarnContext(ctx, "chat event not published, delivering locally", "error", err)
 		s.hub.BroadcastEvent(event, targetUserID)
 	}
 }
@@ -199,14 +201,14 @@ func (s *chatService) SendMessage(ctx context.Context, senderID, conversationID 
 
 	// 2. Update conversation last message
 	if err := s.repo.UpdateConversationLastMessage(ctx, conversationID, msg.ID, time.Now()); err != nil {
-		log.Printf("[ChatService] Failed to update conversation last message: %v", err)
+		chatLogger.ErrorContext(ctx, "conversation last message not updated", "error", err)
 	}
 
 	// 3. Redis: Increment unread count for todos participants except sender
 	for _, participantID := range participants {
 		if participantID != senderID {
 			if _, err := s.redisRepo.IncrementUnreadCount(ctx, participantID, conversationID); err != nil {
-				log.Printf("[ChatService] Failed to increment unread count: %v", err)
+				chatLogger.ErrorContext(ctx, "unread count not incremented", "error", err)
 			}
 		}
 	}
@@ -236,7 +238,7 @@ func (s *chatService) SendMessage(ctx context.Context, senderID, conversationID 
 
 	// 5. Push Notification (Debounced)
 	if err := s.notifySvc.TriggerChatNotification(ctx, conversationID, msg.ID); err != nil {
-		log.Printf("[ChatService] Failed to trigger notification: %v", err)
+		chatLogger.ErrorContext(ctx, "notification not triggered", "error", err)
 	}
 
 	return nil
@@ -299,7 +301,7 @@ func (s *chatService) messageAttachment(ctx context.Context, senderID uuid.UUID,
 func (s *chatService) sender(userID uuid.UUID) (string, string) {
 	u, err := s.userRepo.GetWithRelations(userID)
 	if err != nil {
-		log.Printf("[ChatService] Failed to load the sender %s: %v", userID, err)
+		chatLogger.Error("sender not loaded", "user_id", userID, "error", err)
 		return "", ""
 	}
 	photo := ""
@@ -331,7 +333,7 @@ func (s *chatService) SendTypingEvent(ctx context.Context, userID, conversationI
 	}
 
 	if err := s.redisRepo.SetTyping(ctx, conversationID, userID, isTyping); err != nil {
-		log.Printf("[ChatService] Failed to set typing state: %v", err)
+		chatLogger.ErrorContext(ctx, "typing state not set", "error", err)
 	}
 
 	eventType := wsmsg.EventTypingStart
@@ -368,7 +370,7 @@ func (s *chatService) SendReadReceipt(ctx context.Context, userID, conversationI
 	}
 
 	if err := s.redisRepo.ResetUnreadCount(ctx, userID, conversationID); err != nil {
-		log.Printf("[ChatService] Failed to reset unread count: %v", err)
+		chatLogger.ErrorContext(ctx, "unread count not reset", "error", err)
 	}
 
 	event := wsmsg.WSEvent{
@@ -421,19 +423,19 @@ func (s *chatService) attachBlocks(ctx context.Context, userID uuid.UUID, convs 
 func (s *chatService) NotifyBlockChange(ctx context.Context, userID, entityID uuid.UUID) {
 	ids, err := s.repo.ConversationsAffectedByBlock(ctx, userID, entityID)
 	if err != nil {
-		log.Printf("[ChatService] finding conversations affected by a block: %v", err)
+		chatLogger.ErrorContext(ctx, "conversations affected by a block not found", "error", err)
 		return
 	}
 	for _, convID := range ids {
 		participants, err := s.repo.GetParticipantIDs(ctx, convID)
 		if err != nil {
-			log.Printf("[ChatService] participants of %s: %v", convID, err)
+			chatLogger.ErrorContext(ctx, "participants not loaded", "conversation_id", convID, "error", err)
 			continue
 		}
 		for _, p := range participants {
 			status, err := s.repo.BlockStatus(ctx, p, []uuid.UUID{convID})
 			if err != nil {
-				log.Printf("[ChatService] block status of %s for %s: %v", convID, p, err)
+				chatLogger.ErrorContext(ctx, "block status not loaded", "conversation_id", convID, "participant_id", p, "error", err)
 				continue
 			}
 			id := convID

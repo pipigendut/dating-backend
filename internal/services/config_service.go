@@ -3,12 +3,15 @@ package services
 import (
 	"context"
 	"encoding/json"
-	"log"
+	"fmt"
 	"sync"
 	"time"
 
+	"github.com/pipigendut/dating-backend/internal/logging"
 	"github.com/pipigendut/dating-backend/internal/repository"
 )
+
+var configLogger = logging.Component("config")
 
 type ConfigService interface {
 	LoadConfigs(ctx context.Context) error
@@ -49,7 +52,7 @@ func NewConfigService(repo repository.ConfigRepository) ConfigService {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := srv.LoadConfigs(ctx); err != nil {
-		log.Printf("Warning: Failed to load initial configs from DB: %v", err)
+		configLogger.Warn("initial configs not loaded from the database", "error", err)
 	}
 
 	return srv
@@ -118,11 +121,11 @@ func (s *configService) Missing(keys []string) []string {
 func (s *configService) decode(key string, v any) {
 	raw := s.Raw(key)
 	if raw == "" {
-		log.Printf("[Config] %s is missing: run the seeder", key)
+		configLogger.Error("config missing, run the seeder", "key", key)
 		return
 	}
 	if err := json.Unmarshal([]byte(raw), v); err != nil {
-		log.Printf("[Config] %s = %s is not a %T: %v", key, raw, v, err)
+		configLogger.Error("config has the wrong type", "key", key, "value", raw, "type", fmt.Sprintf("%T", v), "error", err)
 	}
 }
 

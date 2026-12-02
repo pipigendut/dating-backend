@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"errors"
+	"github.com/pipigendut/dating-backend/internal/logging"
 	"net/http"
 	"strings"
 
@@ -37,6 +38,9 @@ func AdminAuth(authSvc *adminsvc.AuthService) gin.HandlerFunc {
 		}
 
 		c.Set(adminPrincipalKey, principal)
+		if principal.Admin != nil {
+			c.Request = c.Request.WithContext(logging.WithAdminID(c.Request.Context(), principal.Admin.ID.String()))
+		}
 		c.Next()
 	}
 }

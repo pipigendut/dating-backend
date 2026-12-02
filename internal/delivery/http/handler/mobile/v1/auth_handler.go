@@ -7,9 +7,9 @@ import (
 
 	dtov1 "github.com/pipigendut/dating-backend/internal/delivery/http/dto/mobile/v1"
 	"github.com/pipigendut/dating-backend/internal/entities"
+	"github.com/pipigendut/dating-backend/internal/logging"
 	"github.com/pipigendut/dating-backend/internal/providers/identity"
 
-	"log"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -19,6 +19,8 @@ import (
 	"github.com/pipigendut/dating-backend/internal/delivery/http/mapper"
 	"github.com/pipigendut/dating-backend/internal/services"
 )
+
+var authLogger = logging.Component("auth")
 
 type AuthHandler struct {
 	svc            *services.AuthService
@@ -431,7 +433,7 @@ func authError(c *gin.Context, err error, fallback int) {
 		}
 	}
 	if fallback >= http.StatusInternalServerError {
-		log.Printf("[AuthHandler] %s %s: %v", c.Request.Method, c.FullPath(), err)
+		authLogger.ErrorContext(c.Request.Context(), "auth request failed", "method", c.Request.Method, "path", c.FullPath(), "error", err)
 	}
 	base.Error(c, fallback, err.Error(), nil)
 }

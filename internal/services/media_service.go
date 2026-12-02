@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -13,10 +12,13 @@ import (
 	"github.com/google/uuid"
 	"github.com/pipigendut/dating-backend/internal/entities"
 	"github.com/pipigendut/dating-backend/internal/imagepreview"
+	"github.com/pipigendut/dating-backend/internal/logging"
 	"github.com/pipigendut/dating-backend/internal/providers/storage"
 	"github.com/pipigendut/dating-backend/internal/repository"
 	"gorm.io/gorm"
 )
+
+var mediaLogger = logging.Component("media")
 
 // MediaPolicy is the upload rule set of one purpose.
 type MediaPolicy struct {
@@ -434,7 +436,7 @@ func (s *MediaService) MediaURL(media *entities.Media) string {
 	}
 	url, err := store.PresignGet(context.Background(), media.ObjectKey, s.cfg.SignedURLTTL)
 	if err != nil {
-		log.Printf("[MediaService] Failed to sign URL for media %s: %v", media.ID, err)
+		mediaLogger.Error("url not signed", "media_id", media.ID, "error", err)
 		return ""
 	}
 	return url
@@ -515,11 +517,11 @@ func (s *MediaService) DeleteObject(ctx context.Context, media *entities.Media) 
 	}
 	store, err := s.storages.Get(media.Storage)
 	if err != nil {
-		log.Printf("[MediaService] Cannot delete object of media %s: %v", media.ID, err)
+		mediaLogger.ErrorContext(ctx, "object cannot be deleted", "media_id", media.ID, "error", err)
 		return
 	}
 	if err := store.Delete(ctx, media.ObjectKey); err != nil {
-		log.Printf("[MediaService] Failed to delete object of media %s: %v", media.ID, err)
+		mediaLogger.ErrorContext(ctx, "object not deleted", "media_id", media.ID, "error", err)
 	}
 }
 
@@ -543,7 +545,7 @@ func (s *MediaService) PurgeUnused(ctx context.Context, olderThan time.Duration)
 	for _, list := range [][]entities.Media{stale, orphaned} {
 		for i := range list {
 			if err := s.Delete(ctx, &list[i]); err != nil {
-				log.Printf("[MediaService] Failed to purge media %s: %v", list[i].ID, err)
+				mediaLogger.ErrorContext(ctx, "purge failed", "media_id", list[i].ID, "error", err)
 				continue
 			}
 			removed++
@@ -554,10 +556,10 @@ func (s *MediaService) PurgeUnused(ctx context.Context, olderThan time.Duration)
 
 func (s *MediaService) discard(ctx context.Context, store *storage.Storage, media *entities.Media) {
 	if err := store.Delete(ctx, media.ObjectKey); err != nil {
-		log.Printf("[MediaService] Failed to delete rejected upload %s: %v", media.ID, err)
+		mediaLogger.ErrorContext(ctx, "rejected upload not deleted", "media_id", media.ID, "error", err)
 	}
 	if err := s.repo.Delete(ctx, media.ID); err != nil {
-		log.Printf("[MediaService] Failed to delete rejected media row %s: %v", media.ID, err)
+		mediaLogger.ErrorContext(ctx, "rejected media row not deleted", "media_id", media.ID, "error", err)
 	}
 }
 

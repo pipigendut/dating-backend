@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"strings"
 	"unicode/utf8"
 
@@ -98,7 +97,7 @@ func (s *EventService) notice(ctx context.Context, userIDs []uuid.UUID, title, b
 		return
 	}
 	if err := s.notify.TriggerNotice(ctx, NoticePayload{UserIDs: userIDs, Title: title, Body: body, Data: data}); err != nil {
-		log.Printf("[Events] failed to send %s: %v", data["notification_type"], err)
+		eventsLogger.ErrorContext(ctx, "notice failed", "notification_type", data["notification_type"], "error", err)
 	}
 }
 
@@ -393,7 +392,7 @@ func (s *EventService) tellComment(ctx context.Context, event *entities.Event, a
 	told := map[uuid.UUID]bool{authorID: true}
 	owners, err := s.events.EntityUserIDs(ctx, c.TargetEntityID)
 	if err != nil {
-		log.Printf("[Events] comment notice: %v", err)
+		eventsLogger.ErrorContext(ctx, "comment notice failed", "error", err)
 	}
 	var toOwners []uuid.UUID
 	for _, id := range owners {
@@ -527,23 +526,23 @@ func (s *EventService) MatchPairs(ctx context.Context, organizerID, eventID uuid
 func (s *EventService) NotifyResults(ctx context.Context, eventID uuid.UUID) {
 	event, err := s.events.Get(ctx, eventID)
 	if err != nil {
-		log.Printf("[Events] results notice: %v", err)
+		eventsLogger.ErrorContext(ctx, "results notice failed", "error", err)
 		return
 	}
 	counts, err := s.events.RevealMatches(ctx, eventID, s.now())
 	if err != nil {
-		log.Printf("[Events] revealing matches: %v", err)
+		eventsLogger.ErrorContext(ctx, "match reveal failed", "error", err)
 	}
 	users, err := s.events.ParticipantUserIDs(ctx, eventID)
 	if err != nil {
-		log.Printf("[Events] results notice: %v", err)
+		eventsLogger.ErrorContext(ctx, "results notice failed", "error", err)
 		return
 	}
 	matched := map[uuid.UUID]bool{}
 	for entityID, n := range counts {
 		ids, err := s.events.EntityUserIDs(ctx, entityID)
 		if err != nil {
-			log.Printf("[Events] matches notice: %v", err)
+			eventsLogger.ErrorContext(ctx, "matches notice failed", "error", err)
 			continue
 		}
 		body := fmt.Sprintf("You have %d matches! See who, and say hi.", n)

@@ -3,7 +3,6 @@ package middleware
 import (
 	"context"
 	"fmt"
-	"log"
 	"net/http"
 	"strconv"
 	"time"
@@ -11,9 +10,12 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	base "github.com/pipigendut/dating-backend/internal/delivery/http/dto"
+	"github.com/pipigendut/dating-backend/internal/logging"
 	"github.com/pipigendut/dating-backend/internal/ratelimit"
 	"github.com/redis/go-redis/v9"
 )
+
+var limitLogger = logging.Component("ratelimit")
 
 // windowCounter counts hits per key within a fixed time window.
 type windowCounter interface {
@@ -130,7 +132,7 @@ func (l *RateLimiter) perUser(scope string, max int, window time.Duration) gin.H
 func (l *RateLimiter) Allow(ctx context.Context, scope, subject string) (bool, time.Duration) {
 	d, ok := ratelimit.Defaults[scope]
 	if !ok {
-		log.Printf("[RateLimit] %q has no default in internal/ratelimit/defaults.go; not limited", scope)
+		limitLogger.WarnContext(ctx, "scope has no default in internal/ratelimit/defaults.go, not limited", "scope", scope)
 		return true, 0
 	}
 	res := l.hit(ctx, scope, subject, d.Limit.Max, d.Limit.Window)
@@ -158,7 +160,7 @@ func (l *RateLimiter) hit(ctx context.Context, scope, subject string, max int, w
 
 	count, err := l.counter.Hit(ctx, key, window)
 	if err != nil {
-		log.Printf("[RateLimit] counter unavailable for %s, letting the request through: %v", scope, err)
+		limitLogger.ErrorContext(ctx, "counter unavailable, letting the request through", "scope", scope, "error", err)
 		return decision{allowed: true}
 	}
 	d := decision{allowed: count <= int64(max), limit: max, remaining: max - int(count), counted: true}

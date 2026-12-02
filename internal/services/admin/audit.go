@@ -2,7 +2,6 @@ package adminsvc
 
 import (
 	"context"
-	"log"
 
 	"github.com/pipigendut/dating-backend/internal/entities"
 	"github.com/pipigendut/dating-backend/internal/repository"
@@ -78,7 +77,7 @@ func (a *Auditor) Record(ctx context.Context, actor Actor, action, targetType, t
 		IP:         actor.IP,
 	}
 	if err := a.repo.Create(ctx, entry); err != nil {
-		log.Printf("[Audit] failed to record %s on %s/%s: %v", action, targetType, targetID, err)
+		logger.ErrorContext(ctx, "audit not recorded", "action", action, "target_type", targetType, "target_id", targetID, "error", err)
 	}
 }
 

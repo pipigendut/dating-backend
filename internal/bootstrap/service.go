@@ -2,7 +2,6 @@ package bootstrap
 
 import (
 	"context"
-	"log"
 	"os"
 	"strings"
 	"time"
@@ -12,6 +11,7 @@ import (
 	"github.com/pipigendut/dating-backend/internal/delivery/http/middleware"
 	"github.com/pipigendut/dating-backend/internal/entities"
 	"github.com/pipigendut/dating-backend/internal/infra/seeds"
+	"github.com/pipigendut/dating-backend/internal/logging"
 	"github.com/pipigendut/dating-backend/internal/payments"
 	"github.com/pipigendut/dating-backend/internal/payments/midtrans"
 	"github.com/pipigendut/dating-backend/internal/payments/revenuecat"
@@ -59,7 +59,7 @@ type Services struct {
 func initConfig(infra *Infrastructure, repos *Repositories) services.ConfigService {
 	configSvc := services.NewConfigService(repos.Config)
 	if missing := configSvc.Missing(seeds.ConfigKeys()); len(missing) > 0 {
-		log.Fatalf("App configs missing: %v. Run the seeder: go run ./cmd/seed", missing)
+		logging.Fatal("app configs missing, run the seeder: go run ./cmd/seed", "missing", missing)
 	}
 	// Changes made from the dashboard on one instance reach every instance.
 	if infra.Redis != nil {
@@ -77,7 +77,7 @@ func initMediaService(infra *Infrastructure, repos *Repositories, configSvc serv
 	if raw := strings.TrimSpace(os.Getenv("MEDIA_SIGNED_URL_TTL")); raw != "" {
 		ttl, err := time.ParseDuration(raw)
 		if err != nil || ttl <= 0 {
-			log.Fatalf("Invalid MEDIA_SIGNED_URL_TTL %q: use a duration such as 30m or 2h", raw)
+			logging.Fatal("invalid MEDIA_SIGNED_URL_TTL: use a duration such as 30m or 2h", "value", raw)
 		}
 		signedURLTTL = ttl
 	}
@@ -171,14 +171,14 @@ func initPaymentProviders() *payments.Registry {
 		env := entities.PaymentEnvironment(os.Getenv("MIDTRANS_ENVIRONMENT"))
 		gateway, err := midtrans.New(midtrans.Config{ServerKey: key, Environment: env})
 		if err != nil {
-			log.Fatalf("Refusing to start: %v", err)
+			logging.Fatal("refusing to start", "error", err)
 		}
 		registry.AddGateway(gateway, env)
 	}
 	if auth := os.Getenv("REVENUECAT_WEBHOOK_AUTH"); auth != "" {
 		store, err := revenuecat.New(auth)
 		if err != nil {
-			log.Fatalf("Refusing to start: %v", err)
+			logging.Fatal("refusing to start", "error", err)
 		}
 		registry.AddStore(store)
 	}

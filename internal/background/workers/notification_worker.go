@@ -4,15 +4,17 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log"
 
 	"github.com/google/uuid"
 	"github.com/hibiken/asynq"
 	"github.com/pipigendut/dating-backend/internal/entities"
+	"github.com/pipigendut/dating-backend/internal/logging"
 	"github.com/pipigendut/dating-backend/internal/providers/push"
 	"github.com/pipigendut/dating-backend/internal/repository"
 	"github.com/pipigendut/dating-backend/internal/services"
 )
+
+var logger = logging.Component("notifications")
 
 type NotificationWorker struct {
 	chatRepo   repository.ChatRepository
@@ -55,7 +57,7 @@ func (w *NotificationWorker) HandleNotificationGroupTask(ctx context.Context, t 
 		return fmt.Errorf("json.Unmarshal failed: %v: %w", err, asynq.SkipRetry)
 	}
 
-	log.Printf("[Worker] Processing debounced notification for Conversation %s", p.ConversationID)
+	logger.DebugContext(ctx, "processing message notification", "conversation_id", p.ConversationID)
 
 	// 1. Fetch conversation and participants
 	conv, err := w.chatRepo.GetConversationByID(ctx, p.ConversationID)
@@ -82,7 +84,7 @@ func (w *NotificationWorker) HandleNotificationGroupTask(ctx context.Context, t 
 		// 4. Fetch all active devices for this user
 		devices, err := w.deviceRepo.PushDevices(ctx, part.UserID)
 		if err != nil {
-			log.Printf("[Worker] Failed to fetch devices for user %s: %v", part.UserID, err)
+			logger.ErrorContext(ctx, "devices not loaded", "user_id", part.UserID, "error", err)
 			continue
 		}
 
@@ -176,7 +178,7 @@ func (w *NotificationWorker) HandleMatchNotificationTask(ctx context.Context, t 
 		return fmt.Errorf("json.Unmarshal failed: %v: %w", err, asynq.SkipRetry)
 	}
 
-	log.Printf("[Worker] Processing match notification for Match %s", p.MatchID)
+	logger.DebugContext(ctx, "processing match notification", "match_id", p.MatchID)
 
 	if w.push == nil {
 		return nil
@@ -202,7 +204,7 @@ func (w *NotificationWorker) HandleMatchNotificationTask(ctx context.Context, t 
 			"match_id":          p.MatchID.String(),
 		}
 
-		log.Printf("[FCM] Sending match notification to user %s", userID)
+		logger.DebugContext(ctx, "sending match push", "user_id", userID)
 		if w.canSendNotification(ctx, userID, "new_match") {
 			_ = w.push.SendMulticast(ctx, tokens, "💘 It's a Match!", "You have a new match! Start the conversation.", data)
 		}
@@ -218,8 +220,8 @@ func (w *NotificationWorker) HandleLikeNotificationTask(ctx context.Context, t *
 		return fmt.Errorf("json.Unmarshal failed: %v: %w", err, asynq.SkipRetry)
 	}
 
-	log.Printf("[Worker] Processing like notification: liker=%s target=%s isCrush=%v",
-		p.LikerEntityID, p.TargetEntityID, p.IsCrush)
+	logger.DebugContext(ctx, "processing like notification",
+		"liker", p.LikerEntityID, "target", p.TargetEntityID, "is_crush", p.IsCrush)
 
 	if w.push == nil {
 		return nil
@@ -233,7 +235,7 @@ func (w *NotificationWorker) HandleLikeNotificationTask(ctx context.Context, t *
 			return err
 		}
 		if !stands {
-			log.Printf("[Worker] like notification skipped: the like no longer stands (liker=%s target=%s)", p.LikerEntityID, p.TargetEntityID)
+			logger.DebugContext(ctx, "like notification skipped, the like no longer stands", "liker", p.LikerEntityID, "target", p.TargetEntityID)
 			return nil
 		}
 	}
@@ -262,7 +264,7 @@ func (w *NotificationWorker) HandleLikeNotificationTask(ctx context.Context, t *
 			"notification_type": notifType,
 		}
 
-		log.Printf("[FCM] Sending %s notification to user %s", notifType, userID)
+		logger.DebugContext(ctx, "sending like push", "notification_type", notifType, "user_id", userID)
 		if w.canSendNotification(ctx, userID, notifType) {
 			_ = w.push.SendMulticast(ctx, tokens, title, body, data)
 		}
@@ -333,7 +335,7 @@ func (w *NotificationWorker) HandleVerificationNotificationTask(ctx context.Cont
 		"status":            p.Status,
 	}
 
-	log.Printf("[FCM] Sending verification %s notification to user %s", p.Status, p.UserID)
+	logger.DebugContext(ctx, "sending verification push", "status", p.Status, "user_id", p.UserID)
 	// Returning the error lets the queue retry a temporary FCM failure.
 	return w.push.SendMulticast(ctx, tokens, title, body, data)
 }
@@ -369,7 +371,7 @@ func (w *NotificationWorker) HandleReportReviewedTask(ctx context.Context, t *as
 	}
 	title, body := reportReviewedMessage()
 	data := map[string]string{"notification_type": "report_reviewed"}
-	log.Printf("[FCM] Sending report reviewed notification to %d user(s)", len(p.UserIDs))
+	logger.DebugContext(ctx, "sending report reviewed push", "users", len(p.UserIDs))
 	return w.push.SendMulticast(ctx, tokens, title, body, data)
 }
 
@@ -395,7 +397,7 @@ func (w *NotificationWorker) HandleEventInviteTask(ctx context.Context, t *asynq
 		"event_id":          p.EventID.String(),
 		"invite_id":         p.InviteID.String(),
 	}
-	log.Printf("[FCM] Sending event invite notification to user %s", p.UserID)
+	logger.DebugContext(ctx, "sending event invite push", "user_id", p.UserID)
 	return w.push.SendMulticast(ctx, tokens, "You're invited to an event 🎉", fmt.Sprintf("You were invited to %s. Open Swipee to join.", p.EventTitle), data)
 }
 
@@ -416,6 +418,6 @@ func (w *NotificationWorker) HandleNoticeTask(ctx context.Context, t *asynq.Task
 	if len(tokens) == 0 {
 		return nil
 	}
-	log.Printf("[FCM] Sending %s to %d user(s)", p.Data["notification_type"], len(p.UserIDs))
+	logger.DebugContext(ctx, "sending notice push", "notification_type", p.Data["notification_type"], "users", len(p.UserIDs))
 	return w.push.SendMulticast(ctx, tokens, p.Title, p.Body, p.Data)
 }

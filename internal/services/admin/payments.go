@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"time"
 
 	"github.com/google/uuid"
@@ -92,7 +91,7 @@ func (s *PaymentService) SetMethodIcon(ctx context.Context, actor Actor, id uuid
 	}
 	if previous != nil {
 		if err := s.media.Delete(ctx, previous); err != nil {
-			log.Printf("[Payments] could not delete the replaced icon %s: %v", previous.ID, err)
+			logger.ErrorContext(ctx, "replaced payment method icon not deleted", "media_id", previous.ID, "error", err)
 		}
 	}
 	s.auditor.Record(ctx, actor, ActionPaymentMethodUpdate, "payment_method", id.String(), map[string]any{"code": m.Code, "icon_media_id": mediaID})

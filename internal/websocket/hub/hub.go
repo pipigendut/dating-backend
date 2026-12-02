@@ -3,7 +3,6 @@ package hub
 import (
 	"context"
 	"encoding/json"
-	"log"
 	"sync"
 
 	"github.com/google/uuid"
@@ -102,7 +101,7 @@ func (h *Hub) BroadcastEvent(event message.WSEvent, targetUserID uuid.UUID) {
 	h.mu.RUnlock()
 
 	for _, client := range stuck {
-		log.Printf("[WebSocket] dropping stuck connection of userID %s", client.userID)
+		logger.Warn("dropping stuck connection", "user_id", client.userID)
 		if client.conn != nil {
 			// Closing the socket makes its read pump exit and unregister it.
 			_ = client.conn.Close()

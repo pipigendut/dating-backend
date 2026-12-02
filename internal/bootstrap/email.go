@@ -1,7 +1,6 @@
 package bootstrap
 
 import (
-	"log"
 	"os"
 	"strings"
 
@@ -24,7 +23,7 @@ func initEmailProviders(appEnv string) *email.Registry {
 		Name:    strings.TrimSpace(os.Getenv("EMAIL_FROM_NAME")),
 	}
 	if from.Address == "" {
-		log.Printf("Warning: EMAIL_FROM_ADDRESS is empty: no email provider can send")
+		logger.Warn("EMAIL_FROM_ADDRESS is empty, no email provider can send")
 		return registry
 	}
 	if key := os.Getenv("RESEND_API_KEY"); key != "" {
@@ -39,6 +38,6 @@ func initEmailProviders(appEnv string) *email.Registry {
 	if url := strings.TrimSpace(os.Getenv("MAILPIT_URL")); url != "" && appEnv != "production" {
 		registry.Add(mailpit.New(mailpit.Config{URL: url, From: from}))
 	}
-	log.Printf("Email providers configured: %v", registry.Configured())
+	logger.Info("email providers configured", "providers", registry.Configured())
 	return registry
 }

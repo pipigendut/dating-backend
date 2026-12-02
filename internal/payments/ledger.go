@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"math"
 	"net/http"
 	"strings"
@@ -101,7 +100,7 @@ func (s *Service) record(ctx context.Context, providerID uuid.UUID, externalID, 
 		updates := map[string]any{"processed_at": now, "order_id": out.orderID}
 		if out.err != "" {
 			updates["error"] = out.err
-			log.Printf("[Payments] event %s (%s): %s", externalID, eventType, out.err)
+			logger.WarnContext(ctx, "payment event ignored", "event", externalID, "event_type", eventType, "reason", out.err)
 		}
 		return tx.Model(&event).UpdateColumns(updates).Error
 	})

@@ -2,7 +2,7 @@ package services
 
 import (
 	"context"
-	"log"
+	"github.com/pipigendut/dating-backend/internal/logging"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -83,8 +83,9 @@ func (s *configService) Sync(ctx context.Context, bus ConfigBus, every time.Dura
 				}
 			case <-ticker.C:
 			}
-			if err := s.LoadConfigs(ctx); err != nil {
-				log.Printf("[Config] reload failed: %v", err)
+			reload := logging.Start(ctx) // each reload is its own piece of work
+			if err := s.LoadConfigs(reload); err != nil {
+				configLogger.ErrorContext(reload, "reload failed", "error", err)
 			}
 		}
 	}()
@@ -100,6 +101,6 @@ func (s *configService) Changed(ctx context.Context) {
 		return
 	}
 	if err := bus.Publish(ctx); err != nil {
-		log.Printf("[Config] failed to announce a change to other instances: %v", err)
+		configLogger.ErrorContext(ctx, "change not announced to other instances", "error", err)
 	}
 }

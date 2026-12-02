@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
 	"net/http"
 	"time"
 
@@ -41,13 +40,13 @@ func (h *DataExportHandler) Export(c *gin.Context) {
 			base.Error(c, http.StatusNotFound, "User not found", nil)
 			return
 		}
-		log.Printf("[DataExport] user %s: %v", userID, err)
+		usersLogger.ErrorContext(c.Request.Context(), "data export failed", "error", err)
 		base.Error(c, http.StatusInternalServerError, "Could not prepare your data", nil)
 		return
 	}
 	body, err := json.MarshalIndent(export, "", "  ")
 	if err != nil {
-		log.Printf("[DataExport] encoding for user %s: %v", userID, err)
+		usersLogger.ErrorContext(c.Request.Context(), "data export not encoded", "error", err)
 		base.Error(c, http.StatusInternalServerError, "Could not prepare your data", nil)
 		return
 	}

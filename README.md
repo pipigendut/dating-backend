@@ -243,6 +243,54 @@ Counted in Redis (fixed windows, shared by every instance), in `internal/deliver
 - **Chat messages:** 30 per minute and 300 per hour per user, over the WebSocket and the GIF endpoint alike (`ChatService`). Refused messages (blocked, closed) do not count.
 - **Responses:** an over-limit request gets `429` with `Retry-After`; responses carry `X-RateLimit-Limit` and `X-RateLimit-Remaining`. Over the WebSocket, an `ERROR` event with `reason: "rate_limited"`, `code: 429` and `retry_after` (seconds).
 
+## 📜 Logs
+
+The server logs through `internal/logging` (Go's `log/slog`): every line has
+a level, a component (payments, chat, auth…) and fields, never values
+formatted into the message.
+
+- **uuid.** Every piece of work has a UUID, written right after the level on
+  each of its lines, with who made it (`user_id`, or `admin_id` on the
+  dashboard) at the end:
+  - an HTTP request: the client's `X-Request-ID` when it is a UUID, else a
+    new one; it is sent back in the `X-Request-ID` response header, and one
+    line is written when the response goes out (method, path, status,
+    latency);
+  - a queued task (notifications, emails, account cleanup): the uuid of the
+    request or job that queued it, so you follow it from the request into the
+    worker;
+  - each run of a scheduled job (chat and media purges, order expiry,
+    subscription reminders, config reload) and each WebSocket message: a new
+    one.
+  New kinds of work get theirs with `ctx = logging.Start(ctx)`.
+- **Where.** The console: readable text in development, JSON lines in
+  production. With `LOG_DIR`, one file per day as JSON lines,
+  `app-YYYY-MM-DD.log`; files older than `LOG_RETENTION_DAYS` are removed.
+  JSON keys come in a fixed order: `time`, `level`, `uuid`, `component`,
+  `msg`, the fields, then `user_id`/`admin_id`. Durations are text (`1.2s`).
+- **Levels** (`LOG_LEVEL`): error = something failed that should not;
+  warn = expected trouble (a provider refused, a retry); info = notable
+  events; debug = detail, including every SQL query. By default only failed
+  and slow (over 200 ms) queries are written; query values only in
+  development.
+
+Finding things:
+
+```bash
+# Today's problems
+jq 'select(.level=="ERROR" or .level=="WARN")' logs/app-$(date +%F).log
+# Everything about one piece of work (e.g. the X-Request-ID the app got)
+grep 9ebf122f-a057-400f-82a5-95a3082d9e6b logs/app-*.log | jq .
+# One component, one level
+jq 'select(.component=="payments" and .level=="ERROR")' logs/app-$(date +%F).log
+```
+
+In code: a package logger, `var logger = logging.Component("payments")`, and
+the `*Context` methods so the uuid comes along:
+`logger.WarnContext(ctx, "charge refused", "order", o.Number, "error", err)`.
+Queue tasks with `logging.NewTask(ctx, …)` instead of `asynq.NewTask`, so
+they keep the uuid.
+
 ## 🧪 Testing
 
 ```bash

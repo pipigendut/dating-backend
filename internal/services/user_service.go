@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	stderrors "errors"
 	"fmt"
-	"log"
 	"strings"
 	"time"
 
@@ -16,9 +15,12 @@ import (
 	"github.com/pipigendut/dating-backend/internal/background/jobs"
 	"github.com/pipigendut/dating-backend/internal/entities"
 	"github.com/pipigendut/dating-backend/internal/infra/errors"
+	"github.com/pipigendut/dating-backend/internal/logging"
 	"github.com/pipigendut/dating-backend/internal/repository"
 	"github.com/pipigendut/dating-backend/internal/username"
 )
+
+var usersLogger = logging.Component("users")
 
 type WsDisconnecter interface {
 	DisconnectUser(userID uuid.UUID)
@@ -301,7 +303,7 @@ func (u *UserService) UpdateProfile(userID uuid.UUID, data UpdateProfileRequest)
 
 	for _, mediaID := range removedMediaIDs {
 		if err := u.mediaService.DeleteByID(ctx, mediaID); err != nil {
-			log.Printf("[UserService] Failed to delete media %s of a removed photo: %v", mediaID, err)
+			usersLogger.Error("media of a removed photo not deleted", "media_id", mediaID, "error", err)
 		}
 	}
 	return nil
@@ -380,7 +382,7 @@ func (u *UserService) DeleteAccount(userID uuid.UUID) error {
 	}
 	for _, mediaID := range photoMedia {
 		if err := u.mediaService.DeleteByID(ctx, mediaID); err != nil {
-			log.Printf("[UserService] Failed to delete media %s of deleted user %s: %v", mediaID, userID, err)
+			usersLogger.Error("media of a deleted user not deleted", "media_id", mediaID, "user_id", userID, "error", err)
 		}
 	}
 
@@ -410,7 +412,7 @@ func (u *UserService) DeleteAccount(userID uuid.UUID) error {
 			UserID:         userID,
 		}) // Use struct mapping directly from background module
 
-		task := asynq.NewTask(jobs.TaskUserCleanup, taskJSON)
+		task := logging.NewTask(ctx, jobs.TaskUserCleanup, taskJSON)
 		if _, err := u.asynqClient.Enqueue(task); err != nil {
 			return fmt.Errorf("failed to enqueue background job: %v", err)
 		}

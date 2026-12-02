@@ -3,7 +3,6 @@ package v1
 import (
 	"errors"
 	"io"
-	"log"
 	"net/http"
 	"strconv"
 
@@ -13,9 +12,12 @@ import (
 	base "github.com/pipigendut/dating-backend/internal/delivery/http/dto"
 	dtov1 "github.com/pipigendut/dating-backend/internal/delivery/http/dto/mobile/v1"
 	"github.com/pipigendut/dating-backend/internal/entities"
+	"github.com/pipigendut/dating-backend/internal/logging"
 	"github.com/pipigendut/dating-backend/internal/payments"
 	"github.com/pipigendut/dating-backend/internal/repository"
 )
+
+var paymentsLogger = logging.Component("payments")
 
 type PaymentHandler struct {
 	payments *payments.Service
@@ -258,7 +260,7 @@ func (h *PaymentHandler) Webhook(c *gin.Context) {
 	case errors.Is(err, payments.ErrUnknownProvider):
 		base.Error(c, http.StatusNotFound, "Not found", nil)
 	case errors.Is(err, payments.ErrUnverified):
-		log.Printf("[Payments] rejected a notification to %s: %v", provider, err)
+		paymentsLogger.WarnContext(c.Request.Context(), "notification rejected", "provider", provider, "error", err)
 		base.Error(c, http.StatusBadRequest, "Invalid notification", nil)
 	default:
 		// The provider retries; nothing was recorded.

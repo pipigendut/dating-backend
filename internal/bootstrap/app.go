@@ -3,7 +3,6 @@ package bootstrap
 import (
 	"context"
 	"fmt"
-	"log"
 	"net/http"
 	"os"
 	"os/signal"
@@ -15,6 +14,7 @@ import (
 	"github.com/hibiken/asynq"
 	"github.com/pipigendut/dating-backend/internal/delivery/http/middleware"
 	"github.com/pipigendut/dating-backend/internal/entities"
+	"github.com/pipigendut/dating-backend/internal/logging"
 	"github.com/pipigendut/dating-backend/internal/payments"
 	"github.com/pipigendut/dating-backend/internal/repository"
 	"github.com/pipigendut/dating-backend/internal/services"
@@ -24,6 +24,11 @@ import (
 	"github.com/pipigendut/dating-backend/router"
 	adminrouter "github.com/pipigendut/dating-backend/router/admin"
 	v1 "github.com/pipigendut/dating-backend/router/mobile/v1"
+)
+
+var (
+	logger     = logging.Component("bootstrap")
+	jobsLogger = logging.Component("jobs")
 )
 
 // App manages the lifecycle of the application
@@ -65,21 +70,30 @@ func NewApp() *App {
 	go remindEndingSubscriptions(svcs.SubscriptionReminders)
 
 	if err := auth.ValidateConfig(infra.AppEnv); err != nil {
-		log.Fatalf("Refusing to start: %v", err)
+		logging.Fatal("refusing to start", "error", err)
 	}
 	if err := auth.ValidateAdminConfig(infra.AppEnv); err != nil {
-		log.Fatalf("Refusing to start: %v", err)
+		logging.Fatal("refusing to start", "error", err)
 	}
 	if err := weblinks.Validate(); err != nil {
-		log.Fatalf("Refusing to start: %v", err)
+		logging.Fatal("refusing to start", "error", err)
 	}
 	adminHandler, adminAuth := initAdmin(infra, repos, svcs, chatHub)
 
 	if !infra.Development {
 		gin.SetMode(gin.ReleaseMode)
 	}
+	// Gin's own startup lines (one per route, debug mode warnings) are
+	// written at debug, not printed to the console.
+	gin.DebugPrintRouteFunc = func(method, path, handler string, handlers int) {
+		logger.Debug("route", "method", method, "path", path, "handler", handler)
+	}
+	gin.DebugPrintFunc = func(format string, values ...any) {
+		logger.Debug(strings.TrimSpace(fmt.Sprintf(format, values...)))
+	}
 	r := gin.New()
-	r.Use(gin.LoggerWithFormatter(accessLog), gin.Recovery())
+	// One line per request, with its id; panics are written with their stack.
+	r.Use(middleware.RequestLog())
 	// The web app is served from its own origin.
 	r.Use(middleware.CORS())
 	configureTrustedProxies(r)
@@ -147,7 +161,7 @@ func (a *App) Run() {
 	// Run HTTP Server in a goroutine
 	go func() {
 		if err := a.HttpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			log.Fatalf("listen: %s\n", err)
+			logging.Fatal("http server failed", "error", err)
 		}
 	}()
 
@@ -156,24 +170,24 @@ func (a *App) Run() {
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 	<-quit
 
-	log.Println("Shutting down servers...")
+	logger.Info("shutting down servers")
 
 	// Graceful shutdown Asynq Server first
 	if a.AsynqServer != nil {
 		a.AsynqServer.Shutdown()
-		log.Println("Asynq server stopped")
+		logger.Info("asynq server stopped")
 	}
 
 	if a.AsynqClient != nil {
 		if err := a.AsynqClient.Close(); err != nil {
-			log.Printf("Failed to close Asynq client: %v", err)
+			logger.Error("asynq client not closed", "error", err)
 		}
 	}
 
 	// Close face matching engines (only loaded ones hold resources)
 	if a.Infra.FaceVerify != nil {
 		if err := a.Infra.FaceVerify.Close(); err != nil {
-			log.Printf("Failed to close face verification engines: %v", err)
+			logger.Error("face verification engines not closed", "error", err)
 		}
 	}
 
@@ -181,10 +195,13 @@ func (a *App) Run() {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := a.HttpServer.Shutdown(ctx); err != nil {
-		log.Fatal("Server forced to shutdown: ", err)
+		logging.Fatal("server forced to shutdown", "error", err)
 	}
 
-	log.Println("Server exiting")
+	logger.Info("server exiting")
+	if a.Infra.CloseLogs != nil {
+		_ = a.Infra.CloseLogs()
+	}
 }
 
 // purgeEndedChats periodically deletes, for good, chats that ended (by an
@@ -200,6 +217,7 @@ func purgeEndedChats(chats repository.ChatRepository) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for range ticker.C {
+		ctx := logging.Start(context.Background()) // each run is its own piece of work
 		cutoff := time.Now().Add(-entities.EndedChatRetention)
 		for _, p := range []struct {
 			what  string
@@ -210,9 +228,9 @@ func purgeEndedChats(chats repository.ChatRepository) {
 		} {
 			total := int64(0)
 			for {
-				n, err := p.purge(context.Background(), cutoff, batch)
+				n, err := p.purge(ctx, cutoff, batch)
 				if err != nil {
-					log.Printf("[Chat] purge of %s failed: %v", p.what, err)
+					jobsLogger.ErrorContext(ctx, "chat purge failed", "what", p.what, "error", err)
 					break
 				}
 				total += n
@@ -221,7 +239,7 @@ func purgeEndedChats(chats repository.ChatRepository) {
 				}
 			}
 			if total > 0 {
-				log.Printf("[Chat] purged %d %s", total, p.what)
+				jobsLogger.InfoContext(ctx, "chat purged", "what", p.what, "count", total)
 			}
 		}
 	}
@@ -234,13 +252,14 @@ func expirePendingOrders(p *payments.Service) {
 	ticker := time.NewTicker(5 * time.Minute)
 	defer ticker.Stop()
 	for range ticker.C {
-		n, err := p.ExpireOrders(context.Background())
+		ctx := logging.Start(context.Background())
+		n, err := p.ExpireOrders(ctx)
 		if err != nil {
-			log.Printf("[Payments] expiring pending orders failed: %v", err)
+			jobsLogger.ErrorContext(ctx, "pending order expiry failed", "error", err)
 			continue
 		}
 		if n > 0 {
-			log.Printf("[Payments] settled %d pending order(s) past their deadline", n)
+			jobsLogger.InfoContext(ctx, "pending orders past their deadline settled", "count", n)
 		}
 	}
 }
@@ -252,13 +271,14 @@ func remindEndingSubscriptions(r *services.SubscriptionReminders) {
 	ticker := time.NewTicker(time.Hour)
 	defer ticker.Stop()
 	for range ticker.C {
-		n, err := r.Send(context.Background(), time.Now())
+		ctx := logging.Start(context.Background())
+		n, err := r.Send(ctx, time.Now())
 		if err != nil {
-			log.Printf("[Subscription] reminders failed: %v", err)
+			jobsLogger.ErrorContext(ctx, "subscription reminders failed", "error", err)
 			continue
 		}
 		if n > 0 {
-			log.Printf("[Subscription] reminded %d user(s) their subscription ends soon", n)
+			jobsLogger.InfoContext(ctx, "subscription ending reminders sent", "users", n)
 		}
 	}
 }
@@ -273,13 +293,14 @@ func purgeAbandonedMedia(mediaSvc *services.MediaService) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for range ticker.C {
-		removed, err := mediaSvc.PurgeUnused(context.Background(), maxAge)
+		ctx := logging.Start(context.Background())
+		removed, err := mediaSvc.PurgeUnused(ctx, maxAge)
 		if err != nil {
-			log.Printf("[Media] purge of abandoned uploads failed: %v", err)
+			jobsLogger.ErrorContext(ctx, "abandoned upload purge failed", "error", err)
 			continue
 		}
 		if removed > 0 {
-			log.Printf("[Media] purged %d unused file(s)", removed)
+			jobsLogger.InfoContext(ctx, "unused media purged", "count", removed)
 		}
 	}
 }
@@ -296,10 +317,10 @@ func basicAuthCredentials(appEnv string) (user, pass string) {
 	user, pass = os.Getenv("BASIC_AUTH_USER"), os.Getenv("BASIC_AUTH_PASS")
 	if appEnv == "production" {
 		if user == "" || pass == "" {
-			log.Fatalf("Refusing to start: BASIC_AUTH_USER and BASIC_AUTH_PASS must be set in production")
+			logging.Fatal("refusing to start: BASIC_AUTH_USER and BASIC_AUTH_PASS must be set in production")
 		}
 		if pass == exampleBasicAuthPass {
-			log.Printf("Warning: BASIC_AUTH_PASS is the example value from .env.example, which is public")
+			logger.Warn("BASIC_AUTH_PASS is the public example value from .env.example")
 		}
 		return user, pass
 	}
@@ -335,15 +356,6 @@ func configureTrustedProxies(r *gin.Engine) {
 	}
 
 	if err := r.SetTrustedProxies(proxies); err != nil {
-		log.Fatalf("Refusing to start: invalid TRUSTED_PROXIES: %v", err)
+		logging.Fatal("refusing to start: invalid TRUSTED_PROXIES", "error", err)
 	}
-}
-
-// accessLog is gin's request log line without the query string: the web
-// app's socket carries its access token there (?token=), and invite links
-// their tokens.
-func accessLog(p gin.LogFormatterParams) string {
-	path, _, _ := strings.Cut(p.Path, "?")
-	return fmt.Sprintf("[GIN] %v | %3d | %13v | %15s | %-7s %s\n%s",
-		p.TimeStamp.Format("2006/01/02 - 15:04:05"), p.StatusCode, p.Latency, p.ClientIP, p.Method, path, p.ErrorMessage)
 }

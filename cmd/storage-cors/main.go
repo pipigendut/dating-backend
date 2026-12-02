@@ -14,15 +14,17 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"log"
 	"os"
 	"strings"
 	"time"
 
 	"github.com/joho/godotenv"
+	"github.com/pipigendut/dating-backend/internal/logging"
 	"github.com/pipigendut/dating-backend/internal/origins"
 	"github.com/pipigendut/dating-backend/internal/providers/storage"
 )
+
+var logger = logging.Component("storage")
 
 func main() {
 	apply := flag.Bool("apply", false, "write the rules (without it, only show them)")
@@ -30,24 +32,24 @@ func main() {
 	flag.Parse()
 
 	if err := godotenv.Load(); err != nil {
-		log.Println("No .env file found, using system environment variables")
+		logger.Warn("no .env file found, using system environment variables")
 	}
 
 	list := origins.List()
 	if len(list) == 0 {
-		log.Fatalf("%s is empty: list the web app's origins, e.g. https://app.example.com,http://localhost:8081", origins.Env)
+		logging.Fatal("allowed origins empty: list the web app's origins, e.g. https://app.example.com,http://localhost:8081", "setting", origins.Env)
 	}
 
 	registry, err := storage.LoadFromEnv(os.Getenv)
 	if err != nil {
-		log.Fatal(err)
+		logging.Fatal("storage configuration invalid", "error", err)
 	}
 	names := registry.Names()
 	if *only != "" {
 		names = []string{*only}
 	}
 	if len(names) == 0 {
-		log.Fatal("No storage is configured: set S3_BUCKET, GCS_BUCKET or ORACLE_BUCKET")
+		logging.Fatal("no storage configured: set S3_BUCKET, GCS_BUCKET or ORACLE_BUCKET")
 	}
 
 	rule := storage.WebAppRule(list)
@@ -57,7 +59,7 @@ func main() {
 	failed := false
 	for _, name := range names {
 		if err := run(ctx, registry, name, rule, *apply); err != nil {
-			log.Printf("storage %q: %v", name, err)
+			logger.Error("storage cors failed", "storage", name, "error", err)
 			failed = true
 		}
 	}

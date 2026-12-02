@@ -3,13 +3,15 @@ package background
 import (
 	"context"
 	"encoding/json"
-	"log"
 
 	"github.com/google/uuid"
 	"github.com/hibiken/asynq"
 	"github.com/pipigendut/dating-backend/internal/entities"
+	"github.com/pipigendut/dating-backend/internal/logging"
 	"github.com/pipigendut/dating-backend/internal/repository"
 )
+
+var logger = logging.Component("jobs")
 
 // Base payload that all our jobs must include to track the job ID.
 type BaseJobPayload struct {
@@ -28,8 +30,9 @@ func NewJobRouter(jobRepo repository.JobRepository) *JobRouter {
 		jobRepo: jobRepo,
 	}
 
-	// Register our middleware to handle DB statuses automatically
-	mux.Use(router.trackingMiddleware)
+	// Each task runs under the uuid of the work that queued it; then the DB
+	// statuses are kept automatically.
+	mux.Use(logging.TaskMiddleware, router.trackingMiddleware)
 
 	return router
 }
@@ -44,7 +47,7 @@ func (r *JobRouter) trackingMiddleware(h asynq.Handler) asynq.Handler {
 		// 1. Extract internal JobID from payload
 		var basePayload BaseJobPayload
 		if err := json.Unmarshal(t.Payload(), &basePayload); err != nil {
-			log.Printf("Failed to unmarshal base payload for task %s", t.Type())
+			logger.WarnContext(ctx, "job payload unreadable", "task", t.Type())
 			return h.ProcessTask(ctx, t) // Not tracked by DB
 		}
 
@@ -55,7 +58,7 @@ func (r *JobRouter) trackingMiddleware(h asynq.Handler) asynq.Handler {
 
 		// 2. Mark as processing and increment attempt
 		if err := r.jobRepo.IncrementJobAttempt(context.Background(), jobID); err != nil {
-			log.Printf("Failed to increment attempt for job %s: %v", jobID, err)
+			logger.ErrorContext(ctx, "job attempt not recorded", "job_id", jobID, "error", err)
 		}
 		r.updateJobStatus(jobID, entities.JobStatusProcessing, nil)
 
@@ -79,7 +82,7 @@ func (r *JobRouter) trackingMiddleware(h asynq.Handler) asynq.Handler {
 // must not change the outcome of the job itself.
 func (r *JobRouter) updateJobStatus(jobID uuid.UUID, status entities.JobStatus, errMsg *string) {
 	if err := r.jobRepo.UpdateJobStatus(context.Background(), jobID, status, errMsg); err != nil {
-		log.Printf("Failed to set job %s status to %s: %v", jobID, status, err)
+		logger.Error("job status not recorded", "job_id", jobID, "status", status, "error", err)
 	}
 }
 

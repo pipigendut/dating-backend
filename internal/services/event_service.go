@@ -6,18 +6,20 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"log"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/pipigendut/dating-backend/internal/entities"
 	"github.com/pipigendut/dating-backend/internal/invitecode"
+	"github.com/pipigendut/dating-backend/internal/logging"
 	"github.com/pipigendut/dating-backend/internal/repository"
 	"github.com/pipigendut/dating-backend/internal/username"
 	"github.com/pipigendut/dating-backend/internal/weblinks"
 	"gorm.io/gorm"
 )
+
+var eventsLogger = logging.Component("events")
 
 // EventRole is what a user is to an event.
 type EventRole string
@@ -450,7 +452,7 @@ func (s *EventService) InviteByUsername(ctx context.Context, organizerID, eventI
 		if err := s.notify.TriggerEventInviteNotification(ctx, EventInviteNotificationPayload{
 			UserID: invitee.ID, EventID: eventID, InviteID: invite.ID, EventTitle: event.Title,
 		}); err != nil {
-			log.Printf("[Events] failed to notify %s of an invite: %v", invitee.ID, err)
+			eventsLogger.ErrorContext(ctx, "invite notification failed", "invitee_id", invitee.ID, "error", err)
 		}
 	}
 	invite.Invitee = invitee

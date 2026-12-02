@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"github.com/pipigendut/dating-backend/internal/logging"
 	"net/http"
 	"strings"
 
@@ -35,6 +36,8 @@ func AuthMiddleware() gin.HandlerFunc {
 		// Set userID in context. No c.Next(): gin moves on by itself, and
 		// this way the middleware can be combined with Then.
 		c.Set("userID", claims.UserID)
+		// Lines written while handling the request say whose it was.
+		c.Request = c.Request.WithContext(logging.WithUserID(c.Request.Context(), claims.UserID.String()))
 	}
 }
 

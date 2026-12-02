@@ -4,18 +4,20 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/pipigendut/dating-backend/internal/entities"
+	"github.com/pipigendut/dating-backend/internal/logging"
 	"github.com/pipigendut/dating-backend/internal/repository"
 	"golang.org/x/sync/errgroup"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
+
+var swipeLogger = logging.Component("swipe")
 
 type SwipeService interface {
 	GetSwipeUserCandidates(ctx context.Context, userID uuid.UUID, filter SwipeFilter, limit int) ([]SwipeCandidate, error)
@@ -1165,7 +1167,7 @@ func (s *swipeService) blurredMainPhoto(ctx context.Context, user *entities.User
 	}
 	preview, err := s.previews.BlurredPreview(ctx, main.Media)
 	if err != nil {
-		log.Printf("[SwipeService] blurred preview: %v", err)
+		swipeLogger.ErrorContext(ctx, "blurred preview failed", "error", err)
 		return ""
 	}
 	return preview

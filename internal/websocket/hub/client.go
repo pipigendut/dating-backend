@@ -4,17 +4,19 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"log"
 	"net/http"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
 	"github.com/pipigendut/dating-backend/internal/entities"
+	"github.com/pipigendut/dating-backend/internal/logging"
 	"github.com/pipigendut/dating-backend/internal/origins"
 	"github.com/pipigendut/dating-backend/internal/services"
 	"github.com/pipigendut/dating-backend/internal/websocket/message"
 )
+
+var logger = logging.Component("ws")
 
 // ChatServiceInterface defines the methods the WS client needs from the chat service
 type ChatServiceInterface interface {
@@ -69,7 +71,7 @@ func RegisterClient(h *Hub, conn *websocket.Conn, chatSvc ChatServiceInterface, 
 		chatService: chatSvc,
 		presence:    presence,
 	}
-	log.Printf("[WebSocket] New connection established for userID: %s", userID)
+	logger.Debug("connection opened", "user_id", userID)
 	h.register <- client
 	presence.Connected(context.Background(), userID, client.connID)
 	go client.writePump()
@@ -92,7 +94,7 @@ func (c *Client) readPump() {
 		// A panic while handling one client's message must not take the
 		// whole server down.
 		if r := recover(); r != nil {
-			log.Printf("[WebSocket] recovered from panic for userID %s: %v", c.userID, r)
+			logger.Error("panic recovered", "user_id", c.userID, "panic", r)
 		}
 		c.hub.unregister <- c
 		_ = c.conn.Close()
@@ -110,7 +112,7 @@ func (c *Client) readPump() {
 		_, raw, err := c.conn.ReadMessage()
 		if err != nil {
 			if websocket.IsUnexpectedCloseError(err, websocket.CloseGoingAway, websocket.CloseAbnormalClosure) {
-				log.Printf("[WebSocket] unexpected close error: %v", err)
+				logger.Warn("unexpected close", "error", err)
 			}
 			break
 		}
@@ -125,7 +127,8 @@ func (c *Client) readPump() {
 			continue
 		}
 
-		ctx := context.Background()
+		// Each message is its own piece of work, by this user.
+		ctx := logging.WithUserID(logging.Start(context.Background()), c.userID.String())
 		var handleErr error
 		switch event.Type {
 		case message.EventSendMessage:
@@ -146,7 +149,7 @@ func (c *Client) readPump() {
 			}
 		}
 		if handleErr != nil {
-			log.Printf("[WebSocket] failed to handle %s event for userID %s: %v", event.Type, c.userID, handleErr)
+			logger.WarnContext(ctx, "event not handled", "event", event.Type, "error", handleErr)
 			// A refused message would otherwise just never appear.
 			if event.Type == message.EventSendMessage {
 				c.reply(message.WSEvent{

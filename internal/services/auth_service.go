@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"os"
 	"strconv"
 	"strings"
@@ -12,11 +11,14 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/pipigendut/dating-backend/internal/entities"
+	"github.com/pipigendut/dating-backend/internal/logging"
 	"github.com/pipigendut/dating-backend/internal/providers/identity"
 	"github.com/pipigendut/dating-backend/internal/repository"
 	"github.com/pipigendut/dating-backend/pkg/auth"
 	"gorm.io/gorm"
 )
+
+var authLogger = logging.Component("auth")
 
 // RefreshTokenExpiry is how long a refresh token lasts: JWT_REFRESH_TOKEN_EXPIRY_DAYS (default 30).
 func RefreshTokenExpiry() time.Duration {
@@ -93,7 +95,7 @@ func (u *AuthService) registrationPhotos(ctx context.Context, userID uuid.UUID, 
 		media, err := u.mediaService.CreateExternal(ctx, nil, entities.MediaPurposeProfilePhoto, externalURL)
 		if err != nil {
 			// A bad picture URL must not block the login itself.
-			log.Printf("[AuthService] Skipping external profile picture: %v", err)
+			authLogger.WarnContext(ctx, "external profile picture skipped", "error", err)
 			return nil, nil
 		}
 		result = append(result, entities.Photo{UserID: userID, MediaID: media.ID, IsMain: true})
@@ -105,7 +107,7 @@ func (u *AuthService) registrationPhotos(ctx context.Context, userID uuid.UUID, 
 func (u *AuthService) claimPhotos(ctx context.Context, userID uuid.UUID, photos []entities.Photo) {
 	for _, photo := range photos {
 		if _, err := u.mediaService.Attach(ctx, photo.MediaID, userID, entities.MediaPurposeProfilePhoto); err != nil {
-			log.Printf("[AuthService] Failed to claim media %s for user %s: %v", photo.MediaID, userID, err)
+			authLogger.ErrorContext(ctx, "media not claimed", "media_id", photo.MediaID, "user_id", userID, "error", err)
 		}
 	}
 }
@@ -225,7 +227,7 @@ func (u *AuthService) issueTokens(userID, deviceRowID uuid.UUID) (string, string
 	// Every sign-in, registration and token refresh passes here, so it doubles
 	// as "the user opened the app" for activity stats and discovery ranking.
 	if err := u.repo.MarkActive(userID, time.Now()); err != nil {
-		log.Printf("[AuthService] marking user %s active: %v", userID, err)
+		authLogger.Error("user not marked active", "user_id", userID, "error", err)
 	}
 	return accessToken, refreshToken, nil
 }
@@ -502,7 +504,7 @@ func (u *AuthService) RefreshToken(refreshTokenStr string, client DeviceDTO) (st
 
 	seen := repository.DeviceSeen{At: time.Now(), IP: client.IP, Platform: client.Platform, AppVersion: client.AppVersion, UserAgent: client.UserAgent}
 	if err := u.devices.Seen(ctx, tokenRec.UserID, client.DeviceID, seen); err != nil {
-		log.Printf("[AuthService] recording device %s seen: %v", client.DeviceID, err)
+		authLogger.Error("device seen not recorded", "device_id", client.DeviceID, "error", err)
 	}
 	return u.issueTokens(tokenRec.UserID, device.ID)
 }

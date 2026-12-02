@@ -3,7 +3,6 @@ package payments
 import (
 	"context"
 	"fmt"
-	"log"
 	"time"
 
 	"github.com/pipigendut/dating-backend/internal/entities"
@@ -33,7 +32,7 @@ func (s *Service) ExpireOrders(ctx context.Context) (int, error) {
 	for i := range orders {
 		ok, err := s.settle(ctx, &orders[i])
 		if err != nil {
-			log.Printf("[Payments] could not settle expired order %s: %v", orders[i].Number, err)
+			logger.ErrorContext(ctx, "expired order not settled", "order", orders[i].Number, "error", err)
 			continue
 		}
 		if ok {
