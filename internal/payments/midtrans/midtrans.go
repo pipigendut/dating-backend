@@ -32,8 +32,11 @@ const Code = "midtrans"
 
 // Config is how to reach Midtrans.
 type Config struct {
-	ServerKey   string
-	Environment entities.PaymentEnvironment
+	ServerKey string
+	// SignatureKey is the separate key Midtrans shows on newer accounts for
+	// verifying webhook signatures. When empty, ServerKey is used.
+	SignatureKey string
+	Environment  entities.PaymentEnvironment
 	// CoreURL and SnapURL override the environment's API addresses (tests).
 	CoreURL string
 	SnapURL string
@@ -288,13 +291,14 @@ type transaction struct {
 }
 
 // ParseNotification checks the notification's signature,
-// SHA-512(order_id + status_code + gross_amount + server key).
+// SHA-512(order_id + status_code + gross_amount + signature_key_or_server_key).
 func (g *Gateway) ParseNotification(_ context.Context, _ http.Header, body []byte) (payments.Notification, error) {
 	var t transaction
 	if err := json.Unmarshal(body, &t); err != nil {
 		return payments.Notification{}, fmt.Errorf("midtrans: unreadable notification: %w", err)
 	}
-	sum := sha512.Sum512([]byte(t.OrderID + t.StatusCode + t.GrossAmount + g.cfg.ServerKey))
+	sigKey := or(g.cfg.SignatureKey, g.cfg.ServerKey)
+	sum := sha512.Sum512([]byte(t.OrderID + t.StatusCode + t.GrossAmount + sigKey))
 	want := hex.EncodeToString(sum[:])
 	if subtle.ConstantTimeCompare([]byte(want), []byte(t.SignatureKey)) != 1 {
 		return payments.Notification{}, errors.New("midtrans: wrong signature")

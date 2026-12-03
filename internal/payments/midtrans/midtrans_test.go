@@ -228,6 +228,26 @@ func TestParseNotification(t *testing.T) {
 	}
 }
 
+func TestParseNotificationWithSignatureKey(t *testing.T) {
+	const sigKey = "separate-signature-key"
+	g, err := New(Config{ServerKey: serverKey, SignatureKey: sigKey, Environment: entities.EnvSandbox})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+
+	n, err := g.ParseNotification(ctx, nil, notification("settlement", "accept", "49000.00", sigKey))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n.Status != entities.OrderPaid {
+		t.Fatalf("status = %s, want paid", n.Status)
+	}
+	if _, err := g.ParseNotification(ctx, nil, notification("settlement", "accept", "49000.00", serverKey)); err == nil {
+		t.Fatal("notification signed with serverKey was accepted when SignatureKey is set")
+	}
+}
+
 func TestStatusMapping(t *testing.T) {
 	cases := map[[2]string]entities.OrderStatus{
 		{"settlement", ""}:     entities.OrderPaid,

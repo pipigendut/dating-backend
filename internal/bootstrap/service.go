@@ -169,7 +169,11 @@ func initPaymentProviders() *payments.Registry {
 	registry := payments.NewRegistry()
 	if key := os.Getenv("MIDTRANS_SERVER_KEY"); key != "" {
 		env := entities.PaymentEnvironment(os.Getenv("MIDTRANS_ENVIRONMENT"))
-		gateway, err := midtrans.New(midtrans.Config{ServerKey: key, Environment: env})
+		gateway, err := midtrans.New(midtrans.Config{
+			ServerKey:    key,
+			SignatureKey: os.Getenv("MIDTRANS_SIGNATURE_KEY"),
+			Environment:  env,
+		})
 		if err != nil {
 			logging.Fatal("refusing to start", "error", err)
 		}
