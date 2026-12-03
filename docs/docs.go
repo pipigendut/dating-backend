@@ -163,6 +163,13 @@ const docTemplate = `{
                 "summary": "Check if email exists",
                 "parameters": [
                     {
+                        "type": "string",
+                        "description": "Cloudflare Turnstile token, good once (400 captcha_required without it, 403 captcha_failed when bad, 503 captcha_unavailable)",
+                        "name": "X-Turnstile-Token",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
                         "description": "Email to check",
                         "name": "request",
                         "in": "body",
@@ -196,6 +203,12 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/base.BaseResponse"
                         }
+                    },
+                    "403": {
+                        "description": "Turnstile token refused",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
                     }
                 }
             }
@@ -214,6 +227,13 @@ const docTemplate = `{
                 ],
                 "summary": "Email a one-time code",
                 "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Cloudflare Turnstile token, good once (400 captcha_required without it, 403 captcha_failed when bad, 503 captcha_unavailable)",
+                        "name": "X-Turnstile-Token",
+                        "in": "header",
+                        "required": true
+                    },
                     {
                         "description": "Email and purpose",
                         "name": "request",
@@ -241,6 +261,12 @@ const docTemplate = `{
                                     }
                                 }
                             ]
+                        }
+                    },
+                    "403": {
+                        "description": "Turnstile token refused",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
                         }
                     },
                     "409": {
@@ -337,6 +363,13 @@ const docTemplate = `{
                 "summary": "Login via Email",
                 "parameters": [
                     {
+                        "type": "string",
+                        "description": "Cloudflare Turnstile token, good once (400 captcha_required without it, 403 captcha_failed when bad, 503 captcha_unavailable)",
+                        "name": "X-Turnstile-Token",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
                         "description": "Login credentials",
                         "name": "request",
                         "in": "body",
@@ -367,6 +400,12 @@ const docTemplate = `{
                     },
                     "401": {
                         "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/base.BaseResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Turnstile token refused",
                         "schema": {
                             "$ref": "#/definitions/base.BaseResponse"
                         }

@@ -76,6 +76,10 @@ if [ -z "$(value RESEND_API_KEY)$(value ZEPTOMAIL_API_KEY)$(value BREVO_API_KEY)
     fail "no email provider has an API key (RESEND_API_KEY, ZEPTOMAIL_API_KEY or BREVO_API_KEY)"
 fi
 [ -n "$(value APPLE_CLIENT_IDS)" ] || warn "APPLE_CLIENT_IDS is empty: Sign in with Apple is refused"
+require TURNSTILE_SECRET_KEY "the app refuses to start without it"
+case "$(value TURNSTILE_SECRET_KEY)" in
+    [123]x0000000000000000000000000000000AA) fail "TURNSTILE_SECRET_KEY is a Cloudflare test key: use the widget's real secret key" ;;
+esac
 require BASIC_AUTH_USER
 require BASIC_AUTH_PASS
 [ "$(value BASIC_AUTH_PASS)" = "swipee-secret-2026" ] && warn "BASIC_AUTH_PASS is the public example value from .env.example"

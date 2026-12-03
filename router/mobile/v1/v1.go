@@ -44,6 +44,8 @@ type RouterConfig struct {
 	MinAppVersion gin.HandlerFunc
 	// RateLimiter may be nil (no Redis); its methods then return pass-through middleware.
 	RateLimiter *middleware.RateLimiter
+	// Turnstile asks for a Cloudflare Turnstile token (middleware.RequireTurnstile).
+	Turnstile gin.HandlerFunc
 }
 
 func RegisterRoutes(r *gin.Engine, h *Handlers, cfg RouterConfig) {

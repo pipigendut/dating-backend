@@ -37,7 +37,7 @@ func TestEveryRouteLimitHasADefault(t *testing.T) {
 	pass := func(c *gin.Context) {}
 
 	r := gin.New()
-	v1.RegisterRoutes(r, &v1.Handlers{}, v1.RouterConfig{AuthMiddleware: pass, BasicAuthMiddleware: pass, MinAppVersion: pass, RateLimiter: limiter})
+	v1.RegisterRoutes(r, &v1.Handlers{}, v1.RouterConfig{AuthMiddleware: pass, BasicAuthMiddleware: pass, MinAppVersion: pass, RateLimiter: limiter, Turnstile: pass})
 	adminrouter.Register(r, adminrouter.Config{Handler: &adminhandler.Handler{}, RateLimiter: limiter})
 
 	if len(r.Routes()) < 100 {
@@ -53,7 +53,7 @@ func TestTheAppCannotGrantItselfPurchases(t *testing.T) {
 	limiter := middleware.NewRateLimiter(nil)
 	pass := func(c *gin.Context) {}
 	r := gin.New()
-	v1.RegisterRoutes(r, &v1.Handlers{}, v1.RouterConfig{AuthMiddleware: pass, BasicAuthMiddleware: pass, MinAppVersion: pass, RateLimiter: limiter})
+	v1.RegisterRoutes(r, &v1.Handlers{}, v1.RouterConfig{AuthMiddleware: pass, BasicAuthMiddleware: pass, MinAppVersion: pass, RateLimiter: limiter, Turnstile: pass})
 
 	for _, route := range r.Routes() {
 		if route.Method == "GET" {
@@ -76,7 +76,7 @@ func TestEveryAppRouteChecksTheAppVersion(t *testing.T) {
 	r := gin.New()
 	// The handlers are empty: a request that gets past the check panics.
 	r.Use(gin.CustomRecoveryWithWriter(io.Discard, func(c *gin.Context, _ any) { c.AbortWithStatus(http.StatusTeapot) }))
-	v1.RegisterRoutes(r, &v1.Handlers{}, v1.RouterConfig{AuthMiddleware: pass, BasicAuthMiddleware: pass, MinAppVersion: refuse, RateLimiter: limiter})
+	v1.RegisterRoutes(r, &v1.Handlers{}, v1.RouterConfig{AuthMiddleware: pass, BasicAuthMiddleware: pass, MinAppVersion: refuse, RateLimiter: limiter, Turnstile: pass})
 
 	unchecked := map[string]bool{
 		"POST /api/v1/payments/webhooks/:provider": true,
@@ -98,6 +98,40 @@ func TestEveryAppRouteChecksTheAppVersion(t *testing.T) {
 	}
 }
 
+// Looking up an email, signing in with a password and emailing a code
+// (sign-up, password reset) need a Turnstile token; nothing else on the auth
+// routes does.
+func TestEmailSignInRoutesNeedTurnstile(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	pass := func(c *gin.Context) {}
+	refuse := func(c *gin.Context) { c.AbortWithStatus(http.StatusForbidden) }
+	r := gin.New()
+	// The handlers are empty: a request that gets past the middleware panics.
+	r.Use(gin.CustomRecoveryWithWriter(io.Discard, func(c *gin.Context, _ any) { c.AbortWithStatus(http.StatusTeapot) }))
+	v1.RegisterRoutes(r, &v1.Handlers{}, v1.RouterConfig{AuthMiddleware: pass, BasicAuthMiddleware: pass, MinAppVersion: pass, RateLimiter: middleware.NewRateLimiter(nil), Turnstile: refuse})
+
+	guarded := map[string]bool{
+		"POST /api/v1/auth/check-email": true,
+		"POST /api/v1/auth/login":       true,
+		"POST /api/v1/auth/email-codes": true,
+	}
+	for _, route := range r.Routes() {
+		name := route.Method + " " + route.Path
+		if !strings.HasPrefix(route.Path, "/api/v1/auth/") {
+			continue
+		}
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest(route.Method, strings.ReplaceAll(route.Path, ":", "x"), nil))
+		if checked := w.Code == http.StatusForbidden; checked != guarded[name] {
+			t.Errorf("%s: needs a Turnstile token = %v", name, checked)
+		}
+		delete(guarded, name)
+	}
+	for name := range guarded {
+		t.Errorf("%s is not registered", name)
+	}
+}
+
 // The app asks for an Apple nonce before every Apple sign-in, without a
 // login: the route is open and limited per address under its own scope.
 // Against a real Redis (skipped unless TEST_REDIS_ADDR is set), which the
@@ -115,7 +149,7 @@ func TestAppleNonceRouteIsOpenAndLimited(t *testing.T) {
 	r := gin.New()
 	// The handlers are empty: a request that gets past the middleware panics.
 	r.Use(gin.CustomRecoveryWithWriter(io.Discard, func(c *gin.Context, _ any) { c.AbortWithStatus(http.StatusTeapot) }))
-	v1.RegisterRoutes(r, &v1.Handlers{}, v1.RouterConfig{AuthMiddleware: refuse, BasicAuthMiddleware: refuse, MinAppVersion: func(*gin.Context) {}, RateLimiter: middleware.NewRateLimiter(rdb)})
+	v1.RegisterRoutes(r, &v1.Handlers{}, v1.RouterConfig{AuthMiddleware: refuse, BasicAuthMiddleware: refuse, MinAppVersion: func(*gin.Context) {}, RateLimiter: middleware.NewRateLimiter(rdb), Turnstile: func(*gin.Context) {}})
 
 	ip := fmt.Sprintf("198.51.100.%d", time.Now().UnixNano()%250+1)
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/apple/nonce", nil)
@@ -152,7 +186,7 @@ func TestDataExportRouteIsSignedInAndLimited(t *testing.T) {
 		r := gin.New()
 		// The handlers are empty: a request that gets past the middleware panics.
 		r.Use(gin.CustomRecoveryWithWriter(io.Discard, func(c *gin.Context, _ any) { c.AbortWithStatus(http.StatusTeapot) }))
-		v1.RegisterRoutes(r, &v1.Handlers{}, v1.RouterConfig{AuthMiddleware: auth, BasicAuthMiddleware: auth, MinAppVersion: func(*gin.Context) {}, RateLimiter: middleware.NewRateLimiter(rdb)})
+		v1.RegisterRoutes(r, &v1.Handlers{}, v1.RouterConfig{AuthMiddleware: auth, BasicAuthMiddleware: auth, MinAppVersion: func(*gin.Context) {}, RateLimiter: middleware.NewRateLimiter(rdb), Turnstile: func(*gin.Context) {}})
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/users/me/export", nil))
 		return w

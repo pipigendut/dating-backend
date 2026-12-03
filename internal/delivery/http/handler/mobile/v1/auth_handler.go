@@ -37,9 +37,11 @@ func NewAuthHandler(svc *services.AuthService, storageService *services.MediaSer
 // @Tags         auth
 // @Accept       json
 // @Produce      json
+// @Param        X-Turnstile-Token  header  string  true  "Cloudflare Turnstile token, good once (400 captcha_required without it, 403 captcha_failed when bad, 503 captcha_unavailable)"
 // @Param        request  body      dtov1.CheckEmailRequest  true  "Email to check"
 // @Success      200      {object}  base.BaseResponse{data=dtov1.CheckEmailResponse}
 // @Failure      400      {object}  base.BaseResponse
+// @Failure      403      {object}  base.BaseResponse "Turnstile token refused"
 // @Router       /auth/check-email [post]
 func (h *AuthHandler) CheckEmail(c *gin.Context) {
 	var req dtov1.CheckEmailRequest
@@ -101,9 +103,11 @@ func (h *AuthHandler) Register(c *gin.Context) {
 // @Tags         auth
 // @Accept       json
 // @Produce      json
+// @Param        X-Turnstile-Token  header  string  true  "Cloudflare Turnstile token, good once (400 captcha_required without it, 403 captcha_failed when bad, 503 captcha_unavailable)"
 // @Param        request  body      dtov1.LoginEmailRequest  true  "Login credentials"
 // @Success      200      {object}  base.BaseResponse{data=dtov1.AuthResponse}
 // @Failure      401      {object}  base.BaseResponse
+// @Failure      403      {object}  base.BaseResponse "Turnstile token refused"
 // @Router       /auth/login [post]
 func (h *AuthHandler) Login(c *gin.Context) {
 	var req dtov1.LoginEmailRequest
@@ -136,8 +140,10 @@ func (h *AuthHandler) Login(c *gin.Context) {
 // @Tags         auth
 // @Accept       json
 // @Produce      json
+// @Param        X-Turnstile-Token  header  string  true  "Cloudflare Turnstile token, good once (400 captcha_required without it, 403 captcha_failed when bad, 503 captcha_unavailable)"
 // @Param        request  body      dtov1.RequestEmailCodeRequest  true  "Email and purpose"
 // @Success      200      {object}  base.BaseResponse{data=dtov1.EmailCodeSentResponse}
+// @Failure      403      {object}  base.BaseResponse "Turnstile token refused"
 // @Failure      409      {object}  base.BaseResponse{errors=dtov1.SignInMethodsErrorResponse}
 // @Failure      429      {object}  base.BaseResponse
 // @Router       /auth/email-codes [post]

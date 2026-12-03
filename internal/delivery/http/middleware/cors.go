@@ -7,13 +7,15 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/pipigendut/dating-backend/internal/delivery/http/clientinfo"
 	"github.com/pipigendut/dating-backend/internal/origins"
+	"github.com/pipigendut/dating-backend/internal/providers/turnstile"
 )
 
 // corsHeaders are the request headers a browser page may send: the app's own
-// (see clientinfo) and the usual ones.
+// (see clientinfo), the Turnstile token and the usual ones.
 var corsHeaders = strings.Join([]string{
 	"Authorization", "Content-Type", "Accept",
 	clientinfo.HeaderPlatform, clientinfo.HeaderAppVersion, clientinfo.HeaderDeviceID,
+	turnstile.Header,
 }, ", ")
 
 // CORS lets the web app, served from another origin, call the API. Only

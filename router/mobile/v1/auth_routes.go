@@ -10,14 +10,18 @@ func registerAuthRoutes(v1 *gin.RouterGroup, h *Handlers, cfg RouterConfig) {
 	// to slow down password guessing, account enumeration and signup spam.
 	// The limits are generous because many users can share one address.
 	limit := cfg.RateLimiter
+	// Looking up emails, password guessing and emailing codes also need a
+	// Turnstile token, so a script cannot do them at all, from however many
+	// addresses.
+	human := cfg.Turnstile
 
 	authGroup := v1.Group("/auth")
 	{
-		authGroup.POST("/check-email", limit.For("auth-check-email"), h.Auth.CheckEmail)
+		authGroup.POST("/check-email", limit.For("auth-check-email"), human, h.Auth.CheckEmail)
 		authGroup.POST("/register", limit.For("auth-register"), h.Auth.Register)
-		authGroup.POST("/login", limit.For("auth-login"), h.Auth.Login)
+		authGroup.POST("/login", limit.For("auth-login"), human, h.Auth.Login)
 		// Emailed codes: proving the email of a sign-up, and resetting a password.
-		authGroup.POST("/email-codes", limit.For("auth-email-code"), h.Auth.RequestEmailCode)
+		authGroup.POST("/email-codes", limit.For("auth-email-code"), human, h.Auth.RequestEmailCode)
 		authGroup.POST("/email-codes/verify", limit.For("auth-email-code-verify"), h.Auth.VerifyEmailCode)
 		authGroup.POST("/password-reset", limit.For("auth-email-code-verify"), h.Auth.ResetPassword)
 		// Google and Apple: sign in, or finish the sign-up a sign-in started.

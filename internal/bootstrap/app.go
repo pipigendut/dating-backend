@@ -16,6 +16,7 @@ import (
 	"github.com/pipigendut/dating-backend/internal/entities"
 	"github.com/pipigendut/dating-backend/internal/logging"
 	"github.com/pipigendut/dating-backend/internal/payments"
+	"github.com/pipigendut/dating-backend/internal/providers/turnstile"
 	"github.com/pipigendut/dating-backend/internal/repository"
 	"github.com/pipigendut/dating-backend/internal/services"
 	"github.com/pipigendut/dating-backend/internal/weblinks"
@@ -122,6 +123,7 @@ func NewApp() *App {
 			BasicAuthMiddleware: basicAuthMiddleware,
 			MinAppVersion:       middleware.MinAppVersion(svcs.Config),
 			RateLimiter:         rateLimiter,
+			Turnstile:           middleware.RequireTurnstile(turnstileVerifier(infra.AppEnv)),
 		},
 	})
 
@@ -331,6 +333,25 @@ func basicAuthCredentials(appEnv string) (user, pass string) {
 		pass = exampleBasicAuthPass
 	}
 	return user, pass
+}
+
+// turnstileVerifier checks the Cloudflare Turnstile tokens that looking up an
+// email, signing in with a password and emailing a code need. Production refuses to start
+// without TURNSTILE_SECRET_KEY, or with one of Cloudflare's test keys (they
+// pass or fail every token); elsewhere an empty one turns the check off.
+func turnstileVerifier(appEnv string) *turnstile.Verifier {
+	secret := strings.TrimSpace(os.Getenv("TURNSTILE_SECRET_KEY"))
+	if appEnv == "production" && turnstile.IsTestSecret(secret) {
+		logging.Fatal("refusing to start: TURNSTILE_SECRET_KEY is a Cloudflare test key; use the widget's real secret key")
+	}
+	if secret == "" {
+		if appEnv == "production" {
+			logging.Fatal("refusing to start: TURNSTILE_SECRET_KEY must be set in production")
+		}
+		logger.Warn("TURNSTILE_SECRET_KEY is not set: email sign-in and emailed codes are not checked for bots")
+		return nil
+	}
+	return turnstile.New(secret)
 }
 
 // configureTrustedProxies decides whose X-Forwarded-For header is believed
