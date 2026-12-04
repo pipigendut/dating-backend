@@ -22,6 +22,11 @@ const (
 	EmailCodeResendAfter = time.Minute
 	// EmailCodeMaxAttempts wrong guesses end a code.
 	EmailCodeMaxAttempts = 5
+	// EmailCodeDailyWindow is the rolling window for per-email daily code limits.
+	EmailCodeDailyWindow = 24 * time.Hour
+
+	ConfigMaxEmailSignUpCodesPerDay = "max_limit_email_signup_code_per_day"
+	ConfigMaxEmailResetCodesPerDay  = "max_limit_email_reset_code_per_day"
 )
 
 var (
@@ -30,6 +35,8 @@ var (
 	ErrEmailCodeInvalid = errors.New("this code is wrong or expired")
 	// ErrEmailCodeAttempts: too many wrong guesses; ask for a new code.
 	ErrEmailCodeAttempts = errors.New("too many wrong codes: ask for a new one")
+	// ErrEmailCodeDailyLimit: the address reached its daily limit for this purpose.
+	ErrEmailCodeDailyLimit = errors.New("too many codes requested today: try again tomorrow")
 	// ErrEmailNotVerified: an email sign-up without a valid email token.
 	ErrEmailNotVerified   = errors.New("verify your email first")
 	ErrUnknownCodePurpose = errors.New("unknown code purpose")
@@ -48,9 +55,23 @@ type codeMailer interface {
 }
 
 // WithEmailCodes lets the service email codes.
-func (u *AuthService) WithEmailCodes(codes repository.EmailCodeRepository, mailer codeMailer) *AuthService {
-	u.codes, u.mailer = codes, mailer
+func (u *AuthService) WithEmailCodes(codes repository.EmailCodeRepository, mailer codeMailer, config ConfigService) *AuthService {
+	u.codes, u.mailer, u.config = codes, mailer, config
 	return u
+}
+
+func (u *AuthService) dailyCodeLimit(purpose entities.EmailCodePurpose) int {
+	if u.config == nil {
+		return 0
+	}
+	switch purpose {
+	case entities.EmailCodeSignUp:
+		return u.config.Int(ConfigMaxEmailSignUpCodesPerDay)
+	case entities.EmailCodePasswordReset:
+		return u.config.Int(ConfigMaxEmailResetCodesPerDay)
+	default:
+		return 0
+	}
 }
 
 // EmailCodeSent says when the code expires and when another may be asked.
@@ -66,8 +87,9 @@ var codeTemplates = map[entities.EmailCodePurpose]string{
 
 // RequestEmailCode emails a code for purpose. A sign-up code is refused for
 // an address that has an account (with its sign-in methods, as everywhere).
-// A reset code is only sent to an account with a password, but the answer is
-// the same either way, so it does not tell who has an account.
+// A reset code is refused with ErrPasswordNotSet for an account without a
+// password (Google/Apple-only); for an unknown or banned address, the answer
+// stays the same without emailing so unknown addresses are not revealed.
 func (u *AuthService) RequestEmailCode(ctx context.Context, email string, purpose entities.EmailCodePurpose) (*EmailCodeSent, error) {
 	template, ok := codeTemplates[purpose]
 	if !ok {
@@ -90,8 +112,11 @@ func (u *AuthService) RequestEmailCode(ctx context.Context, email string, purpos
 			return nil, u.methodsError(ErrEmailRegistered, user)
 		}
 	case entities.EmailCodePasswordReset:
-		if user == nil || user.PasswordHash == nil || user.Status == entities.UserStatusBanned {
+		if user == nil || user.Status == entities.UserStatusBanned {
 			return sent, nil
+		}
+		if user.PasswordHash == nil {
+			return nil, u.methodsError(ErrPasswordNotSet, user)
 		}
 	}
 
@@ -101,6 +126,16 @@ func (u *AuthService) RequestEmailCode(ctx context.Context, email string, purpos
 	}
 	if latest != nil && now.Sub(latest.CreatedAt) < EmailCodeResendAfter {
 		return nil, &EmailCodeCooldownError{RetryAfter: EmailCodeResendAfter - now.Sub(latest.CreatedAt)}
+	}
+	windowStart := now.Add(-EmailCodeDailyWindow)
+	if limit := u.dailyCodeLimit(purpose); limit > 0 {
+		count, err := u.codes.CountSince(ctx, email, purpose, windowStart)
+		if err != nil {
+			return nil, err
+		}
+		if count >= int64(limit) {
+			return nil, ErrEmailCodeDailyLimit
+		}
 	}
 
 	code, err := auth.NewEmailCode()
@@ -115,7 +150,7 @@ func (u *AuthService) RequestEmailCode(ctx context.Context, email string, purpos
 		CodeHash:  auth.HashEmailCode(email, string(purpose), code),
 		ExpiresAt: sent.ExpiresAt,
 	}
-	if err := u.codes.Replace(ctx, record); err != nil {
+	if err := u.codes.Create(ctx, record, windowStart); err != nil {
 		return nil, err
 	}
 	data := map[string]any{"Code": code, "Minutes": int(EmailCodeTTL.Minutes())}

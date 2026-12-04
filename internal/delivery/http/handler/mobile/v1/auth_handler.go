@@ -136,7 +136,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 
 // RequestEmailCode godoc
 // @Summary      Email a one-time code
-// @Description  sign_up: proves the email before an email sign-up; refused with 409 email_registered (and errors.methods) for an email that has an account. password_reset: for choosing a new password; the answer is the same whether or not the email has an account, and only an account with a password gets the email. One code per email and purpose works at a time, for 10 minutes; another can be asked after resend_at (429 code_cooldown before, with Retry-After).
+// @Description  sign_up: proves the email before an email sign-up; refused with 409 email_registered (and errors.methods) for an email that has an account. password_reset: for choosing a new password; refused with 409 password_not_set (and errors.methods) for an account without a password (Google/Apple-only), and returns 200 without emailing for unknown or banned addresses. One code per email and purpose works at a time, for 10 minutes; another can be asked after resend_at (429 code_cooldown before, with Retry-After), up to the daily per-purpose limit in app_configs (429 code_daily_limit).
 // @Tags         auth
 // @Accept       json
 // @Produce      json
@@ -426,6 +426,7 @@ func authError(c *gin.Context, err error, fallback int) {
 		{services.ErrSignInMethodNotFound, http.StatusNotFound, "not_linked"},
 		{services.ErrEmailCodeInvalid, http.StatusBadRequest, "code_invalid"},
 		{services.ErrEmailCodeAttempts, http.StatusBadRequest, "too_many_attempts"},
+		{services.ErrEmailCodeDailyLimit, http.StatusTooManyRequests, "code_daily_limit"},
 		{services.ErrEmailNotVerified, http.StatusBadRequest, "email_not_verified"},
 		{services.ErrUnknownCodePurpose, http.StatusBadRequest, "unknown_purpose"},
 		{services.ErrUnderage, http.StatusBadRequest, "underage"},

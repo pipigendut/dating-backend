@@ -157,8 +157,10 @@ type configSpec struct {
 }
 
 var configSpecs = map[string]configSpec{
-	services.ConfigFaceVerificationMode:   {"Who decides face verification requests: the ONNX face matcher (auto_onnx), the mock matcher that approves every selfie (auto_mock), or an admin (manual)", services.FaceVerificationModes, "string"},
-	"max_limit_face_verification_per_day": {"Verification attempts a user may make per day", nil, "int"},
+	services.ConfigFaceVerificationMode:      {"Who decides face verification requests: the ONNX face matcher (auto_onnx), the mock matcher that approves every selfie (auto_mock), or an admin (manual)", services.FaceVerificationModes, "string"},
+	"max_limit_face_verification_per_day":    {"Verification attempts a user may make per day", nil, "int"},
+	services.ConfigMaxEmailSignUpCodesPerDay: {"Sign-up verification code emails an address may request per 24 hours (0 = unlimited)", nil, "int"},
+	services.ConfigMaxEmailResetCodesPerDay:  {"Password reset code emails an address may request per 24 hours (0 = unlimited)", nil, "int"},
 	"max_limit_likes_free":                {"Likes a user may send within like_limit_window_minutes when their plan has no unlimited_likes (passes are not limited; crushes do not count)", nil, "int"},
 	"like_limit_window_minutes":           {"The window of max_limit_likes_free, rolling: 60 = per hour, 1440 = per day, 10080 = per week", nil, "int"},
 	"like_expiry_hours":                   {"Hours before an unanswered like expires", nil, "int"},

@@ -39,6 +39,8 @@ var appConfigs = []entities.AppConfig{
 	// request).
 	{Key: "face_verification_mode", Value: `"manual"`},
 	{Key: "max_limit_face_verification_per_day", Value: "5"},
+	{Key: "max_limit_email_signup_code_per_day", Value: "5"},
+	{Key: "max_limit_email_reset_code_per_day", Value: "5"},
 	{Key: "boost_duration_minutes", Value: "60"},
 	// Rate limit overrides by scope; empty: every limit keeps its default.
 	{Key: "rate_limits", Value: "{}"},

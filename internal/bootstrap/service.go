@@ -100,7 +100,7 @@ func initServices(infra *Infrastructure, repos *Repositories, configSvc services
 	userSvc := services.NewUserService(repos.User, repos.Job, asynqClient, mediaSvc, chatHub, repos.Event)
 	mailSvc := services.NewMailService(initEmailProviders(infra.AppEnv), configSvc, asynqClient)
 	authSvc := services.NewAuthService(repos.User, repos.Session, repos.Device, mediaSvc, identity.NewFromEnv(repos.SignInNonce)).
-		WithEmailCodes(repos.EmailCode, mailSvc)
+		WithEmailCodes(repos.EmailCode, mailSvc, configSvc)
 	masterSvc := services.NewMasterService(repos.Master)
 
 	verifySvc := services.NewVerificationService(repos.User, repos.Verification, mediaSvc, infra.FaceVerify, infra.Redis, configSvc, notifySvc)

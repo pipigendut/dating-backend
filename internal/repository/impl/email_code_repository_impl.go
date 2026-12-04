@@ -17,9 +17,9 @@ func NewEmailCodeRepository(db *gorm.DB) repository.EmailCodeRepository {
 	return &emailCodeRepository{db: db}
 }
 
-func (r *emailCodeRepository) Replace(ctx context.Context, code *entities.EmailCode) error {
+func (r *emailCodeRepository) Create(ctx context.Context, code *entities.EmailCode, pruneBefore time.Time) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Where("email = ? AND purpose = ?", code.Email, code.Purpose).Delete(&entities.EmailCode{}).Error; err != nil {
+		if err := tx.Where("email = ? AND purpose = ? AND created_at < ?", code.Email, code.Purpose, pruneBefore).Delete(&entities.EmailCode{}).Error; err != nil {
 			return err
 		}
 		return tx.Create(code).Error
@@ -33,6 +33,15 @@ func (r *emailCodeRepository) Latest(ctx context.Context, email string, purpose 
 		return nil, nil
 	}
 	return &code, err
+}
+
+func (r *emailCodeRepository) CountSince(ctx context.Context, email string, purpose entities.EmailCodePurpose, since time.Time) (int64, error) {
+	var count int64
+	err := r.db.WithContext(ctx).
+		Model(&entities.EmailCode{}).
+		Where("email = ? AND purpose = ? AND created_at >= ?", email, purpose, since).
+		Count(&count).Error
+	return count, err
 }
 
 func (r *emailCodeRepository) CountAttempt(ctx context.Context, id uuid.UUID, max int) (bool, error) {

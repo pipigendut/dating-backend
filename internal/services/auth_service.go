@@ -37,9 +37,10 @@ type AuthService struct {
 	mediaService *MediaService
 	// identities verifies Google and Apple ID tokens.
 	identities identity.Verifiers
-	// codes and mailer email the codes that prove an address (WithEmailCodes).
+	// codes, mailer and config email the codes that prove an address (WithEmailCodes).
 	codes  repository.EmailCodeRepository
 	mailer codeMailer
+	config ConfigService
 }
 
 func NewAuthService(repo repository.UserRepository, sessionRepo repository.SessionRepository, devices repository.DeviceRepository, mediaService *MediaService, identities identity.Verifiers) *AuthService {

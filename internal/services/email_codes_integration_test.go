@@ -18,9 +18,13 @@ func (b *codeInbox) Send(_ context.Context, to, _, template, _ string, data any)
 	return nil
 }
 
-func (f *sessionFixture) withCodes() *codeInbox {
+func (f *sessionFixture) withCodes(overrides ...map[string]string) *codeInbox {
+	var ov map[string]string
+	if len(overrides) > 0 {
+		ov = overrides[0]
+	}
 	inbox := &codeInbox{codes: map[string]string{}}
-	f.auth.WithEmailCodes(impl.NewEmailCodeRepository(f.db), inbox)
+	f.auth.WithEmailCodes(impl.NewEmailCodeRepository(f.db), inbox, newTestConfig(ov))
 	return inbox
 }
 
@@ -177,5 +181,52 @@ func TestPasswordReset(t *testing.T) {
 	}
 	if _, _, err := f.auth.VerifySignUpEmail(ctx, email, inbox.codes[email+"/password_reset_code"]); !errors.Is(err, ErrEmailCodeInvalid) {
 		t.Fatalf("a reset code used for sign-up: err = %v", err)
+	}
+}
+
+func TestEmailCodeDailyLimitPerPurpose(t *testing.T) {
+	ctx := context.Background()
+	f := newSessionFixture(t)
+	inbox := f.withCodes(map[string]string{
+		ConfigMaxEmailSignUpCodesPerDay: "2",
+		ConfigMaxEmailResetCodesPerDay:  "1",
+	})
+	email := uniqueEmail("daily-limit")
+
+	// Sign-up allows 2 codes within 24h, then refuses the 3rd.
+	for i := 0; i < 2; i++ {
+		if i > 0 {
+			f.rewindCode(email)
+		}
+		if _, err := f.auth.RequestEmailCode(ctx, email, entities.EmailCodeSignUp); err != nil {
+			t.Fatalf("sign_up attempt %d: %v", i+1, err)
+		}
+	}
+	f.rewindCode(email)
+	if _, err := f.auth.RequestEmailCode(ctx, email, entities.EmailCodeSignUp); !errors.Is(err, ErrEmailCodeDailyLimit) {
+		t.Fatalf("sign_up over daily limit: err = %v, want ErrEmailCodeDailyLimit", err)
+	}
+
+	// Registering the account and asking for a password reset uses its own daily counter.
+	code := inbox.codes[email+"/sign_up_code"]
+	token, _, err := f.auth.VerifySignUpEmail(ctx, email, code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := f.auth.RegisterEmail(RegisterEmailDTO{Email: email, Password: "password123", EmailToken: token, Profile: profile(), Device: phone("p")}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.auth.RequestEmailCode(ctx, email, entities.EmailCodePasswordReset); err != nil {
+		t.Fatalf("first password_reset should have its own counter: %v", err)
+	}
+	f.rewindCode(email)
+	if _, err := f.auth.RequestEmailCode(ctx, email, entities.EmailCodePasswordReset); !errors.Is(err, ErrEmailCodeDailyLimit) {
+		t.Fatalf("password_reset over daily limit: err = %v, want ErrEmailCodeDailyLimit", err)
+	}
+
+	// Codes older than 24h fall outside the window and allow a fresh request.
+	f.db.Exec("UPDATE email_codes SET created_at = created_at - interval '25 hours' WHERE email = ? AND purpose = ?", email, entities.EmailCodePasswordReset)
+	if _, err := f.auth.RequestEmailCode(ctx, email, entities.EmailCodePasswordReset); err != nil {
+		t.Fatalf("password_reset after 24h window: %v", err)
 	}
 }
