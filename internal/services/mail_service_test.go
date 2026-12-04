@@ -4,9 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/pipigendut/dating-backend/internal/logging"
 	"strings"
 	"testing"
+
+	"github.com/pipigendut/dating-backend/internal/logging"
 
 	"github.com/hibiken/asynq"
 	"github.com/pipigendut/dating-backend/internal/providers/email"

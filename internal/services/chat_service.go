@@ -466,7 +466,8 @@ func (s *chatService) requireEventChatOpen(ctx context.Context, senderID, conver
 	if st.Blocked {
 		return ErrBlocked
 	}
-	if !st.SenderIn || !(st.Ongoing || (st.Ended && st.Matched)) {
+	open := st.Ongoing || (st.Ended && st.Matched)
+	if !st.SenderIn || !open {
 		return ErrEventChatClosed
 	}
 	return nil

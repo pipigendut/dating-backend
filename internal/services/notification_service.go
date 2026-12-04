@@ -4,8 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/pipigendut/dating-backend/internal/logging"
 	"time"
+
+	"github.com/pipigendut/dating-backend/internal/logging"
 
 	"github.com/google/uuid"
 	"github.com/hibiken/asynq"

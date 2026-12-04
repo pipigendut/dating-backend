@@ -2,8 +2,9 @@ package services
 
 import (
 	"context"
-	"github.com/pipigendut/dating-backend/internal/logging"
 	"time"
+
+	"github.com/pipigendut/dating-backend/internal/logging"
 
 	"github.com/redis/go-redis/v9"
 )

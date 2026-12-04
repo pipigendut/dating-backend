@@ -267,7 +267,7 @@ func TestDecidingRequests(t *testing.T) {
 	}
 	var cooldown *RequestCooldownError
 	_, err = f.svc.RequestToJoin(ctx, people["Citra"].ID, e.ID)
-	if !errors.As(err, &cooldown) || cooldown.RetryAt.Sub(time.Now()) < 59*time.Minute || cooldown.RetryAt.Sub(time.Now()) > time.Hour {
+	if !errors.As(err, &cooldown) || time.Until(cooldown.RetryAt) < 59*time.Minute || time.Until(cooldown.RetryAt) > time.Hour {
 		t.Fatalf("asking again at once: %v, want to wait about an hour", err)
 	}
 	if v, _ := f.svc.Get(ctx, people["Citra"].ID, e.ID); v.Request == nil || v.Request.Status != entities.EventRequestRejected || v.Request.RetryAt == nil {

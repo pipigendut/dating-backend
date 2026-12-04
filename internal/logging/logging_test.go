@@ -97,7 +97,8 @@ func TestTextLineIsReadable(t *testing.T) {
 			t.Fatalf("line %q lacks %q", line, want)
 		}
 	}
-	if !(strings.Index(line, "ERROR") < strings.Index(line, "9ebf122f") && strings.Index(line, "9ebf122f") < strings.Index(line, "payments:")) {
+	level, id, component := strings.Index(line, "ERROR"), strings.Index(line, "9ebf122f"), strings.Index(line, "payments:")
+	if level >= id || id >= component {
 		t.Fatalf("the uuid is not right after the level: %q", line)
 	}
 }

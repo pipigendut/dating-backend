@@ -2,12 +2,13 @@ package infra
 
 import (
 	"fmt"
-	"github.com/pipigendut/dating-backend/internal/logging"
 	"net"
 	"net/url"
 	"os"
 	"strings"
 	"time"
+
+	"github.com/pipigendut/dating-backend/internal/logging"
 
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"

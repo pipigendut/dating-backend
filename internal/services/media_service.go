@@ -456,7 +456,7 @@ func (s *MediaService) BlurredPreview(ctx context.Context, media *entities.Media
 	if err != nil {
 		return "", err
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	preview, err := imagepreview.Blurred(file)
 	if err != nil {
 		return "", fmt.Errorf("media %s: %w", media.ID, err)

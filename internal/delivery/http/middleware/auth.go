@@ -1,9 +1,10 @@
 package middleware
 
 import (
-	"github.com/pipigendut/dating-backend/internal/logging"
 	"net/http"
 	"strings"
+
+	"github.com/pipigendut/dating-backend/internal/logging"
 
 	"github.com/gin-gonic/gin"
 	base "github.com/pipigendut/dating-backend/internal/delivery/http/dto"

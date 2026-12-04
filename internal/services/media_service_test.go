@@ -612,7 +612,9 @@ func TestBlurredPreviewIsMadeOnceAndKept(t *testing.T) {
 	}
 
 	// The file is gone: the stored preview still answers.
-	f.driverFor(media).Delete(ctx, media.ObjectKey)
+	if err := f.driverFor(media).Delete(ctx, media.ObjectKey); err != nil {
+		t.Fatal(err)
+	}
 	again, err := f.svc.BlurredPreview(ctx, stored)
 	if err != nil || again != first {
 		t.Fatalf("second call: %q, %v; want the stored preview", again, err)

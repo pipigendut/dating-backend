@@ -80,7 +80,7 @@ func (v *Verifier) Verify(ctx context.Context, token, remoteIP string) error {
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrUnavailable, err)
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode != http.StatusOK {
 		return fmt.Errorf("%w: siteverify answered %d", ErrUnavailable, res.StatusCode)
 	}

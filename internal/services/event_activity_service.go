@@ -101,13 +101,6 @@ func (s *EventService) notice(ctx context.Context, userIDs []uuid.UUID, title, b
 	}
 }
 
-func (s *EventService) nameOf(entityID uuid.UUID) string {
-	if u, err := s.users.GetByEntityID(entityID); err == nil {
-		return u.FullName
-	}
-	return "Someone"
-}
-
 // ---- profiles and likes -------------------------------------------------------
 
 // ParticipantProfile is a participant's profile inside an event.
