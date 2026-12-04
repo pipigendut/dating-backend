@@ -11,11 +11,15 @@ import (
 )
 
 // corsHeaders are the request headers a browser page may send: the app's own
-// (see clientinfo), the Turnstile token and the usual ones.
+// (see clientinfo), the Turnstile token, the request id and the usual ones.
 var corsHeaders = strings.Join([]string{
 	"Authorization", "Content-Type", "Accept",
 	clientinfo.HeaderPlatform, clientinfo.HeaderAppVersion, clientinfo.HeaderDeviceID,
-	turnstile.Header,
+	turnstile.Header, RequestIDHeader,
+}, ", ")
+
+var corsExposeHeaders = strings.Join([]string{
+	"Retry-After", RequestIDHeader,
 }, ", ")
 
 // CORS lets the web app, served from another origin, call the API. Only
@@ -39,8 +43,9 @@ func CORS() gin.HandlerFunc {
 		}
 		h.Set("Access-Control-Allow-Origin", origin)
 		h.Set("Access-Control-Allow-Credentials", "true")
-		// Rate-limited responses say when to try again.
-		h.Set("Access-Control-Expose-Headers", "Retry-After")
+		// Rate-limited responses say when to try again, and every response
+		// echoes its X-Request-ID for client-side error reporting.
+		h.Set("Access-Control-Expose-Headers", corsExposeHeaders)
 		if preflight {
 			h.Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE")
 			h.Set("Access-Control-Allow-Headers", corsHeaders)

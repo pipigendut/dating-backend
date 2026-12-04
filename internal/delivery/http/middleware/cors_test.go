@@ -45,9 +45,14 @@ func TestCORS(t *testing.T) {
 	if got := w.Header().Get("Access-Control-Allow-Origin"); got != "https://app.example.com" {
 		t.Fatalf("allow-origin %q", got)
 	}
-	for _, h := range []string{"Authorization", "Content-Type", "X-Device-ID", "X-Client-Platform", "X-App-Version"} {
+	for _, h := range []string{"Authorization", "Content-Type", "X-Device-ID", "X-Client-Platform", "X-App-Version", "X-Turnstile-Token", RequestIDHeader} {
 		if !strings.Contains(w.Header().Get("Access-Control-Allow-Headers"), h) {
 			t.Errorf("preflight does not allow %s", h)
+		}
+	}
+	for _, h := range []string{"Retry-After", RequestIDHeader} {
+		if !strings.Contains(w.Header().Get("Access-Control-Expose-Headers"), h) {
+			t.Errorf("response does not expose %s", h)
 		}
 	}
 	// The web app's refresh token is a cookie.
